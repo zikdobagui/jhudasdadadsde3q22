@@ -6063,7 +6063,7 @@ def addsaldo(message):
         gateway = 'mercado_pago'
     
     # Verifica se os gateways estÃ©o ativos
-    if gateway == 'mercado_pago' or gateway == 'pushinpay' or gateway == 'misticpay':
+    if gateway in ('mercado_pago', 'pushinpay', 'misticpay', 'virtualpay'):
         if api.CredentialsChange.StatusPix.pix_auto() == True and api.CredentialsChange.StatusPix.pix_manual() == True:
             bt = InlineKeyboardButton(f'{api.Botoes.pix_automatico()}', callback_data='pix_auto')
             bt2 = InlineKeyboardButton(f'{api.Botoes.pix_manual()}', callback_data='pix_manu')
@@ -7128,6 +7128,7 @@ def exibir_painel_pagamentos(message):
     markup.row(InlineKeyboardButton('âš™ï¸ MisticPay Client ID', callback_data='alterar_mistic_ci'), InlineKeyboardButton('âš™ï¸ MisticPay Client Secret', callback_data='alterar_mistic_cs'))
     markup.row(InlineKeyboardButton('âœ… Usar Mercado Pago', callback_data='selecionar_mp'), InlineKeyboardButton('âœ… Usar PushinPay', callback_data='selecionar_pushinpay'))
     markup.row(InlineKeyboardButton('âœ… Usar MisticPay', callback_data='selecionar_misticpay'))
+    markup.row(InlineKeyboardButton('VirtualPay: credenciais', callback_data='virtualpay_chaves'), InlineKeyboardButton('Usar VirtualPay', callback_data='virtualpay_ativar'))
     markup.row(InlineKeyboardButton('âœ… Voltar', callback_data='voltar_paineladm'))
     bot.send_message(message.chat.id, texto, parse_mode='HTML', reply_markup=markup)
 
@@ -7590,6 +7591,38 @@ def callback_voltar(call):
     voltar_menu_servicos(call.message)
 
 
+@bot.callback_query_handler(func=lambda c: c.data in ('virtualpay_chaves', 'virtualpay_ativar'))
+def configurar_virtualpay(call):
+    if not (str(call.from_user.id) == str(api.CredentialsChange.id_dono()) or api.Admin.verificar_admin(call.from_user.id)):
+        return bot.answer_callback_query(call.id)
+    import admin_painel
+    if call.data == 'virtualpay_ativar':
+        if not admin_painel._pg_configurado(admin_painel._cred_ler(), 'virtualpay'):
+            return bot.answer_callback_query(call.id, 'Configure as credenciais primeiro.', show_alert=True)
+        admin_painel._cred_mudar(lambda c: c.setdefault('gateway_pagamento', {}).__setitem__('selecionada', 'virtualpay'))
+        bot.answer_callback_query(call.id, 'VirtualPay ativada!', show_alert=True)
+        return exibir_painel_pagamentos(call.message)
+    if call.message.chat.type != 'private':
+        return bot.answer_callback_query(call.id, 'Configure as chaves em uma conversa privada com o bot.', show_alert=True)
+    bot.answer_callback_query(call.id)
+    msg = bot.send_message(call.message.chat.id, 'Envie Client ID e Client Secret da VirtualPay separados por um espaco:', reply_markup=types.ForceReply())
+    def salvar(m):
+        if m.from_user.id != call.from_user.id:
+            return
+        partes = (m.text or '').split()
+        if len(partes) != 2 or min(map(len, partes)) < 4:
+            return bot.send_message(m.chat.id, 'Formato invalido. Abra as credenciais e tente novamente.')
+        def mudar(c):
+            c.setdefault('gateway_pagamento', {})['virtualpay'] = dict(client_id=partes[0], client_secret=partes[1])
+        admin_painel._cred_mudar(mudar)
+        try:
+            bot.delete_message(m.chat.id, m.message_id)
+        except Exception:
+            pass
+        bot.send_message(m.chat.id, 'Credenciais salvas. Use o botao Usar VirtualPay para ativar.')
+    bot.register_next_step_handler(msg, salvar)
+
+
 @bot.callback_query_handler(func=lambda c: c.data == 'configurar_pagamentos' or c.data in ('selecionar_mp', 'selecionar_pushinpay', 'alterar_token_pushinpay', 'alterar_token_mp', 'selecionar_misticpay', 'alterar_mistic_ci', 'alterar_mistic_cs') or c.data.startswith('consultar_pix_pushinpay_'))
 def callback_pagamentos(call):
     if call.data.startswith('consultar_pix_pushinpay_'):
@@ -7655,6 +7688,7 @@ def callback_pagamentos(call):
         markup.row(InlineKeyboardButton('âš™ï¸ MisticPay Client ID', callback_data='alterar_mistic_ci'), InlineKeyboardButton('âš™ï¸ MisticPay Client Secret', callback_data='alterar_mistic_cs'))
         markup.row(InlineKeyboardButton('âœ… Usar Mercado Pago', callback_data='selecionar_mp'), InlineKeyboardButton('âœ… Usar PushinPay', callback_data='selecionar_pushinpay'))
         markup.row(InlineKeyboardButton('âœ… Usar MisticPay', callback_data='selecionar_misticpay'))
+        markup.row(InlineKeyboardButton('VirtualPay: credenciais', callback_data='virtualpay_chaves'), InlineKeyboardButton('Usar VirtualPay', callback_data='virtualpay_ativar'))
         markup.row(InlineKeyboardButton('âœ… Voltar', callback_data='voltar_paineladm'))
         try:
             bot.edit_message_text(
@@ -8323,6 +8357,10 @@ def pix_auto(message):
 
     print(f"[pix_auto] Gateway selecionado: {gateway}")
 
+    if gateway == 'virtualpay':
+        import virtualpay
+        return virtualpay.enviar(message, valor_float, globals())
+
     if gateway == 'mercado_pago':
         try:
             payment = api.CriarPix.gerar(valor_float, message.chat.id)
@@ -8484,6 +8522,10 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
     start_time = time.time()
     timeout = 15 * 60
 
+    import virtualpay
+    is_virtualpay = str(id_pag).startswith('virtualpay_')
+    if is_virtualpay:
+        timeout = 24 * 60 * 60
     # Detecta gateway pelo formato do id_pag
     is_misticpay = str(id_pag).startswith('misticpay_')
     if is_misticpay:
@@ -8492,7 +8534,7 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
     is_pushinpay = (not is_misticpay) and bool(re.match(r'^[0-9a-fA-F-]{36}$', str(id_pag)))
     if is_pushinpay:
         print(f'[verificar_pagamento] Iniciando verificaÃ§Ã£o PushinPay para charge_id={id_pag}, valor={valor}')
-    elif not is_misticpay:
+    elif not is_misticpay and not is_virtualpay:
         print(f'[verificar_pagamento] Iniciando verificaÃ§Ã£o Mercado Pago para id_pag={id_pag}, valor={valor}')
 
     while True:
@@ -8502,13 +8544,16 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
                 f"â€¢ UsuÃ©rio: `{chat_id}`\n"
                 f"â€¢ Valor gerado: `R${valor:.2f}`\n"
                 f"â€¢ Pagamento ID: `{id_pag}`\n\n"
-                "O pagamento nÃ£o foi concluÃ©do em 15 minutos."
+                f"Prazo de verificacao encerrado ({timeout // 60} minutos)."
             )
             bot.send_message(chat_id=admin_id, text=aviso, parse_mode='Markdown')
             break
 
         try:
-            if is_misticpay:
+            if is_virtualpay:
+                status = virtualpay.consultar(str(id_pag), valor)
+                virtualpay.atualizar(str(id_pag), status='in_process' if status == 'paid' else status)
+            elif is_misticpay:
                 # Verifica MisticPay
                 data_resp = api.CriarPixMisticPay.verificar_transacao(mistic_transaction_id)
                 transaction_data = data_resp.get('transaction', {})
@@ -8539,10 +8584,10 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
                 print(f"[verificar_pagamento] Pagamento {id_pag} status: {status}")
         except Exception as e:
             print(f"[verificar_pagamento] erro ao buscar status de {id_pag}: {e}")
-            time.sleep(5)
+            time.sleep(15 if is_virtualpay else 5)
             continue
 
-        if (is_misticpay and status == 'COMPLETO') or (not is_misticpay and not is_pushinpay and "approved" in status) or (is_pushinpay and status == 'paid'):
+        if (is_virtualpay and status == 'paid') or (is_misticpay and status == 'COMPLETO') or (not is_virtualpay and not is_misticpay and not is_pushinpay and "approved" in status) or (is_pushinpay and status == 'paid'):
             try:
                 min_bonus = float(api.CredentialsChange.BonusPix.valor_minimo_para_bonus())
                 bonus_pct = float(api.CredentialsChange.BonusPix.quantidade_bonus())
@@ -8554,8 +8599,14 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
             else:
                 saldo_deposito = valor
             before = get_user_balance(chat_id)
-            add_saldo(chat_id, saldo_deposito)
-            add_pagamento(chat_id, valor, id_pag)
+            if is_virtualpay:
+                credited = database.creditar_virtualpay(chat_id, valor, saldo_deposito, id_pag)
+                virtualpay.atualizar(str(id_pag), status='paid')
+                if not credited:
+                    return
+            else:
+                add_saldo(chat_id, saldo_deposito)
+                add_pagamento(chat_id, valor, id_pag)
             comissao_afiliado = pagar_comissao_afiliado(chat_id, valor)
             after = get_user_balance(chat_id)
             print(f"[verificar_pagamento] Saldo de {chat_id} atualizado: {before} -> {after}")
@@ -8596,7 +8647,7 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
             bot.send_message(chat_id=admin_id, text=texto_adm, parse_mode='Markdown')
             break
 
-        if (is_misticpay and status == 'FALHA') or (not is_misticpay and not is_pushinpay and ("cancelled" in status or "canceled" in status)) or (is_pushinpay and status in ['expired', 'cancelled']):
+        if (is_virtualpay and status in ('canceled', 'expired', 'denied', 'refund')) or (is_misticpay and status == 'FALHA') or (not is_misticpay and not is_pushinpay and ("cancelled" in status or "canceled" in status)) or (is_pushinpay and status in ['expired', 'cancelled']):
             texto_cancel = api.Textos.pagamento_expirado(None, id_pag, f"{valor:.2f}")
             try:
                 bot.edit_message_text(chat_id=chat_id, message_id=message_id, text=texto_cancel, parse_mode='HTML')
@@ -8615,7 +8666,7 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
             )
             bot.send_message(chat_id=admin_id, text=aviso, parse_mode='Markdown')
             break
-        time.sleep(5)
+        time.sleep(15 if is_virtualpay else 5)
 
 @bot.message_handler(commands=['get_id'])
 def get_id(message):
@@ -11541,6 +11592,9 @@ def gerar_pix_por_comando(message: Message):
 
     gateway_selecionada = cred['gateway_pagamento']['selecionada']
     print(f'[DEBUG] Gateway selecionada: {gateway_selecionada}')
+    if gateway_selecionada == 'virtualpay':
+        import virtualpay
+        return virtualpay.enviar(message, valor, globals())
     if gateway_selecionada == 'mercado_pago':
         print('[DEBUG] Iniciando fluxo Mercado Pago')
         payment = api.CriarPix.gerar(valor, message.chat.id)

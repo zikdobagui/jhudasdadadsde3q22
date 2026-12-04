@@ -39,6 +39,10 @@
   "modo_exibicao": "lista_direta",
   "vencimento_bot": "01/01/2099",
   "gateway_pagamento": {
+    "virtualpay": {
+      "client_id": "",
+      "client_secret": ""
+    },
     "misticpay": {
       "client_id": "",
       "client_secret": ""

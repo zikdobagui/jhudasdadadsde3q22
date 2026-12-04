@@ -137,6 +137,10 @@ def instalar(g):
 
         gateway = (_cred().get('gateway_pagamento', {}) or {}).get('selecionada', 'mercado_pago')
 
+        if gateway == 'virtualpay':
+            import virtualpay
+            return virtualpay.criar(valor, uid)
+
         if gateway == 'misticpay':
             res = api.CriarPixMisticPay.gerar(valor, uid)
             data = (res or {}).get('data', {}) or {}
@@ -182,12 +186,14 @@ def instalar(g):
     g['gerar_pix_com_failover'] = gerar_pix_com_failover
     g['PixDuplicadoError'] = PixDuplicadoError
     g['check_pagamento_ja_processado'] = site_espelho.check_pagamento_ja_processado
-    for gw in ('misticpay', 'mercadopago', 'pushinpay'):
+    for gw in ('misticpay', 'mercadopago', 'pushinpay', 'virtualpay'):
         g['verificar_pagamento_' + gw] = _verificador(gw)
 
     # 5) sobe o site ----------------------------------------------------------------------------
     import webapp
     webapp.iniciar(g)
+    import virtualpay
+    virtualpay.retomar(g)
 
 
 def instalar_seguro(g):

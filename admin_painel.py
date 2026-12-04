@@ -821,8 +821,8 @@ def _notif_lidas(G, u, d):
 _GW_NOMES = {'promissepay': 'PromissePay', 'misticpay': 'MisticPay', 'mercadopago': 'Mercado Pago'}
 
 
-_GW_NOMES = {'misticpay': 'MisticPay', 'mercadopago': 'Mercado Pago', 'pushinpay': 'PushinPay'}
-_GW_CHAVE = {'misticpay': 'misticpay', 'mercadopago': 'mercado_pago', 'pushinpay': 'pushinpay'}
+_GW_NOMES = {'misticpay': 'MisticPay', 'mercadopago': 'Mercado Pago', 'pushinpay': 'PushinPay', 'virtualpay': 'VirtualPay'}
+_GW_CHAVE = {'misticpay': 'misticpay', 'mercadopago': 'mercado_pago', 'pushinpay': 'pushinpay', 'virtualpay': 'virtualpay'}
 _lock_cred = threading.Lock()
 
 
@@ -847,8 +847,8 @@ def _cred_mudar(fn):
 
 def _pg_configurado(d, g):
     gw = d.get('gateway_pagamento', {}) or {}
-    if g == 'misticpay':
-        m = gw.get('misticpay', {}) or {}
+    if g in ('misticpay', 'virtualpay'):
+        m = gw.get(g, {}) or {}
         return bool(m.get('client_id') and m.get('client_secret'))
     if g == 'pushinpay':
         return bool((gw.get('pushinpay', {}) or {}).get('token'))
@@ -928,13 +928,13 @@ def _pg_credenciais(G, u, d):
         if len(t) < 8:
             raise ErroAdmin('Cole o token completo.')
         _cred_mudar(lambda c: c.setdefault('gateway_pagamento', {}).setdefault('pushinpay', {}).__setitem__('token', t))
-    elif g == 'misticpay':
+    elif g in ('misticpay', 'virtualpay'):
         ci, cs = _texto(d.get('client_id'), 300), _texto(d.get('client_secret'), 300)
         if len(ci) < 4 or len(cs) < 4:
             raise ErroAdmin('Informe o Client ID e o Client Secret.')
 
         def f(c):
-            m = c.setdefault('gateway_pagamento', {}).setdefault('misticpay', {})
+            m = c.setdefault('gateway_pagamento', {}).setdefault(g, {})
             m['client_id'], m['client_secret'] = ci, cs
         _cred_mudar(f)
     else:

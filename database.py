@@ -484,3 +484,40 @@ def limpar_notificacoes_reabastecimento(user_id):
 def total_notificacoes_reabastecimento(user_id):
     """Retorna o total de notificações ativas do usuário"""
     return len(notificacoes_reabastecimento.get(user_id, []))
+
+
+import threading as _threading
+_virtualpay_lock = _threading.RLock()
+
+
+def creditar_virtualpay(user_id, valor, credito, id_pagamento):
+    """Credito idempotente: saldo e comprovante gravados juntos."""
+    with _virtualpay_lock:
+        data = load_user_data(user_id)
+        if data is None:
+            raise ValueError('Usuario nao registrado')
+        if any(str(p.get('id_pagamento')) == str(id_pagamento) for p in data.get('pagamentos', [])):
+            return False
+        data['saldo'] = round(float(data.get('saldo', 0)) + float(credito), 2)
+        data['total_pagos'] = round(float(data.get('total_pagos', 0)) + float(valor), 2)
+        data.setdefault('pagamentos', []).append({'valor': valor, 'id_pagamento': id_pagamento,
+                                               'data': datetime.now().strftime('%d/%m/%Y %H:%M:%S')})
+        path = os.path.join(USER_DATA_DIR, f'{user_id}.json')
+        import tempfile
+        fd, tmp = tempfile.mkstemp(dir=USER_DATA_DIR, suffix='.tmp')
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                json.dump(data, f, ensure_ascii=False, indent=4)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        try:
+            import site_espelho
+            if site_espelho._pronto:
+                site_espelho.sincronizar_usuario(user_id, data)
+        except Exception:
+            pass
+        return True

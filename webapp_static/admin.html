@@ -594,7 +594,7 @@ VIEWS.pagamentos = async () => {
     el('div', {class: 'card'}, el('h3', {}, 'Últimos PIX gerados'), lista(g1.itens, 'Nada por aqui ainda.'))));
 };
 function chavesGateway(g, depois) {
-  const campos = g.id === 'misticpay'
+  const campos = ['misticpay', 'virtualpay'].includes(g.id)
     ? [['client_id', 'Client ID'], ['client_secret', 'Client Secret']]
     : [['token', g.id === 'mercadopago' ? 'Access Token' : 'Token (API key)']];
   const ins = {}; campos.forEach(([k]) => ins[k] = el('input', {type: 'password', autocomplete: 'off', placeholder: 'Cole aqui para trocar'}));

@@ -1803,9 +1803,13 @@ def _gerar_pix(u, valor):
         legenda = f'💸 <b>PIX de R$ {total:.2f}</b>\n\n<code>{copia}</code>'
     if taxa > 0:
         legenda += f'\n\n⚠️ Valor total do PIX: <b>R$ {total:.2f}</b> (taxa do intermediador R$ {taxa:.2f}).'
+    if gw == 'virtualpay':
+        import virtualpay
     sent = bot.send_photo(
         chat_id=u.id, photo=BytesIO(r['qr_bytes']), caption=legenda, parse_mode='HTML',
-        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('⏰ Aguardando Pagamento...', callback_data='aguardando')]]))
+        reply_markup=(virtualpay.teclado(r.get('checkout_url')) if gw == 'virtualpay' else InlineKeyboardMarkup([[InlineKeyboardButton('⏰ Aguardando Pagamento...', callback_data='aguardando')]])))
+    if gw == 'virtualpay':
+        virtualpay.atualizar(id_pag, message_id=sent.message_id)
 
     verif = G.get('verificar_pagamento_' + gw)
     if verif:
@@ -1817,7 +1821,7 @@ def _gerar_pix(u, valor):
     except Exception:
         pass
     return {'id_pag': str(id_pag), 'copia': copia, 'qr': base64.b64encode(r['qr_bytes']).decode(),
-            'valor': valor, 'total': total}
+            'valor': valor, 'total': total, 'checkout_url': r.get('checkout_url')}
 
 
 def _status_pix(u, id_pag):
@@ -1848,6 +1852,16 @@ class _H(BaseHTTPRequestHandler):
         if whatsapp_api.handle(self, _catalogo, {'comprar': _comprar, 'pix': _gerar_pix, 'status_pix': _status_pix}):
             return
         p = self.path.split('?')[0]
+        if p.startswith('/pagar/') or p.startswith('/api/checkout/'):
+            import virtualpay
+            token = p.rsplit('/', 1)[-1]
+            data = virtualpay.publico(token)
+            if data is None:
+                return self._resp(404, {'erro': 'Pagamento nao encontrado.'})
+            if p.startswith('/api/checkout/'):
+                return self._resp(200, data)
+            with open(os.path.join(_PASTA, 'checkout.html'), 'rb') as f:
+                return self._resp(200, f.read(), 'text/html; charset=utf-8')
         if _rota_antiga_get(p):
             return _api_antiga.Handler.do_GET(self)
         if p in ('/', '/index.html'):
@@ -2037,7 +2051,7 @@ def iniciar(g):
         _comando_painel(g)
     except Exception as e:
         print(f'[WEBAPP] contas por e-mail não iniciaram: {e}\n{traceback.format_exc()}')
-    for gw in ('promissepay', 'misticpay', 'mercadopago', 'pushinpay'):
+    for gw in ('promissepay', 'misticpay', 'mercadopago', 'pushinpay', 'virtualpay'):
         if 'verificar_pagamento_' + gw in g:
             G['verificar_pagamento_' + gw] = g['verificar_pagamento_' + gw]
     porta = int(os.environ.get('PORT') or _cfg().get('porta') or 8080)

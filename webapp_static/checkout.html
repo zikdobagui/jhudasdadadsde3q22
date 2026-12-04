@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Pagar com Pix</title>
+<style>body{margin:0;background:#101216;color:#f5f6f8;font:16px system-ui,sans-serif}main{max-width:400px;margin:40px auto;padding:24px}article{background:#1c2028;border:1px solid #323844;border-radius:20px;padding:24px;text-align:center}h1{font-size:24px;margin:8px 0}#valor{font-size:32px;font-weight:700;margin:16px 0}img{width:min(100%,260px);border-radius:12px}textarea{width:100%;box-sizing:border-box;margin:16px 0 8px;background:#101216;color:#fff;border:1px solid #555;border-radius:10px;padding:12px;resize:none}button{width:100%;border:0;border-radius:12px;padding:16px;background:#7ce8bc;color:#10251e;font-size:16px;font-weight:700;cursor:pointer}p{line-height:1.6;color:#c3cad5}#estado{min-height:48px}button:focus-visible,textarea:focus-visible{outline:3px solid #fff;outline-offset:3px}</style></head>
+<body><main><article><h1>Pagar com Pix</h1><div id="valor"></div><p id="estado" role="status" aria-live="polite">Carregando pagamento...</p><section id="pix" hidden><img id="qr" alt="QR Code para pagar com Pix"><label for="copia"><p>Leia o QR Code ou copie o codigo e pague no aplicativo do seu banco.</p></label><textarea id="copia" readonly rows="3"></textarea><button id="copiar" type="button">Copiar codigo Pix</button><p>A confirmacao do pagamento e automatica. Seu saldo sera atualizado no bot.</p></section></article></main>
+<script>
+const token = location.pathname.split('/').pop();
+const estado = document.getElementById('estado'), pix = document.getElementById('pix'), copia = document.getElementById('copia');
+let terminou = false;
+async function atualizar(){
+ try {
+  const r = await fetch('/api/checkout/'+encodeURIComponent(token), {cache:'no-store'});
+  if(!r.ok){if(r.status===404){terminou=true;pix.hidden=true;estado.textContent='Pagamento nao encontrado.';}else throw Error();return;}
+  const d = await r.json();
+  document.getElementById('valor').textContent = Number(d.valor).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  if(d.status==='paid'){terminou=true;pix.hidden=true;estado.textContent='Pagamento confirmado! Seu saldo foi atualizado.';return;}
+  if(d.status==='verification_timeout'){terminou=true;pix.hidden=true;estado.textContent='O prazo de verificacao terminou. Consulte o suporte antes de fazer outro pagamento.';return;}
+  if(['expired','canceled','denied','refund'].includes(d.status)){terminou=true;pix.hidden=true;estado.textContent='Esta cobranca foi encerrada. Volte ao bot para consultar ou gerar um novo pagamento.';return;}
+  pix.hidden=false;estado.textContent='Aguardando pagamento';copia.value=d.copia;document.getElementById('qr').src='data:image/png;base64,'+d.qr;
+ }catch(e){estado.textContent='Sem conexao no momento. Tentando novamente...';}
+ finally {if(!terminou)setTimeout(atualizar,5000);}
+}
+document.getElementById('copiar').onclick=async()=>{try{await navigator.clipboard.writeText(copia.value);estado.textContent='Codigo copiado! Cole no aplicativo do banco.';}catch(e){copia.focus();copia.select();estado.textContent='Selecione e copie o codigo acima.';}};
+atualizar();
+</script></body></html>
