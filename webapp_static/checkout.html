@@ -1,24 +1,60 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Pagar com Pix</title>
-<style>body{margin:0;background:#101216;color:#f5f6f8;font:16px system-ui,sans-serif}main{max-width:400px;margin:40px auto;padding:24px}article{background:#1c2028;border:1px solid #323844;border-radius:20px;padding:24px;text-align:center}h1{font-size:24px;margin:8px 0}#valor{font-size:32px;font-weight:700;margin:16px 0}img{width:min(100%,260px);border-radius:12px}textarea{width:100%;box-sizing:border-box;margin:16px 0 8px;background:#101216;color:#fff;border:1px solid #555;border-radius:10px;padding:12px;resize:none}button{width:100%;border:0;border-radius:12px;padding:16px;background:#7ce8bc;color:#10251e;font-size:16px;font-weight:700;cursor:pointer}p{line-height:1.6;color:#c3cad5}#estado{min-height:48px}button:focus-visible,textarea:focus-visible{outline:3px solid #fff;outline-offset:3px}</style></head>
-<body><main><article><h1>Pagar com Pix</h1><div id="valor"></div><p id="estado" role="status" aria-live="polite">Carregando pagamento...</p><section id="pix" hidden><img id="qr" alt="QR Code para pagar com Pix"><label for="copia"><p>Leia o QR Code ou copie o codigo e pague no aplicativo do seu banco.</p></label><textarea id="copia" readonly rows="3"></textarea><button id="copiar" type="button">Copiar codigo Pix</button><p>A confirmacao do pagamento e automatica. Seu saldo sera atualizado no bot.</p></section></article></main>
-<script>
-const token = location.pathname.split('/').pop();
-const estado = document.getElementById('estado'), pix = document.getElementById('pix'), copia = document.getElementById('copia');
-let terminou = false;
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Pagamento · Pix ou cartão</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#101216;color:#f5f6f8;font:16px system-ui,sans-serif}main{max-width:480px;margin:24px auto;padding:16px}article{background:#1c2028;border:1px solid #323844;border-radius:20px;padding:24px}h1{text-align:center;font-size:24px;margin:8px 0}#valor{text-align:center;font-size:32px;font-weight:700;margin:16px 0}img{display:block;max-width:100%;width:260px;margin:auto;border-radius:12px}input,textarea{width:100%;background:#101216;color:#fff;border:1px solid #555;border-radius:10px;padding:12px;font:inherit}label{display:block;margin:14px 0 6px;font-size:14px;color:#d0d7e0}button{width:100%;border:0;border-radius:12px;padding:16px;background:#7ce8bc;color:#10251e;font:700 16px system-ui;cursor:pointer;margin-top:12px}button:disabled{opacity:.5;cursor:wait}.secondary{background:#303846;color:#fff}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}.row>div{min-width:0}p{line-height:1.6;color:#c3cad5}#estado{min-height:48px;text-align:center}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #fff;outline-offset:3px}fieldset{padding:0;border:0;margin:20px 0}legend{font-weight:700}[hidden]{display:none!important}.small{font-size:13px}</style></head>
+<body><main><article><h1>Seu pagamento</h1><div id="valor"></div><p id="estado" role="status" aria-live="polite">Carregando pagamento...</p>
+<nav id="metodos" aria-label="Forma de pagamento" hidden><button id="escolher-pix" type="button" class="secondary">Pagar com Pix</button><button id="escolher-cartao" type="button" class="secondary">Pagar com cartão de crédito</button></nav>
+<section id="pix" hidden><img id="qr" alt="QR Code para pagar com Pix"><label for="copia">Leia o QR Code ou copie o código e pague no aplicativo do banco.</label><textarea id="copia" readonly rows="3"></textarea><button id="copiar" type="button">Copiar codigo Pix</button><p>A confirmação é automática. Seu saldo será atualizado no bot.</p></section>
+<form id="cartao" hidden autocomplete="off"><fieldset><legend>Dados do titular</legend>
+<label for="name">Nome completo</label><input id="name" name="name" minlength="3" maxlength="150" required>
+<label for="document">CPF ou CNPJ (somente números)</label><input id="document" name="document" inputmode="numeric" pattern="[0-9]{11}|[0-9]{14}" maxlength="14" required></fieldset>
+<fieldset><legend>Cartão de crédito</legend><label for="card_holder_name">Nome impresso no cartão</label><input id="card_holder_name" name="card_holder_name" minlength="3" maxlength="100" required>
+<label for="card_number">Número do cartão (somente números)</label><input id="card_number" name="card_number" inputmode="numeric" pattern="[0-9]{13,19}" maxlength="19" required>
+<div class="row"><div><label for="card_expiry">Validade (MM/AA)</label><input id="card_expiry" name="card_expiry" inputmode="numeric" pattern="(0[1-9]|1[0-2])/[0-9]{2}([0-9]{2})?" maxlength="7" placeholder="MM/AA" required></div><div><label for="card_cvv">CVV</label><input id="card_cvv" name="card_cvv" type="password" inputmode="numeric" pattern="[0-9]{3,4}" maxlength="4" required></div></div><p class="small">Pagamento em 1 vez. Os dados do cartão não são salvos.</p></fieldset>
+<fieldset><legend>Endereço de cobrança</legend><label for="street">Rua / avenida</label><input id="street" name="street" minlength="3" maxlength="150" required>
+<div class="row"><div><label for="number">Número</label><input id="number" name="number" maxlength="20" required></div><div><label for="postal_code">CEP</label><input id="postal_code" name="postal_code" inputmode="numeric" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9" required></div></div>
+<label for="neighborhood">Bairro</label><input id="neighborhood" name="neighborhood" minlength="2" maxlength="150" required>
+<div class="row"><div><label for="city">Cidade</label><input id="city" name="city" minlength="2" maxlength="150" required></div><div><label for="state">UF</label><input id="state" name="state" pattern="[A-Za-z]{2}" maxlength="2" placeholder="SP" required></div></div></fieldset><button id="enviar-cartao" type="submit">Pagar com cartão</button></form>
+</article></main><script>
+const token=location.pathname.split('/').pop();
+const estado=document.getElementById('estado'),pix=document.getElementById('pix'),copia=document.getElementById('copia');
+const cartao=document.getElementById('cartao'),metodos=document.getElementById('metodos'),enviar=document.getElementById('enviar-cartao');
+let terminou=false,bloqueado=false,enviando=false,metodo=null;
+function ocultar(){pix.hidden=true;cartao.hidden=true;metodos.hidden=true;}
+function escolher(value){if(bloqueado||terminou||enviando)return;metodo=value;pix.hidden=value!=='pix';cartao.hidden=value!=='cartao';}
+document.getElementById('escolher-pix').onclick=()=>escolher('pix');
+document.getElementById('escolher-cartao').onclick=()=>escolher('cartao');
 async function atualizar(){
- try {
-  const r = await fetch('/api/checkout/'+encodeURIComponent(token), {cache:'no-store'});
-  if(!r.ok){if(r.status===404){terminou=true;pix.hidden=true;estado.textContent='Pagamento nao encontrado.';}else throw Error();return;}
-  const d = await r.json();
-  document.getElementById('valor').textContent = Number(d.valor).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-  if(d.status==='paid'){terminou=true;pix.hidden=true;estado.textContent='Pagamento confirmado! Seu saldo foi atualizado.';return;}
-  if(d.status==='verification_timeout'){terminou=true;pix.hidden=true;estado.textContent='O prazo de verificacao terminou. Consulte o suporte antes de fazer outro pagamento.';return;}
-  if(['expired','canceled','denied','refund'].includes(d.status)){terminou=true;pix.hidden=true;estado.textContent='Esta cobranca foi encerrada. Volte ao bot para consultar ou gerar um novo pagamento.';return;}
-  pix.hidden=false;estado.textContent='Aguardando pagamento';copia.value=d.copia;document.getElementById('qr').src='data:image/png;base64,'+d.qr;
- }catch(e){estado.textContent='Sem conexao no momento. Tentando novamente...';}
- finally {if(!terminou)setTimeout(atualizar,5000);}
+ try{
+  const r=await fetch('/api/checkout/'+encodeURIComponent(token),{cache:'no-store'});
+  if(!r.ok){if(r.status===404){terminou=true;ocultar();estado.textContent='Pagamento não encontrado.';}else throw Error();return;}
+  const d=await r.json();
+  document.getElementById('valor').textContent=Number(d.valor).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  if(d.status==='paid'){terminou=true;ocultar();cartao.reset();estado.textContent='Pagamento confirmado! Seu saldo foi atualizado.';return;}
+  if(d.status==='verification_timeout'){terminou=true;ocultar();estado.textContent='O prazo de verificação terminou. Consulte o suporte antes de fazer outro pagamento.';return;}
+  if(['expired','canceled','denied','refund'].includes(d.status)){terminou=true;ocultar();estado.textContent='Cobrança encerrada ou não aprovada. Consulte o bot ou o suporte.';return;}
+  if(enviando)return;
+  if(d.cartao&&d.cartao!=='none'){bloqueado=true;ocultar();estado.textContent=d.cartao==='uncertain'||d.cartao==='submitting'?'Tentativa de cartão enviada. Não pague por outro meio; aguarde ou consulte o suporte.':'Processando pagamento no cartão. Aguarde a confirmação.';return;}
+  if(bloqueado)return;
+  metodos.hidden=false;estado.textContent='Escolha como deseja pagar';copia.value=d.copia;document.getElementById('qr').src='data:image/png;base64,'+d.qr;
+  if(metodo)escolher(metodo);
+ }catch(e){if(!enviando)estado.textContent='Sem conexão no momento. Tentando novamente...';}
+ finally{if(!terminou)setTimeout(atualizar,5000);}
 }
-document.getElementById('copiar').onclick=async()=>{try{await navigator.clipboard.writeText(copia.value);estado.textContent='Codigo copiado! Cole no aplicativo do banco.';}catch(e){copia.focus();copia.select();estado.textContent='Selecione e copie o codigo acima.';}};
+cartao.onsubmit=async(event)=>{
+ event.preventDefault();if(enviando||bloqueado||terminou||!cartao.reportValidity())return;
+ enviando=true;enviar.disabled=true;metodos.hidden=true;estado.textContent='Enviando pagamento. Aguarde...';
+ let dados=Object.fromEntries(new FormData(cartao));dados.address={};
+ for(const key of ['street','number','neighborhood','city','state','postal_code']){dados.address[key]=dados[key];delete dados[key];}
+ dados.address.state=dados.address.state.toUpperCase();
+ try{
+  const response=await fetch('/api/checkout/'+encodeURIComponent(token)+'/cartao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dados)});
+  const result=await response.json();
+  if(response.ok){bloqueado=true;ocultar();estado.textContent='Pagamento enviado. Aguardando confirmação da operadora.';}
+  else if(response.status===400||response.status===503){estado.textContent=result.erro||'Confira os dados e tente novamente.';metodos.hidden=false;}
+  else{bloqueado=true;ocultar();estado.textContent=result.erro||'Consulte o suporte antes de tentar outro pagamento.';}
+ }catch(e){bloqueado=true;ocultar();estado.textContent='A conexão foi interrompida. Não envie novamente; aguarde a confirmação ou consulte o suporte.';}
+ finally{dados=null;cartao.reset();enviando=false;enviar.disabled=false;}
+};
+document.getElementById('copiar').onclick=async()=>{try{await navigator.clipboard.writeText(copia.value);estado.textContent='Código copiado! Cole no aplicativo do banco.';}catch(e){copia.focus();copia.select();estado.textContent='Selecione e copie o código acima.';}};
 atualizar();
 </script></body></html>

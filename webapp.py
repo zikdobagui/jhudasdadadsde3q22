@@ -1925,6 +1925,19 @@ class _H(BaseHTTPRequestHandler):
                 raise Erro('Pedido grande demais.', 413)
             d = json.loads(self.rfile.read(n) or b'{}')
             ip = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
+            if rota.startswith('/api/checkout/') and rota.endswith('/cartao'):
+                import virtualpay
+                from urllib.parse import urlsplit
+                origin = self.headers.get('Origin')
+                public = urlsplit(url_publica() or '')
+                if public.scheme != 'https' or not public.netloc:
+                    return self._resp(503, {'erro': 'Pagamento por cartao requer HTTPS configurado.'})
+                if origin != f'{public.scheme}://{public.netloc}' or 'application/json' not in self.headers.get('Content-Type', ''):
+                    return self._resp(403, {'erro': 'Origem de pagamento invalida.'})
+                try:
+                    return self._resp(200, virtualpay.pagar_cartao(rota.split('/')[-2], d))
+                except virtualpay.ErroCartao as e:
+                    return self._resp(e.status, {'erro': str(e)})
             if rota == '/api/login/codigo':
                 return self._resp(200, _pedir_codigo(ip, d.get('telegram')))
             if rota == '/api/login/entrar':

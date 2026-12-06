@@ -86,6 +86,116 @@ class VirtualPayTests(unittest.TestCase):
             virtualpay.retomar({'verificar_pagamento':Mock()})
             thread.assert_not_called()
 
+    def card_data(self):
+        return dict(name='Cliente Teste',document='12345678901',card_number='4111111111111111',
+                    card_cvv='123',card_expiry='12/99',card_holder_name='CLIENTE TESTE',
+                    address=dict(street='Rua Teste',number='10',neighborhood='Centro',city='Sao Paulo',state='SP',postal_code='01001000'))
+
+    def test_card_uses_server_amount_and_does_not_store_card_data(self):
+        result = self.create()
+        token = result['checkout_url'].rsplit('/',1)[1]
+        received = []
+        response = Mock(ok=True)
+        response.json.return_value = {'id':'660e8400-e29b-41d4-a716-446655440111','status':'paid'}
+        def submit(*args,**kwargs):
+            import copy
+            received.append(copy.deepcopy(kwargs['json']))
+            return response
+        with patch.object(virtualpay,'consultar',return_value='pending'),patch.object(virtualpay,'_headers',return_value={}),patch.object(virtualpay.requests,'post',side_effect=submit):
+            self.assertEqual(virtualpay.pagar_cartao(token,dict(self.card_data(),amount=0.01,installments=21)),{'status':'processing'})
+            with self.assertRaises(virtualpay.ErroCartao):
+                virtualpay.pagar_cartao(token,self.card_data())
+        self.assertEqual(len(received),1)
+        self.assertEqual(received[0]['amount'],10)
+        self.assertEqual(received[0]['installments'],1)
+        self.assertEqual(received[0]['type'],'charge')
+        self.assertEqual(received[0]['reference'],result['id_pag'])
+        self.assertEqual(database.get_user_balance(123),0) # POST never credits
+        public = virtualpay.publico(token)
+        self.assertEqual(public['cartao'],'submitted')
+        stored = Path(virtualpay.DB_PATH).read_bytes()
+        for value in [b'4111111111111111',b'CLIENTE TESTE',b'12345678901',b'card_cvv']:
+            self.assertNotIn(value,stored)
+
+    def test_card_timeout_blocks_repeated_charges(self):
+        token = self.create()['checkout_url'].rsplit('/',1)[1]
+        with patch.object(virtualpay,'consultar',return_value='pending'),patch.object(virtualpay,'_headers',return_value={}),patch.object(virtualpay.requests,'post',side_effect=virtualpay.requests.Timeout) as post:
+            for _ in range(2):
+                with self.assertRaises(virtualpay.ErroCartao):
+                    virtualpay.pagar_cartao(token,self.card_data())
+            self.assertEqual(post.call_count,1)
+        self.assertEqual(virtualpay.publico(token)['cartao'],'uncertain')
+
+    def test_invalid_or_paid_card_attempt_never_posts(self):
+        token = self.create()['checkout_url'].rsplit('/',1)[1]
+        with patch.object(virtualpay.requests,'post') as post:
+            with self.assertRaises(virtualpay.ErroCartao):
+                virtualpay.pagar_cartao(token,dict(self.card_data(),card_cvv='x'))
+            with patch.object(virtualpay,'consultar',return_value='paid'):
+                with self.assertRaises(virtualpay.ErroCartao):
+                    virtualpay.pagar_cartao(token,self.card_data())
+            post.assert_not_called()
+
+    def test_concurrent_card_submit_creates_one_charge(self):
+        token = self.create()['checkout_url'].rsplit('/',1)[1]
+        response = Mock(ok=True)
+        response.json.return_value = {'id':'660e8400-e29b-41d4-a716-446655440111'}
+        def pay(_):
+            try:
+                virtualpay.pagar_cartao(token,self.card_data())
+                return True
+            except virtualpay.ErroCartao:
+                return False
+        with patch.object(virtualpay,'consultar',return_value='pending'),patch.object(virtualpay,'_headers',return_value={}),patch.object(virtualpay.requests,'post',return_value=response) as post:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(pay,range(4)))
+            self.assertEqual(sum(results),1)
+            self.assertEqual(post.call_count,1)
+
+    def test_card_confirmation_checks_charge_and_reference(self):
+        result = self.create()
+        card_id = '660e8400-e29b-41d4-a716-446655440111'
+        with virtualpay._db() as db:
+            db.execute("UPDATE checkouts SET card_id=?,card_state='submitted' WHERE id=?",(card_id,result['id_pag']))
+        card = dict(self.transaction,id=card_id,type='charge',payment_method='credit_card',status='paid',reference=result['id_pag'])
+        def get(url,**kwargs):
+            r = Mock()
+            r.json.return_value = self.transaction if url.endswith(self.transaction['id']) else card
+            return r
+        with patch.object(virtualpay,'_headers',return_value={}),patch.object(virtualpay.requests,'get',side_effect=get):
+            self.assertEqual(virtualpay.consultar(result['id_pag'],10),'paid')
+            for key,value in [('amount',11),('reference','other'),('type','withdraw'),('payment_method','pix')]:
+                old = card[key]
+                card[key] = value
+                with self.subTest(key=key),self.assertRaises(ValueError):
+                    virtualpay.consultar(result['id_pag'],10)
+                card[key] = old
+
+    def test_card_post_requires_https_and_same_origin(self):
+        import io
+        tree = ast.parse(Path('webapp.py').read_text(encoding='utf-8'))
+        cls = next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='_H')
+        fn = next(n for n in cls.body if isinstance(n,ast.FunctionDef) and n.name=='do_POST')
+        scope = dict(_api_antiga=None,_catalogo=None,_comprar=None,_gerar_pix=None,_status_pix=None,json=json)
+        exec(compile(ast.Module(body=[fn],type_ignores=[]),'card_route','exec'),scope)
+        whatsapp = SimpleNamespace(handle=lambda *args:False)
+        with patch.dict('sys.modules',whatsapp_api=whatsapp),patch.object(virtualpay,'pagar_cartao',return_value={'status':'processing'}) as pay:
+            for url,origin,expected in [('https://store.example','https://evil.example',403),('http://store.example','http://store.example',503),('https://store.example','https://store.example',200)]:
+                scope['url_publica'] = lambda:url
+                h = SimpleNamespace(path='/api/checkout/'+'a'*43+'/cartao',headers={'Content-Length':'2','Content-Type':'application/json','Origin':origin},rfile=io.BytesIO(b'{}'),client_address=('127.0.0.1',1000),_resp=Mock())
+                scope['do_POST'](h)
+                self.assertEqual(h._resp.call_args.args[0],expected)
+            self.assertEqual(pay.call_count,1)
+
+    def test_expired_pix_cannot_start_new_card_attempt(self):
+        result = self.create()
+        token = result['checkout_url'].rsplit('/',1)[1]
+        with patch.object(virtualpay,'_consultar_transacao',return_value='expired'),patch.object(virtualpay.requests,'post') as post:
+            self.assertEqual(virtualpay.consultar(result['id_pag'],10),'expired')
+            with self.assertRaises(virtualpay.ErroCartao):
+                virtualpay.pagar_cartao(token,self.card_data())
+            post.assert_not_called()
+
     def test_payment_buttons(self):
         url = 'https://store.example/pagar/' + 'a'*43
         private = virtualpay.teclado(url).to_dict()['inline_keyboard'][0][0]
