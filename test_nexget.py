@@ -1,0 +1,51 @@
+﻿import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+import nexget
+
+class NexGetTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = patch.object(nexget, 'DB_PATH', str(Path(self.tmp.name)/'test.db'))
+        self.db.start()
+        self.cfg = patch.object(nexget, 'config', return_value={'authorization':'test-auth','api_secret':'test-secret'})
+        self.cfg.start()
+        nexget.salvar_pagador(123, 'Cliente Teste | 12345678901 | cliente@example.com | 11999999999')
+    def tearDown(self):
+        self.cfg.stop(); self.db.stop(); self.tmp.cleanup()
+    def response(self, transaction):
+        return Mock(json=Mock(return_value={'status':'success','transaction':transaction}))
+    def create(self):
+        with patch.object(nexget.requests, 'post', return_value=self.response({'id':'tx_test','amount':'10.00','qrcode':'000201test'})) as post:
+            result = nexget.criar(10, 123)
+            kwargs = post.call_args.kwargs
+            self.assertEqual(kwargs['json']['method_pay'], 'pix')
+            self.assertNotIn('splits', kwargs['json'])
+            self.assertEqual(kwargs['headers']['Authorization'], 'test-auth')
+            self.assertTrue(8 <= len(kwargs['headers']['Idempotency-Key']) <= 120)
+            self.assertNotIn('api_secret', kwargs['json'])
+        return result
+    def test_creation_and_statuses(self):
+        r = self.create()
+        for status in ('pending','processing','paid','failed','expired','refunded'):
+            with patch.object(nexget.requests, 'get', return_value=self.response({'id':'tx_test','status':status})):
+                self.assertEqual(nexget.consultar(r['id_pag'],10),status)
+    def test_mismatched_transaction(self):
+        r=self.create()
+        for d in ({'id':'other','status':'paid'}, {'id':'tx_test','status':'paid','amount':'20'}, {'id':'tx_test','status':'approved'}):
+            with patch.object(nexget.requests, 'get', return_value=self.response(d)):
+                with self.assertRaises(ValueError): nexget.consultar(r['id_pag'],10)
+    def test_invalid_amount(self):
+        for value in ('NaN','Infinity',0,-1,'1.001'):
+            with self.assertRaises(ValueError): nexget.criar(value,123)
+    def test_missing_payer(self):
+        with patch.object(nexget.requests, 'post') as post:
+            with self.assertRaises(ValueError): nexget.criar(10,999)
+            post.assert_not_called()
+    def test_timeout_not_retried(self):
+        with patch.object(nexget.requests, 'post', side_effect=nexget.requests.Timeout) as post:
+            with self.assertRaises(nexget.requests.Timeout): nexget.criar(10,123)
+            self.assertEqual(post.call_count,1)
+
+if __name__ == '__main__': unittest.main()

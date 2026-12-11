@@ -1811,6 +1811,9 @@ def _gerar_pix(u, valor):
     if gw == 'virtualpay':
         virtualpay.atualizar(id_pag, message_id=sent.message_id)
 
+    if gw == 'nexget':
+        import nexget
+        nexget.atualizar(id_pag, message_id=sent.message_id)
     verif = G.get('verificar_pagamento_' + gw)
     if verif:
         threading.Thread(target=verif, args=(u.id, id_pag, valor, sent.message_id), daemon=True).start()
@@ -2064,7 +2067,7 @@ def iniciar(g):
         _comando_painel(g)
     except Exception as e:
         print(f'[WEBAPP] contas por e-mail não iniciaram: {e}\n{traceback.format_exc()}')
-    for gw in ('promissepay', 'misticpay', 'mercadopago', 'pushinpay', 'virtualpay'):
+    for gw in ('promissepay', 'misticpay', 'mercadopago', 'pushinpay', 'virtualpay', 'nexget'):
         if 'verificar_pagamento_' + gw in g:
             G['verificar_pagamento_' + gw] = g['verificar_pagamento_' + gw]
     porta = int(os.environ.get('PORT') or _cfg().get('porta') or 8080)

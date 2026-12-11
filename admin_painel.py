@@ -821,8 +821,8 @@ def _notif_lidas(G, u, d):
 _GW_NOMES = {'promissepay': 'PromissePay', 'misticpay': 'MisticPay', 'mercadopago': 'Mercado Pago'}
 
 
-_GW_NOMES = {'misticpay': 'MisticPay', 'mercadopago': 'Mercado Pago', 'pushinpay': 'PushinPay', 'virtualpay': 'VirtualPay'}
-_GW_CHAVE = {'misticpay': 'misticpay', 'mercadopago': 'mercado_pago', 'pushinpay': 'pushinpay', 'virtualpay': 'virtualpay'}
+_GW_NOMES = {'misticpay': 'MisticPay', 'mercadopago': 'Mercado Pago', 'pushinpay': 'PushinPay', 'virtualpay': 'VirtualPay', 'nexget': 'NexGet (Pix)'}
+_GW_CHAVE = {'misticpay': 'misticpay', 'mercadopago': 'mercado_pago', 'pushinpay': 'pushinpay', 'virtualpay': 'virtualpay', 'nexget': 'nexget'}
 _lock_cred = threading.Lock()
 
 
@@ -847,6 +847,9 @@ def _cred_mudar(fn):
 
 def _pg_configurado(d, g):
     gw = d.get('gateway_pagamento', {}) or {}
+    if g == 'nexget':
+        m = gw.get(g, {}) or {}
+        return bool(m.get('authorization') and m.get('api_secret'))
     if g in ('misticpay', 'virtualpay'):
         m = gw.get(g, {}) or {}
         return bool(m.get('client_id') and m.get('client_secret'))
@@ -928,6 +931,11 @@ def _pg_credenciais(G, u, d):
         if len(t) < 8:
             raise ErroAdmin('Cole o token completo.')
         _cred_mudar(lambda c: c.setdefault('gateway_pagamento', {}).setdefault('pushinpay', {}).__setitem__('token', t))
+    elif g == 'nexget':
+        authorization, secret = _texto(d.get('authorization'), 1000), _texto(d.get('api_secret'), 1000)
+        if not authorization or not secret:
+            raise ErroAdmin('Informe Authorization e X-API-Secret.')
+        _cred_mudar(lambda c: c.setdefault('gateway_pagamento', {}).__setitem__('nexget', dict(authorization=authorization, api_secret=secret)))
     elif g in ('misticpay', 'virtualpay'):
         ci, cs = _texto(d.get('client_id'), 300), _texto(d.get('client_secret'), 300)
         if len(ci) < 4 or len(cs) < 4:

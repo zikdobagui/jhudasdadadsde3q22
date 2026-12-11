@@ -6063,7 +6063,7 @@ def addsaldo(message):
         gateway = 'mercado_pago'
     
     # Verifica se os gateways estÃ©o ativos
-    if gateway in ('mercado_pago', 'pushinpay', 'misticpay', 'virtualpay'):
+    if gateway in ('mercado_pago', 'pushinpay', 'misticpay', 'virtualpay', 'nexget'):
         if api.CredentialsChange.StatusPix.pix_auto() == True and api.CredentialsChange.StatusPix.pix_manual() == True:
             bt = InlineKeyboardButton(f'{api.Botoes.pix_automatico()}', callback_data='pix_auto')
             bt2 = InlineKeyboardButton(f'{api.Botoes.pix_manual()}', callback_data='pix_manu')
@@ -7011,6 +7011,11 @@ def gerar_gift_card(valor):
 def create_pix(query):
     if api.Admin.verificar_admin(query.from_user.id) == False and int(api.CredentialsChange.id_dono()) != int(query.from_user.id):
         return
+    with open('settings/credenciais.json', encoding='utf-8-sig') as f:
+        gateway = json.load(f).get('gateway_pagamento', {}).get('selecionada')
+    if gateway == 'nexget':
+        bot.answer_inline_query(query.id, [], cache_time=0, switch_pm_text='Gere seu Pix NexGet no privado', switch_pm_parameter='pix')
+        return
     valor = query.query.split(' ')[1]
     payment = api.CriarPix.gerar(valor, "inline")
     id_pag = payment['response']['id']
@@ -7129,6 +7134,7 @@ def exibir_painel_pagamentos(message):
     markup.row(InlineKeyboardButton('âœ… Usar Mercado Pago', callback_data='selecionar_mp'), InlineKeyboardButton('âœ… Usar PushinPay', callback_data='selecionar_pushinpay'))
     markup.row(InlineKeyboardButton('âœ… Usar MisticPay', callback_data='selecionar_misticpay'))
     markup.row(InlineKeyboardButton('VirtualPay: credenciais', callback_data='virtualpay_chaves'), InlineKeyboardButton('Usar VirtualPay', callback_data='virtualpay_ativar'))
+    markup.row(InlineKeyboardButton('NexGet: credenciais', callback_data='nexget_chaves'), InlineKeyboardButton('Usar NexGet Pix', callback_data='nexget_ativar'))
     markup.row(InlineKeyboardButton('âœ… Voltar', callback_data='voltar_paineladm'))
     bot.send_message(message.chat.id, texto, parse_mode='HTML', reply_markup=markup)
 
@@ -7591,6 +7597,35 @@ def callback_voltar(call):
     voltar_menu_servicos(call.message)
 
 
+@bot.callback_query_handler(func=lambda c: c.data in ('nexget_chaves', 'nexget_ativar'))
+def configurar_nexget(call):
+    import admin_painel
+    if not (call.from_user.id == int(api.CredentialsChange.id_dono()) or api.Admin.verificar_admin(call.from_user.id)):
+        return
+    if call.data == 'nexget_ativar':
+        if not admin_painel._pg_configurado(admin_painel._cred_ler(), 'nexget'):
+            return bot.answer_callback_query(call.id, 'Configure as credenciais NexGet primeiro.', show_alert=True)
+        admin_painel._cred_mudar(lambda c: c.setdefault('gateway_pagamento', {}).__setitem__('selecionada', 'nexget'))
+        bot.answer_callback_query(call.id, 'NexGet Pix ativada!')
+        return exibir_painel_pagamentos(call.message)
+    if call.message.chat.type != 'private':
+        return bot.answer_callback_query(call.id, 'Configure na conversa privada.', show_alert=True)
+    msg = bot.send_message(call.message.chat.id, 'Envie Authorization | X-API-Secret (copie Authorization exatamente como fornecido pela NexGet):')
+    def receber(m):
+        if m.from_user.id != call.from_user.id:
+            return
+        partes = [x.strip() for x in (m.text or '').split('|')]
+        if len(partes) != 2 or not all(partes):
+            return bot.send_message(m.chat.id, 'Formato inválido. Abra as credenciais novamente.')
+        admin_painel._cred_mudar(lambda c: c.setdefault('gateway_pagamento', {}).__setitem__('nexget', dict(authorization=partes[0], api_secret=partes[1])))
+        try:
+            bot.delete_message(m.chat.id, m.message_id)
+        except Exception:
+            pass
+        bot.send_message(m.chat.id, 'Credenciais salvas. Toque em Usar NexGet Pix para ativar.')
+    bot.register_next_step_handler(msg, receber)
+
+
 @bot.callback_query_handler(func=lambda c: c.data in ('virtualpay_chaves', 'virtualpay_ativar'))
 def configurar_virtualpay(call):
     if not (str(call.from_user.id) == str(api.CredentialsChange.id_dono()) or api.Admin.verificar_admin(call.from_user.id)):
@@ -7689,6 +7724,7 @@ def callback_pagamentos(call):
         markup.row(InlineKeyboardButton('âœ… Usar Mercado Pago', callback_data='selecionar_mp'), InlineKeyboardButton('âœ… Usar PushinPay', callback_data='selecionar_pushinpay'))
         markup.row(InlineKeyboardButton('âœ… Usar MisticPay', callback_data='selecionar_misticpay'))
         markup.row(InlineKeyboardButton('VirtualPay: credenciais', callback_data='virtualpay_chaves'), InlineKeyboardButton('Usar VirtualPay', callback_data='virtualpay_ativar'))
+        markup.row(InlineKeyboardButton('NexGet: credenciais', callback_data='nexget_chaves'), InlineKeyboardButton('Usar NexGet Pix', callback_data='nexget_ativar'))
         markup.row(InlineKeyboardButton('âœ… Voltar', callback_data='voltar_paineladm'))
         try:
             bot.edit_message_text(
@@ -8357,6 +8393,9 @@ def pix_auto(message):
 
     print(f"[pix_auto] Gateway selecionado: {gateway}")
 
+    if gateway == 'nexget':
+        import nexget
+        return nexget.enviar(message, valor_float, globals())
     if gateway == 'virtualpay':
         import virtualpay
         return virtualpay.enviar(message, valor_float, globals())
@@ -8523,8 +8562,10 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
     timeout = 15 * 60
 
     import virtualpay
+    import nexget
+    is_nexget = str(id_pag).startswith('nexget_')
     is_virtualpay = str(id_pag).startswith('virtualpay_')
-    if is_virtualpay:
+    if is_virtualpay or is_nexget:
         timeout = 24 * 60 * 60
     # Detecta gateway pelo formato do id_pag
     is_misticpay = str(id_pag).startswith('misticpay_')
@@ -8534,7 +8575,7 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
     is_pushinpay = (not is_misticpay) and bool(re.match(r'^[0-9a-fA-F-]{36}$', str(id_pag)))
     if is_pushinpay:
         print(f'[verificar_pagamento] Iniciando verificaÃ§Ã£o PushinPay para charge_id={id_pag}, valor={valor}')
-    elif not is_misticpay and not is_virtualpay:
+    elif not is_misticpay and not is_virtualpay and not is_nexget:
         print(f'[verificar_pagamento] Iniciando verificaÃ§Ã£o Mercado Pago para id_pag={id_pag}, valor={valor}')
 
     while True:
@@ -8550,7 +8591,10 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
             break
 
         try:
-            if is_virtualpay:
+            if is_nexget:
+                status = nexget.consultar(str(id_pag), valor)
+                nexget.atualizar(str(id_pag), status='processing' if status == 'paid' else status)
+            elif is_virtualpay:
                 status = virtualpay.consultar(str(id_pag), valor)
                 virtualpay.atualizar(str(id_pag), status='in_process' if status == 'paid' else status)
             elif is_misticpay:
@@ -8584,10 +8628,10 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
                 print(f"[verificar_pagamento] Pagamento {id_pag} status: {status}")
         except Exception as e:
             print(f"[verificar_pagamento] erro ao buscar status de {id_pag}: {e}")
-            time.sleep(15 if is_virtualpay else 5)
+            time.sleep(15 if is_virtualpay or is_nexget else 5)
             continue
 
-        if (is_virtualpay and status == 'paid') or (is_misticpay and status == 'COMPLETO') or (not is_virtualpay and not is_misticpay and not is_pushinpay and "approved" in status) or (is_pushinpay and status == 'paid'):
+        if (is_nexget and status == 'paid') or (is_virtualpay and status == 'paid') or (is_misticpay and status == 'COMPLETO') or (not is_nexget and not is_virtualpay and not is_misticpay and not is_pushinpay and "approved" in status) or (is_pushinpay and status == 'paid'):
             try:
                 min_bonus = float(api.CredentialsChange.BonusPix.valor_minimo_para_bonus())
                 bonus_pct = float(api.CredentialsChange.BonusPix.quantidade_bonus())
@@ -8599,9 +8643,9 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
             else:
                 saldo_deposito = valor
             before = get_user_balance(chat_id)
-            if is_virtualpay:
+            if is_virtualpay or is_nexget:
                 credited = database.creditar_virtualpay(chat_id, valor, saldo_deposito, id_pag)
-                virtualpay.atualizar(str(id_pag), status='paid')
+                (nexget if is_nexget else virtualpay).atualizar(str(id_pag), status='paid')
                 if not credited:
                     return
             else:
@@ -8647,7 +8691,7 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
             bot.send_message(chat_id=admin_id, text=texto_adm, parse_mode='Markdown')
             break
 
-        if (is_virtualpay and status in ('canceled', 'expired', 'denied', 'refund')) or (is_misticpay and status == 'FALHA') or (not is_misticpay and not is_pushinpay and ("cancelled" in status or "canceled" in status)) or (is_pushinpay and status in ['expired', 'cancelled']):
+        if (is_nexget and status in ('failed', 'expired', 'refunded')) or (is_virtualpay and status in ('canceled', 'expired', 'denied', 'refund')) or (is_misticpay and status == 'FALHA') or (not is_misticpay and not is_pushinpay and ("cancelled" in status or "canceled" in status)) or (is_pushinpay and status in ['expired', 'cancelled']):
             texto_cancel = api.Textos.pagamento_expirado(None, id_pag, f"{valor:.2f}")
             try:
                 bot.edit_message_text(chat_id=chat_id, message_id=message_id, text=texto_cancel, parse_mode='HTML')
@@ -8666,7 +8710,7 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
             )
             bot.send_message(chat_id=admin_id, text=aviso, parse_mode='Markdown')
             break
-        time.sleep(15 if is_virtualpay else 5)
+        time.sleep(15 if is_virtualpay or is_nexget else 5)
 
 @bot.message_handler(commands=['get_id'])
 def get_id(message):
@@ -11592,6 +11636,9 @@ def gerar_pix_por_comando(message: Message):
 
     gateway_selecionada = cred['gateway_pagamento']['selecionada']
     print(f'[DEBUG] Gateway selecionada: {gateway_selecionada}')
+    if gateway_selecionada == 'nexget':
+        import nexget
+        return nexget.enviar(message, valor, globals())
     if gateway_selecionada == 'virtualpay':
         import virtualpay
         return virtualpay.enviar(message, valor, globals())
@@ -12260,5 +12307,8 @@ def handler_player_markup(message):
         reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('Voltar à API Player', callback_data='config_player_api')]])
     )
 
+
+import nexget
+nexget.retomar(globals())
 
 bot.infinity_polling()

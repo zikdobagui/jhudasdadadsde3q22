@@ -137,6 +137,10 @@ def instalar(g):
 
         gateway = (_cred().get('gateway_pagamento', {}) or {}).get('selecionada', 'mercado_pago')
 
+        if gateway == 'nexget':
+            import nexget
+            return nexget.criar(valor, uid)
+
         if gateway == 'virtualpay':
             import virtualpay
             return virtualpay.criar(valor, uid)
@@ -186,7 +190,7 @@ def instalar(g):
     g['gerar_pix_com_failover'] = gerar_pix_com_failover
     g['PixDuplicadoError'] = PixDuplicadoError
     g['check_pagamento_ja_processado'] = site_espelho.check_pagamento_ja_processado
-    for gw in ('misticpay', 'mercadopago', 'pushinpay', 'virtualpay'):
+    for gw in ('misticpay', 'mercadopago', 'pushinpay', 'virtualpay', 'nexget'):
         g['verificar_pagamento_' + gw] = _verificador(gw)
 
     # 5) sobe o site ----------------------------------------------------------------------------
