@@ -39,10 +39,12 @@ class NexGetTests(unittest.TestCase):
     def test_invalid_amount(self):
         for value in ('NaN','Infinity',0,-1,'1.001'):
             with self.assertRaises(ValueError): nexget.criar(value,123)
-    def test_missing_payer(self):
-        with patch.object(nexget.requests, 'post') as post:
-            with self.assertRaises(ValueError): nexget.criar(10,999)
-            post.assert_not_called()
+    def test_example_payer_without_registration(self):
+        with patch.object(nexget.requests, 'post', return_value=self.response({'id':'tx_example','amount':'10.00','qrcode':'000201test'})) as post:
+            nexget.criar(10,999)
+            payload = post.call_args.kwargs['json']
+            for key, value in nexget.PAGADOR_EXEMPLO.items():
+                self.assertEqual(payload[key], value)
     def test_timeout_not_retried(self):
         with patch.object(nexget.requests, 'post', side_effect=nexget.requests.Timeout) as post:
             with self.assertRaises(nexget.requests.Timeout): nexget.criar(10,123)

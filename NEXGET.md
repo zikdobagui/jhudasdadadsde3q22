@@ -4,7 +4,7 @@ No painel de pagamentos do bot, use **NexGet: credenciais** e informe `Authoriza
 
 A integração cria somente Pix; não oferece cartão, boleto, saque ou split. As outras gateways continuam disponíveis para seleção pelo administrador. As credenciais existentes não são alteradas automaticamente.
 
-No primeiro /pix em conversa privada, o cliente informa `Nome completo | CPF ou CNPJ | email | telefone com DDD`. Os dados são armazenados localmente em `database/nexget.db` para novas cobranças, inclusive pelo site. O site exige esse cadastro prévio no bot. Proteja o arquivo de banco e seus backups, pois contêm dados pessoais.
+As cobranças pelo bot e pelo site usam automaticamente o pagador fictício definido em `PAGADOR_EXEMPLO`, em `nexget.py`, sem solicitar cadastro ao cliente. O documento do pagador é o CPF informado pelo administrador; a API pode rejeitar os dados na validação. Os dados fictícios não garantem a emissão de um Pix em produção.
 
 A consulta autenticada ocorre a cada 15 segundos por até 24 horas em cada execução do verificador. Somente `paid` libera saldo e bônus pelo fluxo existente, com gravação idempotente do crédito. `pending` e `processing` aguardam; `failed`, `expired` e `refunded` encerram sem crédito. Uma cobrança já creditada não tem seu saldo revertido automaticamente por estorno posterior. Cobranças pendentes são retomadas no reinício. Uma falha de consulta não é interpretada como aprovação ou expiração.
 

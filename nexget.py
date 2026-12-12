@@ -10,6 +10,13 @@ import requests
 
 BASE_URL = 'https://api.nexget.com.br/api/v1'
 DB_PATH = 'database/nexget.db'
+PAGADOR_EXEMPLO = dict(
+    debtor_name='Cliente Exemplo',
+    debtor_document_number='71422400409',
+    email='cliente@example.com',
+    phone='11900000000',
+)
+PAGADOR_INSTRUCOES = 'Envie Nome completo | CPF ou CNPJ | email | telefone com DDD'
 
 
 def config():
@@ -41,14 +48,14 @@ def _db():
 
 def salvar_pagador(uid, texto):
     import re
-    partes = [x.strip() for x in texto.split('|')]
+    partes = [x.strip() for x in (texto.split('|') if '|' in texto else texto.splitlines()) if x.strip()]
     if len(partes) != 4:
-        raise ValueError('Envie Nome completo | CPF ou CNPJ | email | telefone com DDD')
+        raise ValueError(PAGADOR_INSTRUCOES)
     nome, documento, email, telefone = partes
     documento = re.sub(r'\D', '', documento)
     telefone = re.sub(r'\D', '', telefone)
     if len(nome) < 3 or len(documento) not in (11, 14) or '@' not in email or not 10 <= len(telefone) <= 13:
-        raise ValueError('Confira nome, documento, email e telefone.')
+        raise ValueError('Confira nome, documento, email e telefone.\n\n' + PAGADOR_INSTRUCOES)
     data = dict(debtor_name=nome, debtor_document_number=documento, email=email, phone=telefone)
     with _db() as db:
         db.execute('INSERT OR REPLACE INTO payers VALUES (?,?)', (int(uid), json.dumps(data)))
@@ -59,11 +66,7 @@ def criar(valor, uid):
     if not amount.is_finite() or amount <= 0 or amount != amount.quantize(Decimal('.01')):
         raise ValueError('Valor Pix inválido.')
     headers = _headers()
-    with _db() as db:
-        row = db.execute('SELECT data FROM payers WHERE uid=?', (int(uid),)).fetchone()
-    if not row:
-        raise ValueError('Cadastre os dados do pagador pelo comando /pix no bot antes de gerar pelo site.')
-    payload = json.loads(row['data'])
+    payload = PAGADOR_EXEMPLO.copy()
     payload.update(amount=float(amount), method_pay='pix')
     headers['Idempotency-Key'] = str(uuid.uuid4())
     # Sem repetição automática de POST: uma resposta perdida pode representar cobrança criada.
@@ -122,26 +125,6 @@ def enviar(message, valor, g):
         _headers()
     except ValueError:
         return g['bot'].send_message(message.chat.id, 'O administrador precisa configurar as credenciais NexGet.')
-    with _db() as db:
-        payer = db.execute('SELECT uid FROM payers WHERE uid=?', (message.chat.id,)).fetchone()
-    if not payer:
-        if getattr(message.chat, 'type', 'private') != 'private':
-            return g['bot'].send_message(message.chat.id, 'Gere o Pix na conversa privada com o bot.')
-        prompt = g['bot'].send_message(message.chat.id, 'Para gerar o Pix, envie seus dados neste formato:\nNome completo | CPF ou CNPJ | email | telefone com DDD')
-        def receber(m):
-            if m.from_user.id != message.chat.id:
-                return
-            try:
-                salvar_pagador(message.chat.id, m.text or '')
-            except ValueError as e:
-                return g['bot'].send_message(message.chat.id, str(e) + ' Use /pix para tentar novamente.')
-            try:
-                g['bot'].delete_message(m.chat.id, m.message_id)
-            except Exception:
-                pass
-            enviar(message, valor, g)
-        g['bot'].register_next_step_handler(prompt, receber)
-        return
     try:
         r = criar(valor, message.chat.id)
     except Exception:
