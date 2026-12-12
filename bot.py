@@ -8565,7 +8565,9 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
     import nexget
     is_nexget = str(id_pag).startswith('nexget_')
     is_virtualpay = str(id_pag).startswith('virtualpay_')
-    if is_virtualpay or is_nexget:
+    if is_nexget:
+        timeout = 3 * 60
+    elif is_virtualpay:
         timeout = 24 * 60 * 60
     # Detecta gateway pelo formato do id_pag
     is_misticpay = str(id_pag).startswith('misticpay_')

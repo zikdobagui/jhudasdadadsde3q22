@@ -6,7 +6,7 @@ A integração cria somente Pix; não oferece cartão, boleto, saque ou split. A
 
 As cobranças pelo bot e pelo site usam automaticamente o pagador fictício definido em `PAGADOR_EXEMPLO`, em `nexget.py`, sem solicitar cadastro ao cliente. O documento do pagador é o CPF informado pelo administrador; a API pode rejeitar os dados na validação. Os dados fictícios não garantem a emissão de um Pix em produção.
 
-A consulta autenticada ocorre a cada 15 segundos por até 24 horas em cada execução do verificador. Somente `paid` libera saldo e bônus pelo fluxo existente, com gravação idempotente do crédito. `pending` e `processing` aguardam; `failed`, `expired` e `refunded` encerram sem crédito. Uma cobrança já creditada não tem seu saldo revertido automaticamente por estorno posterior. Cobranças pendentes são retomadas no reinício. Uma falha de consulta não é interpretada como aprovação ou expiração.
+A consulta autenticada ocorre a cada 15 segundos por até 3 minutos em cada execução do verificador. Somente `paid` libera saldo e bônus pelo fluxo existente, com gravação idempotente do crédito. `pending` e `processing` aguardam; `failed`, `expired` e `refunded` encerram sem crédito. Uma cobrança já creditada não tem seu saldo revertido automaticamente por estorno posterior. Cobranças pendentes são retomadas no reinício. Uma falha de consulta não é interpretada como aprovação ou expiração.
 
 Cada criação envia uma Idempotency-Key única. O POST não é repetido automaticamente após falha de rede; consulte o painel NexGet antes de criar outra cobrança se a resposta se perder. A imagem QR é gerada localmente a partir do Pix copia e cola retornado pela API.
 
