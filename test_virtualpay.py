@@ -224,8 +224,7 @@ class VirtualPayTests(unittest.TestCase):
                 if path.startswith('/pagar/'):
                     self.assertIn(b'Copiar codigo Pix',h._resp.call_args.args[1])
 
-    def test_existing_verifier_routes_virtualpay_and_credits_once(self):
-        result = self.create()
+    def verifier(self):
         # Load only the verifier; never import/start the live Telegram bot.
         tree = ast.parse(Path('bot.py').read_text(encoding='utf-8'))
         fn = next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='verificar_pagamento')
@@ -236,11 +235,55 @@ class VirtualPayTests(unittest.TestCase):
         affiliate = Mock(return_value=0)
         scope = dict(database=database,bot=bot,api=api,pagar_comissao_afiliado=affiliate)
         exec(compile(ast.Module(body=[fn],type_ignores=[]), 'bot_verifier', 'exec'),scope)
+        return scope['verificar_pagamento'], affiliate
+
+    def test_existing_verifier_routes_virtualpay_and_credits_once(self):
+        result = self.create()
+        verify, affiliate = self.verifier()
         with patch('time.sleep'),patch.object(virtualpay,'consultar',return_value='paid'):
-            scope['verificar_pagamento'](123,result['id_pag'],10,1)
-            scope['verificar_pagamento'](123,result['id_pag'],10,1)
+            verify(123,result['id_pag'],10,1)
+            verify(123,result['id_pag'],10,1)
         self.assertEqual(database.get_user_balance(123),11)
         self.assertEqual(affiliate.call_count,1)
+
+    def test_credit_write_failure_is_retried(self):
+        result = self.create()
+        verify, affiliate = self.verifier()
+        credit = database.creditar_virtualpay
+        attempts = 0
+        def save(*args):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise OSError('temporary disk failure')
+            return credit(*args)
+        with patch('time.sleep'), patch.object(virtualpay, 'consultar', return_value='paid'), patch.object(database, 'creditar_virtualpay', side_effect=save):
+            verify(123, result['id_pag'], 10, 1)
+        self.assertEqual(attempts, 2)
+        self.assertEqual(database.get_user_balance(123), 11)
+        self.assertEqual(affiliate.call_count, 1)
+
+    def test_pushinpay_confirmation_is_idempotent(self):
+        verify, affiliate = self.verifier()
+        response = Mock(status_code=200)
+        response.json.return_value = {'status': 'paid'}
+        with patch('time.sleep'), patch('requests.get', return_value=response) as get:
+            for _ in range(2):
+                verify(123, '550e8400-e29b-41d4-a716-446655440000', 10, 1, 'test-token')
+        self.assertEqual(database.get_user_balance(123), 11)
+        self.assertEqual(affiliate.call_count, 1)
+        self.assertEqual(get.call_args.kwargs['timeout'], 20)
+
+    def test_balance_updates_and_deposits_do_not_overwrite_each_other(self):
+        def update(i):
+            if i % 2:
+                database.add_saldo(123, 1)
+            else:
+                database.creditar_virtualpay(123, 1, 1, f'payment-{i}')
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(update, range(40)))
+        self.assertEqual(database.get_user_balance(123), 40)
+        self.assertEqual(len(database.load_user_data(123)['pagamentos']), 20)
 
 
 if __name__ == '__main__':

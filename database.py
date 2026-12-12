@@ -1,20 +1,42 @@
 import json
 import os
 import logging
+import threading
+from functools import wraps
 from datetime import datetime, timedelta
+
+_virtualpay_lock = threading.RLock()
+
+
+def _usuario_serializado(func):
+    @wraps(func)
+    def executar(*args, **kwargs):
+        with _virtualpay_lock:
+            return func(*args, **kwargs)
+    return executar
 
 # Diretório onde os dados dos usuários serão armazenados
 USER_DATA_DIR = 'database/users'
 os.makedirs(USER_DATA_DIR, exist_ok=True)
 
 # Função para salvar os dados do usuário em arquivos separados
+@_usuario_serializado
 def save_user_data(user_id, user_data):
     if not os.path.exists(USER_DATA_DIR):
         os.makedirs(USER_DATA_DIR)
     
     user_file = os.path.join(USER_DATA_DIR, f'{user_id}.json')
-    with open(user_file, "w", encoding="utf-8") as f:
-        json.dump(user_data, f, indent=4)
+    import tempfile
+    fd, tmp = tempfile.mkstemp(dir=USER_DATA_DIR, suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(user_data, f, indent=4)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, user_file)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     # espelho SQLite usado pelo site/painel (se falhar, não atrapalha o bot)
     try:
         import site_espelho
@@ -52,6 +74,7 @@ def initialize_user(user_id, username=None):
     return user_data
 
 # Função para atualizar o saldo de um usuário
+@_usuario_serializado
 def update_user_balance(user_id, value):
     user_data = load_user_data(user_id)
     if user_data:
@@ -68,6 +91,7 @@ def is_user_banned(user_id):
     return False
 
 # Função para adicionar compra
+@_usuario_serializado
 def add_purchase(user_id, purchase):
     user_data = load_user_data(user_id)
     if user_data:
@@ -76,6 +100,7 @@ def add_purchase(user_id, purchase):
         save_user_data(user_id, user_data)
 
 # Função para adicionar pagamento
+@_usuario_serializado
 def add_payment(user_id, payment):
     user_data = load_user_data(user_id)
     if user_data:
@@ -84,6 +109,7 @@ def add_payment(user_id, payment):
         save_user_data(user_id, user_data)
 
 # Função para adicionar saldo
+@_usuario_serializado
 def add_saldo(user_id, saldo):
     user_data = load_user_data(user_id)
     if user_data:
@@ -91,6 +117,7 @@ def add_saldo(user_id, saldo):
         save_user_data(user_id, user_data)
 
 # Função para registrar pagamento
+@_usuario_serializado
 def add_pagamento(user_id, valor, id_pagamento):
     user_data = load_user_data(user_id)
     if user_data:
@@ -484,10 +511,6 @@ def limpar_notificacoes_reabastecimento(user_id):
 def total_notificacoes_reabastecimento(user_id):
     """Retorna o total de notificações ativas do usuário"""
     return len(notificacoes_reabastecimento.get(user_id, []))
-
-
-import threading as _threading
-_virtualpay_lock = _threading.RLock()
 
 
 def creditar_virtualpay(user_id, valor, credito, id_pagamento):

@@ -8559,14 +8559,14 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
 
     time.sleep(3)
     start_time = time.time()
-    timeout = 15 * 60
+    timeout = 24 * 60 * 60
 
     import virtualpay
     import nexget
     is_nexget = str(id_pag).startswith('nexget_')
     is_virtualpay = str(id_pag).startswith('virtualpay_')
     if is_nexget:
-        timeout = 3 * 60
+        timeout = 24 * 60 * 60
     elif is_virtualpay:
         timeout = 24 * 60 * 60
     # Detecta gateway pelo formato do id_pag
@@ -8609,13 +8609,12 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
                 # Verifica PushinPay
                 # Usa o token passado como argumento
                 url = f'https://api.pushinpay.com.br/api/transactions/{id_pag}'
-                print(f'[verificar_pagamento] Usando token PushinPay: {token}')
                 headers = {
                     'Authorization': f'Bearer {token}',
                     'Accept': 'application/json',
                     'Content-Type': 'application/json'
                 }
-                resp = requests.get(url, headers=headers)
+                resp = requests.get(url, headers=headers, timeout=20)
                 print(f'[verificar_pagamento] Consulta PushinPay: {resp.status_code} - {resp.text}')
                 if resp.status_code == 200:
                     data = resp.json()
@@ -8645,15 +8644,24 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
             else:
                 saldo_deposito = valor
             before = get_user_balance(chat_id)
-            if is_virtualpay or is_nexget:
+            try:
                 credited = database.creditar_virtualpay(chat_id, valor, saldo_deposito, id_pag)
-                (nexget if is_nexget else virtualpay).atualizar(str(id_pag), status='paid')
-                if not credited:
-                    return
-            else:
-                add_saldo(chat_id, saldo_deposito)
-                add_pagamento(chat_id, valor, id_pag)
-            comissao_afiliado = pagar_comissao_afiliado(chat_id, valor)
+            except Exception as e:
+                print(f'[verificar_pagamento] Falha ao gravar credito de {id_pag}: {e}; tentando novamente')
+                time.sleep(15)
+                continue
+            if is_virtualpay or is_nexget:
+                try:
+                    (nexget if is_nexget else virtualpay).atualizar(str(id_pag), status='paid')
+                except Exception as e:
+                    print(f'[verificar_pagamento] Credito salvo; falha ao atualizar cobranca {id_pag}: {e}')
+            if not credited:
+                return
+            try:
+                comissao_afiliado = pagar_comissao_afiliado(chat_id, valor)
+            except Exception as e:
+                print(f'[verificar_pagamento] Credito salvo; falha na comissao de {id_pag}: {e}')
+                comissao_afiliado = 0.0
             after = get_user_balance(chat_id)
             print(f"[verificar_pagamento] Saldo de {chat_id} atualizado: {before} -> {after}")
             texto_user = (
