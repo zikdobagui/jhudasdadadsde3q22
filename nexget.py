@@ -1,6 +1,9 @@
 """NexGet: cobranças exclusivamente Pix e consulta autenticada de status."""
 import io
 import json
+import re
+import traceback
+from pathlib import Path
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -17,6 +20,30 @@ PAGADOR_EXEMPLO = dict(
     phone='11900000000',
 )
 PAGADOR_INSTRUCOES = 'Envie Nome completo | CPF ou CNPJ | email | telefone com DDD'
+
+
+def _log(texto, privados=()):
+    texto = str(texto)
+    for valor in sorted((str(v) for v in privados if v), key=len, reverse=True):
+        texto = texto.replace(valor, '[oculto]')
+    texto = re.sub(r'[\w.+-]+@[\w.-]+', '[email oculto]', texto)
+    texto = re.sub(r'(?<!\d)\d{10,}(?!\d)', '[documento/telefone oculto]', texto)
+    print('[NEXGET] ' + texto[:2500].replace('\n', ' '), flush=True)
+
+
+def _resumo_resposta(response, privados):
+    try:
+        body = response.json()
+    except ValueError:
+        return 'Resposta não JSON (conteúdo omitido).'
+    if not isinstance(body, dict):
+        return 'Formato JSON inesperado.'
+    # Somente campos de diagnóstico; nunca imprimir transação, QR ou payload completo.
+    campos = {k: body[k] for k in ('status', 'message', 'error', 'errors', 'code', 'detail') if k in body}
+    texto = json.dumps(campos, ensure_ascii=False, default=str)
+    for valor in sorted((str(v) for v in privados if v), key=len, reverse=True):
+        texto = texto.replace(valor, '[oculto]')
+    return texto
 
 
 def config():
@@ -62,6 +89,17 @@ def salvar_pagador(uid, texto):
 
 
 def criar(valor, uid):
+    try:
+        return _criar(valor, uid)
+    except Exception as exc:
+        # Frames sem mensagem da exceção: erros de rede podem incluir dados sensíveis.
+        frames = ' > '.join(f'{Path(frame.filename).name}:{frame.lineno}:{frame.name}' for frame in traceback.extract_tb(exc.__traceback__))
+        detalhe = str(exc) if isinstance(exc, (ValueError, sqlite3.Error)) and not isinstance(exc, requests.RequestException) else 'Consulte a etapa e o HTTP registrados acima.'
+        _log(f'Falha ao criar Pix: {type(exc).__name__}; {detalhe}; origem={frames}', PAGADOR_EXEMPLO.values())
+        raise
+
+
+def _criar(valor, uid):
     amount = Decimal(str(valor))
     if not amount.is_finite() or amount <= 0 or amount != amount.quantize(Decimal('.01')):
         raise ValueError('Valor Pix inválido.')
@@ -70,7 +108,10 @@ def criar(valor, uid):
     payload.update(amount=float(amount), method_pay='pix')
     headers['Idempotency-Key'] = str(uuid.uuid4())
     # Sem repetição automática de POST: uma resposta perdida pode representar cobrança criada.
+    privados = list(headers.values()) + list(PAGADOR_EXEMPLO.values())
+    _log(f'Criando Pix: POST /pix/qrcodes; valor={amount}; referência={headers["Idempotency-Key"]}')
     r = requests.post(BASE_URL + '/pix/qrcodes', headers=headers, json=payload, timeout=30)
+    _log(f'Criação: HTTP {r.status_code}; diagnóstico=' + _resumo_resposta(r, privados), privados)
     r.raise_for_status()
     body = r.json()
     d = body.get('transaction') or {}
@@ -80,8 +121,10 @@ def criar(valor, uid):
     if Decimal(str(d.get('amount'))) != amount:
         raise ValueError('Valor retornado pela NexGet divergente.')
     ident = 'nexget_' + str(d['id'])
+    _log('Resposta validada; salvando cobrança no banco local.')
     with _db() as db:
         db.execute('INSERT INTO charges(id,uid,amount,copia) VALUES(?,?,?,?)', (ident, int(uid), str(amount), copia))
+    _log('Cobrança salva; gerando imagem QR.')
     import qrcode
     buf = io.BytesIO()
     qrcode.make(copia).save(buf, format='PNG')

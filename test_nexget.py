@@ -45,6 +45,19 @@ class NexGetTests(unittest.TestCase):
             payload = post.call_args.kwargs['json']
             for key, value in nexget.PAGADOR_EXEMPLO.items():
                 self.assertEqual(payload[key], value)
+    def test_http_error_logged_without_sensitive_data(self):
+        response = Mock(status_code=422)
+        response.json.return_value = {'message': 'Documento invalido', 'errors': {'document': nexget.PAGADOR_EXEMPLO['debtor_document_number'], 'secret': 'test-secret'}, 'transaction': {'qrcode': 'QR_PRIVADO'}}
+        response.raise_for_status.side_effect = nexget.requests.HTTPError(response=response)
+        with patch.object(nexget.requests, 'post', return_value=response), patch('builtins.print') as output:
+            with self.assertRaises(nexget.requests.HTTPError):
+                nexget.criar(10, 123)
+        logs = ' '.join(str(call) for call in output.call_args_list)
+        self.assertIn('HTTP 422', logs)
+        self.assertIn('Documento invalido', logs)
+        for private in ('test-secret', 'test-auth', 'QR_PRIVADO', nexget.PAGADOR_EXEMPLO['debtor_document_number']):
+            self.assertNotIn(private, logs)
+
     def test_timeout_not_retried(self):
         with patch.object(nexget.requests, 'post', side_effect=nexget.requests.Timeout) as post:
             with self.assertRaises(nexget.requests.Timeout): nexget.criar(10,123)
