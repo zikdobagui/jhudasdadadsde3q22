@@ -53,9 +53,14 @@ def config():
 
 def _headers():
     c = config()
-    if not c.get('authorization') or not c.get('api_secret'):
+    token = str(c.get('authorization') or '').strip()
+    secret = str(c.get('api_secret') or '').strip()
+    if token.lower().startswith('bearer '):
+        token = token[7:].strip()
+    if not token or not secret:
         raise ValueError('Configure Authorization e X-API-Secret da NexGet.')
-    return {'Authorization': c['authorization'], 'X-API-Secret': c['api_secret'], 'Accept': 'application/json'}
+    return {'Authorization': 'Bearer ' + token, 'X-API-Secret': secret, 'Accept': 'application/json'}
+
 
 
 @contextmanager
@@ -108,7 +113,7 @@ def _criar(valor, uid):
     payload.update(amount=float(amount), method_pay='pix')
     headers['Idempotency-Key'] = str(uuid.uuid4())
     # Sem repetição automática de POST: uma resposta perdida pode representar cobrança criada.
-    privados = list(headers.values()) + list(PAGADOR_EXEMPLO.values())
+    privados = list(headers.values()) + [headers['Authorization'][7:]] + list(PAGADOR_EXEMPLO.values())
     _log(f'Criando Pix: POST /pix/qrcodes; valor={amount}; referência={headers["Idempotency-Key"]}')
     r = requests.post(BASE_URL + '/pix/qrcodes', headers=headers, json=payload, timeout=30)
     _log(f'Criação: HTTP {r.status_code}; diagnóstico=' + _resumo_resposta(r, privados), privados)

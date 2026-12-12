@@ -22,10 +22,17 @@ class NexGetTests(unittest.TestCase):
             kwargs = post.call_args.kwargs
             self.assertEqual(kwargs['json']['method_pay'], 'pix')
             self.assertNotIn('splits', kwargs['json'])
-            self.assertEqual(kwargs['headers']['Authorization'], 'test-auth')
+            self.assertEqual(kwargs['headers']['Authorization'], 'Bearer test-auth')
             self.assertTrue(8 <= len(kwargs['headers']['Idempotency-Key']) <= 120)
             self.assertNotIn('api_secret', kwargs['json'])
         return result
+    def test_authorization_normalization(self):
+        for token in ('test-auth', ' Bearer test-auth ', 'bearer test-auth'):
+            with patch.object(nexget, 'config', return_value={'authorization': token, 'api_secret': ' test-secret '}):
+                headers = nexget._headers()
+                self.assertEqual(headers['Authorization'], 'Bearer test-auth')
+                self.assertEqual(headers['X-API-Secret'], 'test-secret')
+
     def test_creation_and_statuses(self):
         r = self.create()
         for status in ('pending','processing','paid','failed','expired','refunded'):

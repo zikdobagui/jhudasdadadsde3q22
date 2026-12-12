@@ -1,6 +1,6 @@
 ﻿# NexGet — Pix
 
-No painel de pagamentos do bot, use **NexGet: credenciais** e informe `Authorization | X-API-Secret`. Copie o valor de Authorization exatamente como fornecido pela NexGet. Depois selecione **Usar NexGet Pix**. Também é possível configurar e selecionar NexGet no painel web.
+No painel de pagamentos do bot, use **NexGet: credenciais** e informe `Authorization | X-API-Secret`. Informe o token com ou sem o prefixo Bearer; o código monta `Authorization: Bearer TOKEN` e remove espaços externos do token e secret, conforme https://api.nexget.com.br/documentation. Depois selecione **Usar NexGet Pix**. Também é possível configurar e selecionar NexGet no painel web.
 
 A integração cria somente Pix; não oferece cartão, boleto, saque ou split. As outras gateways continuam disponíveis para seleção pelo administrador. As credenciais existentes não são alteradas automaticamente.
 
