@@ -2073,11 +2073,14 @@ class Textos():
             texto = f.read()
         texto = texto.replace('{first_name}', f'{first_name}').replace('{username}', f'@{username}').replace('{id}', f'{id}').replace('{saldo}', f'{saldo:.2f}').replace('{pix_inseridos}', f'{pix_inseridos}').replace('{pix_copia_cola}', f'{pix_copia_cola}').replace('{expiracao}', f'{expiracao}').replace('{id_pagamento}', f'{id_pagamento}').replace('{valor}', f'{valor}').replace('{deposito_minimo}', f'{deposito_minimo}')
         return texto
-    def pagamento_expirado(message, id_pagamento, valor):
-        first_name = message.chat.first_name
-        username = message.chat.username
-        id = message.chat.id
-        link_afiliado = f'https://t.me/{CredentialsChange.user_bot()}?start={message.chat.id}'
+    def pagamento_expirado(message, id_pagamento, valor, chat_id=None):
+        chat = getattr(message, 'chat', None)
+        id = chat.id if chat is not None else chat_id
+        if id is None:
+            raise ValueError('Informe message ou chat_id para o pagamento expirado.')
+        first_name = getattr(chat, 'first_name', None) or 'Cliente'
+        username = getattr(chat, 'username', None) or ''
+        link_afiliado = f'https://t.me/{CredentialsChange.user_bot()}?start={id}'
         saldo = InfoUser.saldo(id)
         with open_utf8('textos/pagamento_expirado.txt', 'r') as f:
             texto = f.read()

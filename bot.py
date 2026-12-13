@@ -8703,7 +8703,7 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
             break
 
         if (is_nexget and status in ('failed', 'expired', 'refunded')) or (is_virtualpay and status in ('canceled', 'expired', 'denied', 'refund')) or (is_misticpay and status == 'FALHA') or (not is_misticpay and not is_pushinpay and ("cancelled" in status or "canceled" in status)) or (is_pushinpay and status in ['expired', 'cancelled']):
-            texto_cancel = api.Textos.pagamento_expirado(None, id_pag, f"{valor:.2f}")
+            texto_cancel = api.Textos.pagamento_expirado(None, id_pag, f"{valor:.2f}", chat_id=chat_id)
             try:
                 bot.edit_message_text(chat_id=chat_id, message_id=message_id, text=texto_cancel, parse_mode='HTML')
             except:
