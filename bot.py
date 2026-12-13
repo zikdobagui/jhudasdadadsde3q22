@@ -1126,6 +1126,9 @@ print("Codigo iniciado...")
 sdk = mercadopago.SDK(api.CredentialsChange.InfoPix.token_mp())
 bot = telebot.TeleBot(api.CredentialsChange.token_bot())
 
+import telegram_rede
+telegram_rede.instalar(api.CredentialsChange.token_bot())
+
 
 def usa_estoque_central():
     try:
@@ -12326,17 +12329,25 @@ def iniciar_polling_resiliente():
     """Mantem o bot conectado mesmo com falhas temporarias da API do Telegram (502, 504, timeouts)."""
     import time as _time
     espera = 3
+    falhas = 0
     while True:
         try:
             bot.polling(non_stop=True, timeout=30, long_polling_timeout=25)
             espera = 3
+            falhas = 0
         except KeyboardInterrupt:
             print('[BOT] Polling encerrado manualmente.', flush=True)
             break
         except Exception as error:
-            print(f'[BOT] Falha de conexao com o Telegram ({error}). Nova tentativa em {espera}s.', flush=True)
+            falhas += 1
+            rota = telegram_rede.status_atual().get('rota')
+            print(f'[BOT] Falha de conexao com o Telegram ({error}) [rota: {rota}]. Nova tentativa em {espera}s.', flush=True)
             _time.sleep(espera)
             espera = min(espera * 2, 60)
+            if falhas % 5 == 0:
+                print('[BOT] Refazendo diagnostico de rede para achar uma rota que funcione...', flush=True)
+                if telegram_rede.diagnosticar():
+                    espera = 3
 
 
 iniciar_polling_resiliente()
