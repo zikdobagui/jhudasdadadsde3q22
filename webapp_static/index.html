@@ -1209,7 +1209,12 @@ function desenharPerfil() {
       el('button', {class: 'btn ghost', type: 'button', onclick: () => {
         if (tg && tg.openTelegramLink) tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(ind.link) + '&text=' + encodeURIComponent('Compre seus streamings baratos na RAMON STORE 🔥'));
         else if (navigator.share) navigator.share({text: msg}).catch(() => {}); else copiar(msg); }}, '📤 Compartilhar link'),
-      el('div', {class: 'mini2'}, el('div', {}, el('b', {}, String(ind.indicados)), el('small', {}, 'Indicados')), el('div', {}, el('b', {}, brl(ind.ganho)), el('small', {}, 'Ganho')))));
+      el('div', {class: 'mini2'}, el('div', {}, el('b', {}, String(ind.indicados)), el('small', {}, 'Indicados')), el('div', {}, el('b', {}, brl(ind.ganho)), el('small', {}, 'Ganho'))),
+      el('button', {class: 'btn or', type: 'button', onclick: () => location.assign('/revenda')}, '🛍️ Área de revenda')));
+  } else {
+    nos.push(el('div', {class: 'pcard'}, el('div', {class: 'ptit'}, '👥 Afiliados e revenda'),
+      el('div', {class: 'psm'}, 'Gerencie seus produtos, preços e solicite seu bot de vendas.'),
+      el('button', {class: 'btn or', type: 'button', onclick: () => location.assign('/revenda')}, '🛍️ Área de revenda')));
   }
   /* histórico */
   const lista = el('div'), tabs = el('div', {class: 'tabs'});
