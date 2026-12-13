@@ -31,6 +31,7 @@ import zipfile
 import shutil
 import urllib.parse
 import hashlib
+import lembrete_carrinho
 import central as api
 import pytz
 from io import BytesIO
@@ -5850,6 +5851,10 @@ def get_current_bot_username():
 
 
 def enviar_venda_canal(user_id, nome, valor, horario):
+    try:
+        lembrete_carrinho.cancelar(user_id)
+    except Exception as error:
+        print(f'[LEMBRETE] Falha ao cancelar lembrete: {error}', flush=True)
     from sale_notifications import enviar_venda_canal as enviar
     return enviar(bot, get_sales_notification_chat_id(), get_current_bot_username(),
                   user_id, nome, valor, horario)
@@ -7893,6 +7898,10 @@ def servicos(message):
     safe_edit_message(message, texto, reply_markup=markup)
 
 def exibir_servico(message, servico):
+    try:
+        lembrete_carrinho.registrar_visualizacao(message.chat.id, servico)
+    except Exception as error:
+        print(f'[LEMBRETE] Falha ao registrar visualizacao: {error}', flush=True)
     texto, email = api.Textos.exibir_servico(message, servico)
     bt_comprar = configure_service_button(InlineKeyboardButton(f'{api.Botoes.comprar_login()}', callback_data=service_callback_data("comprar", servico)), servico)
     bt_comprar_qtd = configure_service_button(InlineKeyboardButton("â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢ â€¢â€¢ â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢ â€¢", callback_data=service_callback_data("comprar_qtd", servico)), servico)
@@ -12321,6 +12330,8 @@ def handler_player_markup(message):
 
 import nexget
 nexget.retomar(globals())
+
+lembrete_carrinho.iniciar(globals())
 
 
 def iniciar_polling_resiliente():
