@@ -30,6 +30,12 @@ database/login_registry.json
 bot_pai/config.json
 bot_pai/data/
 bot_pai/runtime/
+bot_pai/gerenciador.json
+bot_pai/cliente.json
+bot_pai/gerenciador.json.tmp
+bot_pai/cliente.json.tmp
+BF-*-cliente.json
+settings/credenciais.json.*.tmp
 
 qrcode*.png
 webapp_cache/

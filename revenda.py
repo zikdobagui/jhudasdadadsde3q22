@@ -1,6 +1,8 @@
 """Área de revenda: preferências por conta e solicitações de aluguel sem tokens."""
 import json
 import re
+import sqlite3
+import time
 import threading
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
@@ -44,12 +46,26 @@ def _salvar(w, uid, dados):
 def _bots(uid):
     """Só metadados públicos dos bots pertencentes à conta autenticada."""
     arquivo = BASE / 'bot_pai' / 'data' / 'bots.json'
-    if not arquivo.exists():
-        return []
-    with arquivo.open(encoding='utf-8-sig') as f:
-        bots = json.load(f)
-    return [{k: bot.get(k, '') for k in ('id', 'name', 'username', 'status', 'expires_at')}
-            for bot in bots if str(bot.get('owner_id')) == str(uid)]
+    bots = []
+    if arquivo.exists():
+        with arquivo.open(encoding='utf-8-sig') as f:
+            bots = json.load(f)
+    saida = [{k: bot.get(k, '') for k in ('id', 'name', 'username', 'status', 'expires_at')}
+             for bot in bots if str(bot.get('owner_id')) == str(uid)]
+    banco = BASE / 'database' / 'botpai.db'
+    if banco.exists():
+        from botpai_servidor import _data
+        con = sqlite3.connect(banco.as_uri() + '?mode=ro', uri=True)
+        con.row_factory = sqlite3.Row
+        try:
+            for row in con.execute('SELECT id,nome_loja,username,expira_em FROM bots '
+                                   'WHERE dono_id=? AND apagado_em IS NULL', (str(uid),)):
+                saida.append({'id': row['id'], 'name': row['nome_loja'], 'username': row['username'],
+                              'status': 'Licença ativa' if row['expira_em'] > time.time() else 'Licença vencida',
+                              'expires_at': _data(row['expira_em'])})
+        finally:
+            con.close()
+    return saida
 
 
 def tratar(w, rota, d, u):
@@ -132,7 +148,7 @@ def tratar(w, rota, d, u):
                    for c in reversed((user.get('compras') or [])[-30:])]
         try:
             bots, bots_disponiveis = _bots(u.id), True
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, sqlite3.Error):
             bots, bots_disponiveis = [], False
         import admin_painel
         return {'admin': admin_painel.eh_admin(w.G, w._cfg(), u),

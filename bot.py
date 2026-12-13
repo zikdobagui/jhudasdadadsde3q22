@@ -217,6 +217,11 @@ A CONTA DEU PROBLEMA? NÃƒO ESTOU NO HORÃRIO DE ATENDIMENTO OS DIAS VÃƒO S
 REQUIRED_GROUP_ID = -1002573223312
 JOIN_GROUP_LINK = "https://t.me/ramonstorebottt"
 MINIAPP_URL = "https://vendasdoramon.squareweb.app/"
+BOTPAI_FILHO = os.environ.get('BOTPAI_FILHO') == '1'
+if BOTPAI_FILHO:
+    REQUIRED_GROUP_ID = 0
+    JOIN_GROUP_LINK = ''
+    MINIAPP_URL = os.environ.get('BOTPAI_PAINEL_URL', '')
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MINIAPP_IMAGES_FILE = os.path.join(BASE_DIR, 'database', 'miniapp_images.json')
 MINIAPP_CATALOG_FILE = os.path.join(BASE_DIR, 'miniapp', 'catalog.json')
@@ -288,6 +293,8 @@ def save_user_data(user_id, user_data):
         json.dump(user_data, f)
 
 def get_sales_notification_chat_id():
+    if BOTPAI_FILHO:
+        return int(api.CredentialsChange.id_dono())
     try:
         return api.Notificacoes.id_grupo()
     except Exception:
@@ -675,6 +682,8 @@ def reserve_access_ok(user_id: int) -> bool:
     return is_reserve_verified(user_id) and in_reserve_group
 
 def ensure_reserve_access(user_id: int, chat_id: int) -> bool:
+    if BOTPAI_FILHO:
+        return True
     if reserve_access_ok(user_id):
         return True
     send_reserve_verification(chat_id)
@@ -1018,6 +1027,12 @@ def botao_personalizado(nome_arquivo: str, padrao: str) -> str:
         return padrao
 
 def decorate_start_text(message):
+    if BOTPAI_FILHO:
+        with open('settings/credenciais.json', encoding='utf-8-sig') as f:
+            config_filho = json.load(f)
+        imagem = config_filho.get('botpai_imagem_url') or ''
+        cabecalho = ('<a href="' + html.escape(imagem, quote=True) + '"> </a>') if imagem.startswith('https://') else ''
+        return cabecalho + '<b>' + html.escape(config_filho.get('botpai_nome_loja', 'Minha loja')) + '</b>\n\n' + api.Textos.start(message)
     eye = custom_emoji("5210956306952758910", chr(0x1F440))
     bag = custom_emoji("5229064374403998351", chr(0x1F6CD))
     warning = custom_emoji("5447644880824181073", chr(0x26A0) + chr(0xFE0F))
@@ -1130,6 +1145,12 @@ print("Codigo iniciado...")
 
 sdk = mercadopago.SDK(api.CredentialsChange.InfoPix.token_mp())
 bot = telebot.TeleBot(api.CredentialsChange.token_bot())
+if not BOTPAI_FILHO:
+    import botpai_servidor
+    botpai_servidor.instalar_comandos(
+        bot, is_owner_or_admin,
+        lambda uid: str(uid) == str(api.CredentialsChange.id_dono()),
+        lambda: MINIAPP_URL)
 
 
 
@@ -1863,6 +1884,8 @@ def painel_admin(message):
         markup.row(pbutton('Editar Textos', 'editar_textos', 'edit'),
                    pbutton('Gerenciar Imagens', 'gerenciar_imagens', 'image'))
         markup.row(pbutton('Configurar Pagamentos', 'configurar_pagamentos', 'money'))
+        if not BOTPAI_FILHO:
+            markup.row(pbutton('Bot Pai · Alugar Bots', 'botpai_admin', 'globe'))
         markup.row(pbutton('Destinos Reais', 'config_destinos_reais', 'alert'),
                    pbutton('Editar Botões', 'editar_botoes', 'edit'))
         markup.row(pbutton('Gerenciar Descrições', 'gerenciar_descricoes', 'edit'))
@@ -5997,7 +6020,8 @@ def gerar_menu_principal(user_id=None):
 
     # Menu enxuto: so o essencial no /start; o resto fica em "MAIS OPCOES".
     markup = InlineKeyboardMarkup(row_width=2)
-    markup.row(bt_miniapp)
+    if not BOTPAI_FILHO:
+        markup.row(bt_miniapp)
     markup.row(bt_comprar, bt_addsaldo)
     markup.row(bt_carrinho, bt_perfil)
     markup.row(bt_mais, bt_suporte)
@@ -6011,7 +6035,8 @@ def gerar_menu_mais_opcoes(user_id=None):
     bt_estoque = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('estoque_disponivel', 'ESTOQUE DISPONÍVEL'), callback_data='ver_estoque'), 'estoque')
     bt_grupos = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('grupos', 'GRUPOS'), callback_data='menu_grupos'), 'telegram')
     bt_pesquisar = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('pesquisar_logins', 'PESQUISAR LOGINS'), switch_inline_query_current_chat=''), 'pesquisar')
-    bt_codigo = InlineKeyboardButton('📩 RECEBER CÓDIGO', url='https://t.me/ramoncodigo_bot')
+    bt_codigo = (InlineKeyboardButton('📩 MEUS ACESSOS', callback_data='receber_codigos:0') if BOTPAI_FILHO
+                 else InlineKeyboardButton('📩 RECEBER CÓDIGO', url='https://t.me/ramoncodigo_bot'))
     bt_voltar = InlineKeyboardButton(f'{api.Botoes.voltar()}', callback_data='menu_principal_botoes')
 
     markup = InlineKeyboardMarkup(row_width=2)
@@ -12336,6 +12361,8 @@ threading.Thread(target=iniciar_verificacao).start()
 
 # Inicializar sistema de sincronizaÃ§Ã£o de acessos em thread separada
 def iniciar_sync_acessos():
+    if BOTPAI_FILHO:
+        return
     try:
         from acessos_sync import start_ramon_sync
         start_ramon_sync()

@@ -641,10 +641,6 @@ class Notificacoes():
             except IndexError:
                 print(f"Linha '{servico}' não contém o formato esperado 'R$'. Pulando...")
 
-    # Teste
-    nome_servico, valor_servico = pegar_servico_random()
-    print(f"Serviço: {nome_servico}, Valor: {valor_servico}")
-
     def pegar_servicos_disponiveis():
         with open_utf8('database/acessos.json', 'r') as f:
             data = json.load(f)

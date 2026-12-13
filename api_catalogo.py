@@ -619,7 +619,11 @@ class Handler(SimpleHTTPRequestHandler):
         received_key = self.headers.get('X-Stock-Key', '')
         if _same_secret(expected_key, received_key):
             return 'global'
-        return _find_public_api_owner(received_key)
+        owner = _find_public_api_owner(received_key)
+        if owner:
+            return owner
+        import botpai_servidor
+        return botpai_servidor.dono_por_segredo(received_key)
 
     def _autorizado_codigos(self):
         # Só a chave global (stock_api_key): estas rotas devolvem logins e compras.

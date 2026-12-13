@@ -195,7 +195,8 @@ def instalar(g):
 
     # 5) sobe o site ----------------------------------------------------------------------------
     import webapp
-    webapp.iniciar(g)
+    if os.environ.get('BOTPAI_FILHO') != '1':
+        webapp.iniciar(g)
     import virtualpay
     virtualpay.retomar(g)
 

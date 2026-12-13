@@ -1,0 +1,772 @@
+# -*- coding: utf-8 -*-
+"""Bot Pai — servidor de licencas dos bots filhos (roda dentro do bot principal / site).
+
+Fluxo:
+  1. O admin gera keys no Telegram:  /gerarkey 30d 5   (5 keys de 30 dias)
+  2. O cliente abre  <site>/botpai , cola a key, o token do bot dele, o ID do Telegram e o nome da loja.
+  3. O servidor cria o bot filho com um ID primario (ex.: BF-3F9A1C2E) e devolve o link do painel do cliente.
+  4. O gerenciador (bot_pai/gerenciador.py), rodando em qualquer maquina, pergunta a API quais bots
+     devem estar ligados e liga/desliga cada um sozinho.
+  5. Cada bot filho tambem valida a propria licenca pela API, entao pode rodar em qualquer lugar.
+
+Quando a licenca vence, o bot desliga e os dados ficam guardados por 30 dias. Uma key nova no mesmo
+ID renova o bot do jeito que estava.
+
+Rotas (POST JSON, atendidas pelo webapp.py):
+  /api/botpai/resgatar   {key, token, dono_id, nome_loja, estoque_modo}
+  /api/botpai/painel     {bot_id, chave}
+  /api/botpai/acao       {bot_id, chave, acao: ligar|desligar|reiniciar}
+  /api/botpai/editar     {bot_id, chave, nome_loja?, dono_id?, estoque_modo?, token?}
+  /api/botpai/renovar    {bot_id, chave, key}
+  /api/botpai/runner     {runner_key, estados, apagados}      (gerenciador)
+  /api/botpai/licenca    {bot_id, segredo}                    (bot filho)
+"""
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sqlite3
+import threading
+import time
+from html import escape
+from datetime import datetime
+
+import requests
+import pytz
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, 'database', 'botpai.db')
+CRED_PATH = os.path.join(BASE_DIR, 'settings', 'credenciais.json')
+
+DIAS_GUARDAR_DADOS = 30
+ONLINE_SEGUNDOS = 120
+MODOS_ESTOQUE = ('proprio', 'central')
+_ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+_RE_TOKEN = re.compile(r'^\d{6,12}:[A-Za-z0-9_-]{30,}$')
+
+_lock = threading.RLock()
+_tentativas = {}
+
+
+class ErroBotPai(Exception):
+    def __init__(self, msg, status=400):
+        super().__init__(msg)
+        self.msg, self.status = msg, status
+
+
+# ------------------------------------------------------------------ banco
+def _con():
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    con = sqlite3.connect(DB_PATH, timeout=15)
+    con.row_factory = sqlite3.Row
+    con.executescript('''
+        CREATE TABLE IF NOT EXISTS keys (
+            codigo TEXT PRIMARY KEY,
+            duracao_seg INTEGER NOT NULL,
+            criada_em REAL NOT NULL,
+            criada_por TEXT,
+            usada_em REAL,
+            bot_id TEXT,
+            revogada INTEGER DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS bots (
+            id TEXT PRIMARY KEY,
+            nome_loja TEXT NOT NULL,
+            token TEXT NOT NULL,
+            username TEXT,
+            dono_id TEXT NOT NULL,
+            estoque_modo TEXT NOT NULL,
+            segredo TEXT NOT NULL,
+            painel_hash TEXT NOT NULL,
+            criado_em REAL NOT NULL,
+            expira_em REAL NOT NULL,
+            desejado TEXT DEFAULT 'ligado',
+            reiniciar_em REAL DEFAULT 0,
+            config_versao INTEGER DEFAULT 1,
+            estado_json TEXT DEFAULT '{}',
+            visto_em REAL DEFAULT 0,
+            apagado_em REAL
+        );
+    ''')
+    colunas = {r['name'] for r in con.execute('PRAGMA table_info(bots)')}
+    for nome, tipo in {'config_json': "TEXT DEFAULT '{}'", 'runner_id': "TEXT DEFAULT ''",
+                       'lease_ate': 'REAL DEFAULT 0', 'dados_removidos': 'INTEGER DEFAULT 0',
+                       'hospedagem': "TEXT DEFAULT 'gerenciada'"}.items():
+        if nome not in colunas:
+            con.execute(f'ALTER TABLE bots ADD COLUMN {nome} {tipo}')
+    con.commit()
+    return con
+
+
+def _sha(texto):
+    return hashlib.sha256(str(texto).encode('utf-8')).hexdigest()
+
+
+def _iguais(a, b):
+    return hmac.compare_digest(str(a or ''), str(b or ''))
+
+
+def _cred():
+    try:
+        with open(CRED_PATH, 'r', encoding='utf-8-sig') as arquivo:
+            return json.load(arquivo)
+    except Exception:
+        return {}
+
+
+def _limitar(chave, maximo, janela):
+    agora = time.time()
+    with _lock:
+        hist = [t for t in _tentativas.get(chave, []) if agora - t < janela]
+        if len(hist) >= maximo:
+            raise ErroBotPai('Muitas tentativas. Aguarde alguns minutos e tente de novo.', 429)
+        hist.append(agora)
+        _tentativas[chave] = hist
+
+
+# ------------------------------------------------------------------ util
+def parse_duracao(texto):
+    """'30d', '12h', '1m' (30 dias), '1a' (365 dias) ou so numero (dias) -> segundos."""
+    m = re.fullmatch(r'\s*(\d+(?:[.,]\d+)?)\s*([hdma]?)\s*', str(texto or '').lower())
+    if not m:
+        raise ErroBotPai('Duracao invalida. Use por exemplo 12h, 1d, 7d, 30d, 1m ou 1a.')
+    valor = float(m.group(1).replace(',', '.'))
+    unidade = m.group(2) or 'd'
+    segundos = valor * {'h': 3600, 'd': 86400, 'm': 30 * 86400, 'a': 365 * 86400}[unidade]
+    if segundos < 3600 or segundos > 5 * 365 * 86400:
+        raise ErroBotPai('A duracao deve ficar entre 1 hora e 5 anos.')
+    return int(segundos)
+
+
+def duracao_texto(segundos):
+    segundos = int(segundos)
+    if segundos % 86400 == 0:
+        dias = segundos // 86400
+        return f'{dias} dia' + ('s' if dias != 1 else '')
+    horas = round(segundos / 3600)
+    return f'{horas} hora' + ('s' if horas != 1 else '')
+
+
+def _data(ts):
+    return datetime.fromtimestamp(ts, pytz.timezone('America/Sao_Paulo')).strftime('%d/%m/%Y %H:%M') if ts else '-'
+
+
+def _status(row, agora=None):
+    agora = agora or time.time()
+    if row['apagado_em']:
+        return 'apagado'
+    if row['expira_em'] <= agora:
+        return 'vencido'
+    return 'ativo'
+
+
+def _nova_key():
+    grupos = [''.join(secrets.choice(_ALFABETO) for _ in range(4)) for _ in range(3)]
+    return 'KEY-' + '-'.join(grupos)
+
+
+def _novo_bot_id(con):
+    while True:
+        bot_id = 'BF-' + secrets.token_hex(4).upper()
+        if not con.execute('SELECT 1 FROM bots WHERE id=?', (bot_id,)).fetchone():
+            return bot_id
+
+
+def _normalizar_key(key):
+    return re.sub(r'\s+', '', str(key or '')).upper()
+
+
+def _validar_dono(dono_id):
+    dono_id = str(dono_id or '').strip()
+    if not re.fullmatch(r'\d{5,15}', dono_id):
+        raise ErroBotPai('Informe o seu ID numerico do Telegram (veja no @userinfobot).')
+    return dono_id
+
+
+def _validar_nome(nome):
+    nome = re.sub(r'\s+', ' ', str(nome or '')).strip()
+    if not 2 <= len(nome) <= 40:
+        raise ErroBotPai('O nome da loja deve ter entre 2 e 40 caracteres.')
+    return nome
+
+
+def _validar_modo(modo):
+    modo = str(modo or 'proprio').strip().lower()
+    if modo not in MODOS_ESTOQUE:
+        raise ErroBotPai('Escolha o estoque: proprio ou central.')
+    return modo
+
+
+def _token_disponivel(token, con, ignorar_bot_id=None):
+    token = str(token or '').strip()
+    if not _RE_TOKEN.match(token):
+        raise ErroBotPai('Token invalido. Copie o token completo que o @BotFather enviou.')
+    if _iguais(token.split(':')[0], str(_cred().get('api-bot', '')).strip().split(':')[0]):
+        raise ErroBotPai('Esse token e do bot principal. Use o token do SEU bot.')
+    for row in con.execute('SELECT id, token FROM bots WHERE apagado_em IS NULL'):
+        if row['id'] != ignorar_bot_id and _iguais(row['token'].split(':')[0], token.split(':')[0]):
+            raise ErroBotPai('Esse token ja esta cadastrado em outro bot.')
+    return token
+
+
+def _validar_token(token, con, ignorar_bot_id=None):
+    token = _token_disponivel(token, con, ignorar_bot_id)
+    try:
+        resposta = requests.get(f'https://api.telegram.org/bot{token}/getMe', timeout=20)
+    except requests.RequestException:
+        raise ErroBotPai('Nao consegui falar com o Telegram para validar o token. Tente em alguns minutos.', 503)
+    if resposta.status_code in (401, 404):
+        raise ErroBotPai('O Telegram recusou esse token. Gere um novo no @BotFather.')
+    try:
+        dados = resposta.json()
+    except ValueError:
+        dados = {}
+    if resposta.status_code != 200 or not dados.get('ok'):
+        raise ErroBotPai('O Telegram nao respondeu agora. Tente validar de novo em alguns minutos.', 503)
+    return token, str(dados['result'].get('username') or '')
+
+
+def _usar_key(con, key, bot_id):
+    key = _normalizar_key(key)
+    row = con.execute('SELECT * FROM keys WHERE codigo=?', (key,)).fetchone()
+    if not row:
+        raise ErroBotPai('Key nao encontrada. Confira se copiou certinho.', 404)
+    if row['revogada']:
+        raise ErroBotPai('Essa key foi cancelada. Fale com o suporte.', 403)
+    if row['usada_em']:
+        raise ErroBotPai('Essa key ja foi usada.', 409)
+    con.execute('UPDATE keys SET usada_em=?, bot_id=? WHERE codigo=?', (time.time(), bot_id, key))
+    return int(row['duracao_seg'])
+
+
+def _info(row):
+    agora = time.time()
+    estado = json.loads(row['estado_json'] or '{}')
+    online = bool(estado.get('rodando')) and agora - (row['visto_em'] or 0) < ONLINE_SEGUNDOS
+    status = _status(row, agora)
+    restante = max(0, row['expira_em'] - agora)
+    return {
+        'id': row['id'],
+        'nome_loja': row['nome_loja'],
+        'username': row['username'],
+        'dono_id': row['dono_id'],
+        'estoque_modo': row['estoque_modo'],
+        'hospedagem': row['hospedagem'],
+        'status': status,
+        'desejado': row['desejado'],
+        'online': online and status == 'ativo',
+        'erro': 'O processo relatou uma falha. Consulte o responsavel pela hospedagem.' if estado.get('erro') else '',
+        'expira_em': row['expira_em'],
+        'expira_texto': _data(row['expira_em']),
+        'dias_restantes': round(restante / 86400, 1),
+        'apagar_em_texto': _data(row['expira_em'] + DIAS_GUARDAR_DADOS * 86400) if status == 'vencido' else '',
+        'criado_texto': _data(row['criado_em']),
+        'config': {k: v for k, v in json.loads(row['config_json'] or '{}').items()
+                   if k not in ('token_mp', 'pushinpay_token')},
+        'credenciais_configuradas': {k: bool(json.loads(row['config_json'] or '{}').get(k))
+                                    for k in ('token_mp', 'pushinpay_token')},
+    }
+
+
+def _avisar(token, chat_id, texto):
+    try:
+        requests.post(f'https://api.telegram.org/bot{token}/sendMessage', timeout=10, json={
+            'chat_id': chat_id, 'text': texto, 'parse_mode': 'HTML', 'disable_web_page_preview': True})
+    except Exception:
+        pass
+
+
+# ------------------------------------------------------------------ keys (admin)
+def gerar_keys(duracao, quantidade=1, criada_por=''):
+    segundos = parse_duracao(duracao)
+    quantidade = int(quantidade)
+    if not 1 <= quantidade <= 50:
+        raise ErroBotPai('Gere de 1 a 50 keys por vez.')
+    with _lock:
+        con = _con()
+        try:
+            keys = []
+            while len(keys) < quantidade:
+                key = _nova_key()
+                try:
+                    con.execute('INSERT INTO keys (codigo, duracao_seg, criada_em, criada_por) VALUES (?,?,?,?)',
+                                (key, segundos, time.time(), str(criada_por)))
+                    keys.append(key)
+                except sqlite3.IntegrityError:
+                    continue
+            con.commit()
+            return keys, segundos
+        finally:
+            con.close()
+
+
+def listar_keys(limite=25):
+    con = _con()
+    try:
+        return [dict(r) for r in con.execute('SELECT * FROM keys ORDER BY criada_em DESC LIMIT ?', (int(limite),))]
+    finally:
+        con.close()
+
+
+def revogar_key(key):
+    with _lock:
+        con = _con()
+        try:
+            cur = con.execute('UPDATE keys SET revogada=1 WHERE codigo=? AND usada_em IS NULL', (_normalizar_key(key),))
+            con.commit()
+            return cur.rowcount > 0
+        finally:
+            con.close()
+
+
+def listar_bots():
+    con = _con()
+    try:
+        return [_info(r) for r in con.execute('SELECT * FROM bots WHERE apagado_em IS NULL ORDER BY criado_em DESC')]
+    finally:
+        con.close()
+
+
+def estender_bot(bot_id, duracao):
+    segundos = parse_duracao(duracao)
+    with _lock:
+        con = _con()
+        try:
+            row = con.execute('SELECT * FROM bots WHERE id=?', (str(bot_id).strip().upper(),)).fetchone()
+            if not row or row['apagado_em']:
+                raise ErroBotPai('Bot nao encontrado (ou ja apagado).', 404)
+            nova = max(time.time(), row['expira_em']) + segundos
+            con.execute('UPDATE bots SET expira_em=?, config_versao=config_versao+1 WHERE id=?', (nova, row['id']))
+            con.commit()
+            return _data(nova)
+        finally:
+            con.close()
+
+
+def runner_key():
+    """Chave do gerenciador (criada na primeira vez e salva em settings/credenciais.json)."""
+    with _lock:
+        cred = _cred()
+        if not cred.get('api-bot'):
+            raise ErroBotPai('Nao foi possivel ler as credenciais principais. Nenhum arquivo foi alterado.', 503)
+        chave = str(cred.get('botpai_runner_key') or '').strip()
+        if chave:
+            return chave
+        chave = secrets.token_urlsafe(32)
+        cred['botpai_runner_key'] = chave
+        with open(CRED_PATH + '.botpai.tmp', 'w', encoding='utf-8') as arquivo:
+            json.dump(cred, arquivo, indent=4, ensure_ascii=False)
+        os.replace(CRED_PATH + '.botpai.tmp', CRED_PATH)
+        return chave
+
+
+# ------------------------------------------------------------------ cliente
+def resgatar(d, ip, url_site, usuario_id=None):
+    _limitar(f'resgatar:{ip}', 8, 600)
+    nome = _validar_nome(d.get('nome_loja'))
+    dono_id = _validar_dono(d.get('dono_id'))
+    if usuario_id is None or str(usuario_id) != dono_id or int(usuario_id) >= 10**13:
+        raise ErroBotPai('Entre na loja com sua conta do Telegram e use o ID dessa conta como dono.', 403)
+    modo = _validar_modo(d.get('estoque_modo'))
+    if not _normalizar_key(d.get('key')):
+        raise ErroBotPai('Cole a key que voce recebeu.')
+    con = _con()
+    try:
+        row_key = con.execute('SELECT usada_em, revogada FROM keys WHERE codigo=?',
+                              (_normalizar_key(d.get('key')),)).fetchone()
+        if not row_key or row_key['usada_em'] or row_key['revogada']:
+            _usar_key(con, d.get('key'), '')
+        # A chamada ao Telegram não segura a trava do controle dos bots já ativos.
+        token, username = _validar_token(d.get('token'), con)
+    finally:
+        con.close()
+    with _lock:
+        con = _con()
+        try:
+            _token_disponivel(token, con)
+            bot_id = _novo_bot_id(con)
+            segundos = _usar_key(con, d.get('key'), bot_id)
+            chave = secrets.token_urlsafe(24)
+            agora = time.time()
+            con.execute('''INSERT INTO bots (id, nome_loja, token, username, dono_id, estoque_modo, segredo,
+                           painel_hash, criado_em, expira_em) VALUES (?,?,?,?,?,?,?,?,?,?)''',
+                        (bot_id, nome, token, username, dono_id, modo, secrets.token_urlsafe(32),
+                         _sha(chave), agora, agora + segundos))
+            con.commit()
+        finally:
+            con.close()
+    link = f'{(url_site or "").rstrip("/")}/botpai#id={bot_id}&k={chave}'
+    _avisar(token, dono_id,
+            f'✅ <b>Seu bot {escape(nome)} foi cadastrado!</b>\n\nID do bot: <code>{bot_id}</code>\n'
+            f'Painel: {link}\n\n⚠️ Guarde este link: ele da acesso ao painel do seu bot. Nao compartilhe.')
+    return {'bot_id': bot_id, 'chave': chave, 'painel_url': link, 'username': username,
+            'expira_texto': _data(time.time() + segundos)}
+
+
+def _bot_autenticado(con, d, ip, permitir_apagado=False):
+    _limitar(f'painel:{ip}:{str(d.get("bot_id"))[:20]}', 120, 600)
+    bot_id = str(d.get('bot_id') or '').strip().upper()
+    row = con.execute('SELECT * FROM bots WHERE id=?', (bot_id,)).fetchone()
+    if not row or not _iguais(row['painel_hash'], _sha(d.get('chave') or '')):
+        _limitar(f'painel_erro:{ip}', 15, 600)
+        raise ErroBotPai('Link do painel invalido. Use o link que voce recebeu ao ativar o bot.', 401)
+    if row['apagado_em'] and not permitir_apagado:
+        raise ErroBotPai('Os dados deste bot ja foram apagados. Resgate uma key nova para criar outro.', 410)
+    return row
+
+
+def painel(d, ip):
+    con = _con()
+    try:
+        return _info(_bot_autenticado(con, d, ip))
+    finally:
+        con.close()
+
+
+def acao(d, ip):
+    acao_nome = str(d.get('acao') or '')
+    if acao_nome not in ('ligar', 'desligar', 'reiniciar'):
+        raise ErroBotPai('Acao invalida.')
+    with _lock:
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip)
+            if acao_nome != 'desligar' and _status(row) != 'ativo':
+                raise ErroBotPai('A licenca deste bot venceu. Renove com uma key nova.', 402)
+            if acao_nome == 'desligar':
+                con.execute("UPDATE bots SET desejado='desligado' WHERE id=?", (row['id'],))
+            elif acao_nome == 'ligar':
+                con.execute("UPDATE bots SET desejado='ligado' WHERE id=?", (row['id'],))
+            else:
+                con.execute("UPDATE bots SET desejado='ligado', reiniciar_em=? WHERE id=?", (time.time(), row['id']))
+            con.commit()
+            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone())
+        finally:
+            con.close()
+
+
+def editar(d, ip):
+    token_validado = None
+    if str(d.get('token') or '').strip():
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip)
+            if not _iguais(str(d['token']).strip(), row['token']):
+                token_validado = _validar_token(d['token'], con, ignorar_bot_id=row['id'])
+        finally:
+            con.close()
+    with _lock:
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip)
+            campos = {}
+            if d.get('nome_loja') is not None:
+                campos['nome_loja'] = _validar_nome(d.get('nome_loja'))
+            if d.get('dono_id') is not None:
+                if _validar_dono(d.get('dono_id')) != row['dono_id']:
+                    raise ErroBotPai('O dono fica vinculado ao cadastro autenticado e nao pode ser trocado pelo painel.', 403)
+            if d.get('estoque_modo') is not None:
+                campos['estoque_modo'] = _validar_modo(d.get('estoque_modo'))
+            if 'hospedagem' in d:
+                if d['hospedagem'] not in ('gerenciada', 'externa'):
+                    raise ErroBotPai('Escolha hospedagem da equipe ou externa.')
+                campos['hospedagem'] = d['hospedagem']
+            if isinstance(d.get('config'), dict):
+                config = json.loads(row['config_json'] or '{}')
+                for k in ('suporte', 'imagem_url', 'token_mp', 'pushinpay_token'):
+                    if k in d['config']:
+                        valor = str(d['config'][k] or '').strip()
+                        if len(valor) > 2000:
+                            raise ErroBotPai('Configuracao muito longa.')
+                        if k in ('suporte', 'imagem_url') and valor and not valor.startswith('https://'):
+                            raise ErroBotPai('Use uma URL https:// para suporte e imagem.')
+                        config[k] = valor
+                if 'markup_percentual' in d['config']:
+                    try:
+                        valor = float(d['config']['markup_percentual'])
+                        if not 0 <= valor <= 10000:
+                            raise ValueError()
+                    except (ValueError, TypeError):
+                        raise ErroBotPai('Margem invalida (0 a 10000%).')
+                    config['markup_percentual'] = valor
+                campos['config_json'] = json.dumps(config)
+            if token_validado:
+                campos['token'] = _token_disponivel(token_validado[0], con, ignorar_bot_id=row['id'])
+                campos['username'] = token_validado[1]
+            if campos:
+                sets = ', '.join(f'{k}=?' for k in campos)
+                con.execute(f'UPDATE bots SET {sets}, config_versao=config_versao+1 WHERE id=?',
+                            (*campos.values(), row['id']))
+                con.commit()
+            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone())
+        finally:
+            con.close()
+
+
+def renovar(d, ip):
+    with _lock:
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip)
+            segundos = _usar_key(con, d.get('key'), row['id'])
+            nova = max(time.time(), row['expira_em']) + segundos
+            con.execute("UPDATE bots SET expira_em=?, desejado='ligado', config_versao=config_versao+1 WHERE id=?",
+                        (nova, row['id']))
+            con.commit()
+            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone())
+        finally:
+            con.close()
+
+
+# ------------------------------------------------------------------ gerenciador e bot filho
+def runner_sync(d, url_site):
+    esperada = str(_cred().get('botpai_runner_key') or '')
+    if not esperada or not _iguais(esperada, d.get('runner_key')):
+        raise ErroBotPai('Chave do gerenciador invalida.', 401)
+    runner_id = _validar_runner(d)
+    agora = time.time()
+    estados = d.get('estados') if isinstance(d.get('estados'), dict) else {}
+    apagados = [str(x) for x in (d.get('apagados') or [])][:200]
+    with _lock:
+        con = _con()
+        try:
+            for bot_id, estado in estados.items():
+                if isinstance(estado, dict):
+                    estado = {k: estado.get(k) for k in ('rodando', 'erro', 'desde', 'reinicios')}
+                    estado['erro'] = str(estado.get('erro') or '')[:300]
+                    con.execute('UPDATE bots SET estado_json=?, visto_em=? WHERE id=? AND runner_id=?',
+                                (json.dumps(estado), agora, str(bot_id), runner_id))
+            for bot_id in apagados:
+                con.execute('UPDATE bots SET dados_removidos=1 WHERE id=? AND apagado_em IS NOT NULL', (bot_id,))
+            ligar, apagar = [], []
+            for row in con.execute('SELECT * FROM bots').fetchall():
+                status = _status(row, agora)
+                if status == 'ativo' and row['desejado'] == 'ligado' and row['hospedagem'] == 'gerenciada':
+                    if _reservar_runner(con, row, runner_id, agora):
+                        ligar.append(_config_filho(row))
+                elif (status == 'apagado' or (status == 'vencido' and agora - row['expira_em'] > DIAS_GUARDAR_DADOS * 86400)):
+                    if not row['apagado_em']:
+                        con.execute('UPDATE bots SET apagado_em=? WHERE id=?', (agora, row['id']))
+                    if not row['dados_removidos'] and row['runner_id'] == runner_id:
+                        apagar.append(row['id'])
+            con.commit()
+            return {'bots': ligar, 'apagar': apagar, 'api_url': (url_site or '').rstrip('/'), 'servidor_em': agora}
+        finally:
+            con.close()
+
+
+def licenca(d):
+    bot_id = str(d.get('bot_id') or '').strip().upper()
+    con = _con()
+    try:
+        row = con.execute('SELECT * FROM bots WHERE id=?', (bot_id,)).fetchone()
+    finally:
+        con.close()
+    if not row or not _iguais(row['segredo'], d.get('segredo')):
+        return {'valido': False, 'motivo': 'Bot nao cadastrado no Bot Pai.'}
+    status = _status(row)
+    if status != 'ativo':
+        return {'valido': False, 'motivo': f'Licenca {status}. Renove pelo painel do Bot Pai.'}
+    if row['desejado'] != 'ligado':
+        return {'valido': False, 'motivo': 'Bot desligado pelo dono no painel do Bot Pai.'}
+    if not _iguais(row['runner_id'], d.get('runner_id')) or row['lease_ate'] <= time.time():
+        return {'valido': False, 'motivo': 'Esta instancia nao tem uma concessao de hospedagem ativa.'}
+    return {'valido': True, 'expira_em': row['expira_em'], 'nome_loja': row['nome_loja'],
+            'estoque_modo': row['estoque_modo'], 'servidor_em': time.time(), 'lease_ate': row['lease_ate']}
+
+
+def _validar_runner(d):
+    runner_id = str(d.get('runner_id') or '')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{16,100}', runner_id):
+        raise ErroBotPai('Identificador do gerenciador invalido.')
+    return runner_id
+
+
+def _reservar_runner(con, row, runner_id, agora):
+    if row['runner_id'] and row['runner_id'] != runner_id and row['lease_ate'] > agora:
+        return False
+    con.execute('UPDATE bots SET runner_id=?, lease_ate=? WHERE id=?',
+                (runner_id, agora + 90, row['id']))
+    return True
+
+
+def _config_filho(row):
+    return {**{k: row[k] for k in ('id', 'token', 'username', 'dono_id', 'nome_loja',
+                                  'estoque_modo', 'segredo', 'expira_em', 'reiniciar_em')},
+            'versao': row['config_versao'], 'config': json.loads(row['config_json'] or '{}')}
+
+
+def instancia(d, ip, url_site):
+    """Runner individual: só recebe o próprio bot; nunca a chave mestre de hospedagem."""
+    runner_id = _validar_runner(d)
+    with _lock:
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip, permitir_apagado=True)
+            agora = time.time()
+            if row['apagado_em'] or agora - row['expira_em'] > DIAS_GUARDAR_DADOS * 86400:
+                con.execute('UPDATE bots SET apagado_em=COALESCE(apagado_em,?) WHERE id=?', (agora, row['id']))
+                if row['id'] in (d.get('apagados') or []):
+                    con.execute('UPDATE bots SET dados_removidos=1 WHERE id=?', (row['id'],))
+                    apagar = []
+                else:
+                    apagar = [] if row['dados_removidos'] else [row['id']]
+                con.commit()
+                return {'bots': [], 'apagar': apagar, 'api_url': (url_site or '').rstrip('/'), 'servidor_em': agora}
+            estado = d.get('estados', {}).get(row['id'], {}) if isinstance(d.get('estados'), dict) else {}
+            if isinstance(estado, dict) and row['runner_id'] == runner_id:
+                estado = {'rodando': bool(estado.get('rodando')), 'erro': bool(estado.get('erro'))}
+                con.execute('UPDATE bots SET estado_json=?, visto_em=? WHERE id=?',
+                            (json.dumps(estado), agora, row['id']))
+            bots = []
+            if _status(row) == 'ativo' and row['desejado'] == 'ligado':
+                if row['hospedagem'] != 'externa':
+                    raise ErroBotPai('No painel, selecione hospedagem externa para usar um gerenciador individual.', 409)
+                if not _reservar_runner(con, row, runner_id, agora):
+                    raise ErroBotPai('Este bot ja esta em outra maquina. Pare o outro gerenciador e aguarde 90 segundos.', 409)
+                bots = [_config_filho(row)]
+            con.commit()
+            return {'bots': bots, 'apagar': [], 'api_url': (url_site or '').rstrip('/'), 'servidor_em': agora}
+        finally:
+            con.close()
+
+
+def dono_por_segredo(segredo):
+    """Para a API de estoque central: segredo de um bot filho ativo (modo central) -> ID do dono."""
+    segredo = str(segredo or '').strip()
+    if len(segredo) < 30 or not os.path.exists(DB_PATH):
+        return None
+    con = _con()
+    try:
+        for row in con.execute("SELECT * FROM bots WHERE estoque_modo='central' AND apagado_em IS NULL"):
+            if _iguais(row['segredo'], segredo) and _status(row) == 'ativo' and row['desejado'] == 'ligado':
+                return row['dono_id']
+    finally:
+        con.close()
+    return None
+
+
+def tratar(rota, d, ip, url_site, usuario_id=None):
+    """Ponto de entrada das rotas /api/botpai/* (chamado pelo webapp.py)."""
+    acao_rota = rota.rsplit('/', 1)[-1]
+    if acao_rota == 'resgatar':
+        return resgatar(d, ip, url_site, usuario_id)
+    if acao_rota == 'painel':
+        return painel(d, ip)
+    if acao_rota == 'acao':
+        return acao(d, ip)
+    if acao_rota == 'editar':
+        return editar(d, ip)
+    if acao_rota == 'renovar':
+        return renovar(d, ip)
+    if acao_rota == 'runner':
+        _limitar(f'runner:{ip}', 30, 60)
+        return runner_sync(d, url_site)
+    if acao_rota == 'licenca':
+        _limitar(f'licenca:{ip}:{str(d.get("bot_id"))[:20]}', 60, 60)
+        return licenca(d)
+    if acao_rota == 'instancia':
+        return instancia(d, ip, url_site)
+    raise ErroBotPai('Rota inexistente.', 404)
+
+
+# ------------------------------------------------------------------ comandos do Telegram (admin)
+def instalar_comandos(bot, eh_admin, eh_dono, url_site_fn):
+    def admin_only(message):
+        return message.chat.type == 'private' and eh_admin(message.from_user.id)
+
+    @bot.message_handler(commands=['gerarkey'], func=admin_only)
+    def _gerarkey(message):
+        partes = (message.text or '').split()
+        try:
+            duracao = partes[1] if len(partes) > 1 else '30d'
+            quantidade = partes[2] if len(partes) > 2 else 1
+            keys, segundos = gerar_keys(duracao, quantidade, criada_por=message.from_user.id)
+        except (ErroBotPai, ValueError) as erro:
+            bot.reply_to(message, f'❌ {getattr(erro, "msg", erro)}\n\nUso: <code>/gerarkey 30d 5</code> '
+                                  '(duracao: 12h, 1d, 7d, 30d, 1m, 1a; quantidade opcional)', parse_mode='HTML')
+            return
+        lista = '\n'.join(f'<code>{k}</code>' for k in keys)
+        site = (url_site_fn() or '').rstrip('/')
+        bot.reply_to(message,
+                     f'🔑 <b>{len(keys)} key(s) de {duracao_texto(segundos)}</b>\n\n{lista}\n\n'
+                     f'O cliente resgata em: {site}/botpai', parse_mode='HTML', disable_web_page_preview=True)
+
+    @bot.message_handler(commands=['keys'], func=admin_only)
+    def _keys(message):
+        linhas = []
+        for k in listar_keys(25):
+            if k['revogada']:
+                estado = '⛔ cancelada'
+            elif k['usada_em']:
+                estado = f'✅ usada em {k["bot_id"]}'
+            else:
+                estado = '🟢 livre'
+            linhas.append(f'<code>{k["codigo"]}</code> — {duracao_texto(k["duracao_seg"])} — {estado}')
+        bot.reply_to(message, '🔑 <b>Ultimas keys</b>\n\n' + ('\n'.join(linhas) or 'Nenhuma key gerada ainda.')
+                     + '\n\nCancelar uma key livre: <code>/revogarkey KEY-...</code>', parse_mode='HTML')
+
+    @bot.message_handler(commands=['revogarkey'], func=admin_only)
+    def _revogar(message):
+        partes = (message.text or '').split()
+        ok = len(partes) > 1 and revogar_key(partes[1])
+        bot.reply_to(message, '✅ Key cancelada.' if ok else '❌ Key nao encontrada ou ja usada.')
+
+    @bot.message_handler(commands=['botsfilhos'], func=admin_only)
+    def _bots(message):
+        linhas = []
+        for b in listar_bots():
+            icone = {'ativo': '🟢' if b['online'] else '🟡', 'vencido': '🔴'}.get(b['status'], '⚪')
+            linhas.append(f'{icone} <code>{b["id"]}</code> {escape(b["nome_loja"])} (@{escape(b["username"])})\n'
+                          f'    dono <code>{b["dono_id"]}</code> · vence {b["expira_texto"]} · '
+                          f'{b["estoque_modo"]} · {b["desejado"]}')
+        bot.reply_to(message, '🤖 <b>Bots filhos</b>\n🟢 online · 🟡 ligado sem resposta/desligado · 🔴 vencido\n\n'
+                     + ('\n'.join(linhas) or 'Nenhum bot filho ainda.')
+                     + '\n\nDar mais tempo: <code>/estenderbot BF-XXXX 30d</code>', parse_mode='HTML')
+
+    @bot.message_handler(commands=['estenderbot'], func=admin_only)
+    def _estender(message):
+        partes = (message.text or '').split()
+        try:
+            if len(partes) < 3:
+                raise ErroBotPai('Uso: /estenderbot BF-XXXX 30d')
+            nova = estender_bot(partes[1], partes[2])
+            bot.reply_to(message, f'✅ Bot {partes[1].upper()} agora vence em {nova}.')
+        except ErroBotPai as erro:
+            bot.reply_to(message, f'❌ {erro.msg}')
+
+    @bot.message_handler(commands=['botpai'], func=admin_only)
+    def _botpai(message):
+        site = (url_site_fn() or '').rstrip('/')
+        texto = (
+            '🤖 <b>BOT PAI — aluguel de bots</b>\n\n'
+            f'Pagina do cliente: {site}/botpai\n\n'
+            '<b>Comandos</b>\n'
+            '<code>/gerarkey 30d 5</code> — gerar keys (12h, 1d, 7d, 30d, 1m, 1a)\n'
+            '<code>/keys</code> — ultimas keys\n'
+            '<code>/revogarkey KEY-...</code> — cancelar key livre\n'
+            '<code>/botsfilhos</code> — bots alugados\n'
+            '<code>/estenderbot BF-XXXX 7d</code> — dar mais tempo\n'
+        )
+        if eh_dono(message.from_user.id):
+            texto += (
+                '\n<b>Gerenciador (maquina que roda os bots)</b>\n'
+                'Em bot_pai/gerenciador.json coloque:\n'
+                f'<code>{{"api_url": "{site}", "runner_key": "{runner_key()}"}}</code>\n'
+                'e rode: <code>python bot_pai/gerenciador.py</code>\n\n'
+                '⚠️ A runner_key da acesso aos tokens dos bots filhos. Nao compartilhe.'
+            )
+        bot.reply_to(message, texto, parse_mode='HTML', disable_web_page_preview=True)
+
+    @bot.callback_query_handler(func=lambda call: call.data == 'botpai_admin')
+    def _abrir_botpai(call):
+        if call.message.chat.type != 'private' or not eh_admin(call.from_user.id):
+            bot.answer_callback_query(call.id, 'Acesso restrito.', show_alert=True)
+            return
+        import copy
+        mensagem = copy.copy(call.message)
+        mensagem.from_user = call.from_user
+        bot.answer_callback_query(call.id)
+        _botpai(mensagem)

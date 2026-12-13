@@ -1,0 +1,316 @@
+"""Hospeda bots licenciados. python bot_pai/gerenciador.py --config caminho.json"""
+import argparse
+import ast
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+import tempfile
+import zipfile
+from urllib.parse import urlsplit
+
+import requests
+import psutil
+
+SOURCE = Path(__file__).resolve().parents[1]
+RUNTIME = Path(__file__).resolve().parent / 'runtime' / 'licenciados'
+RE_ID = re.compile(r'BF-[A-F0-9]{8}')
+
+
+def salvar(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + '.tmp')
+    temp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding='utf-8')
+    os.replace(temp, path)
+
+
+def validar_url(url):
+    url = str(url or '').rstrip('/')
+    p = urlsplit(url)
+    if p.username or p.password or p.query or p.fragment:
+        raise ValueError('Use a URL base da API, sem senha, query ou fragmento.')
+    if p.scheme != 'https' and not (p.scheme == 'http' and p.hostname in ('127.0.0.1', 'localhost')):
+        raise ValueError('A API exige HTTPS (HTTP apenas para teste local).')
+    if not p.hostname:
+        raise ValueError('URL da API invalida.')
+    return url
+
+
+def caminho_bot(bot_id):
+    if not RE_ID.fullmatch(str(bot_id)):
+        raise ValueError('ID do bot invalido.')
+    for parte in (RUNTIME, RUNTIME.parent):
+        if parte.is_symlink() or getattr(parte, 'is_junction', lambda: False)():
+            raise ValueError('Runtime nao pode ser um link ou junction.')
+    raiz = RUNTIME.resolve()
+    path = (raiz / bot_id).resolve()
+    if path.parent != raiz:
+        raise ValueError('Diretorio do bot fora do runtime.')
+    return path
+
+
+def _copiar_codigo(path, dono_id):
+    # Copia apenas dependências Python locais, nunca a pasta do projeto inteira.
+    pendentes, vistos = ['bot'], set()
+    while pendentes:
+        nome = pendentes.pop()
+        if nome in vistos:
+            continue
+        vistos.add(nome)
+        arquivo = SOURCE / (nome + '.py')
+        if not arquivo.is_file() or arquivo.is_symlink():
+            continue
+        texto = arquivo.read_text(encoding='utf-8-sig')
+        for n in ast.walk(ast.parse(texto)):
+            if isinstance(n, ast.Import):
+                pendentes.extend(a.name.split('.')[0] for a in n.names)
+            elif isinstance(n, ast.ImportFrom) and n.module:
+                pendentes.append(n.module.split('.')[0])
+        texto = texto.replace('RAMON STORE', 'MINHA LOJA').replace('Ramon Store', 'Minha loja')
+        if nome == 'bot':
+            # IDs antigos fixos de administração nunca seguem para uma instalação alugada.
+            tree = ast.parse(texto)
+            class LimparIDs(ast.NodeTransformer):
+                def visit_Constant(self, n):
+                    if isinstance(n.value, int) and n.value in (7240103075, 8079098401, -1002573223312):
+                        novo = (ast.Constant(int(dono_id)) if dono_id is not None else
+                                ast.parse('int(api.CredentialsChange.id_dono())', mode='eval').body)
+                        return ast.copy_location(novo, n)
+                    return n
+            texto = ast.unparse(ast.fix_missing_locations(LimparIDs().visit(tree)))
+        (path / arquivo.name).write_text(texto, encoding='utf-8')
+    shutil.copyfile(SOURCE / 'bot_pai' / 'filho_bootstrap.py', path / 'filho_bootstrap.py')
+
+
+def exportar_pacote(destino):
+    """Pacote distribuível com código e modelos; nenhum dado da instalação principal."""
+    destino = Path(destino).resolve()
+    if destino.exists():
+        raise ValueError('O arquivo de destino ja existe. Escolha outro nome.')
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        pasta = Path(tmp)
+        _copiar_codigo(pasta, None)
+        (pasta / 'settings').mkdir()
+        (pasta / 'botoes').mkdir()
+        (pasta / 'bot_pai').mkdir()
+        shutil.copyfile(SOURCE/'settings/credenciais.example.json', pasta/'settings/credenciais.example.json')
+        shutil.copyfile(SOURCE/'requirements.txt', pasta/'requirements.txt')
+        for nome in ('gerenciador.py', 'filho_bootstrap.py', 'cliente.example.json'):
+            shutil.copyfile(SOURCE/'bot_pai'/nome, pasta/'bot_pai'/nome)
+        for botao in (SOURCE/'botoes').glob('*.txt'):
+            (pasta/'botoes'/botao.name).write_text(botao.stem.replace('_', ' ').upper(), encoding='utf-8')
+        (pasta/'INICIAR.txt').write_text(
+            'Instale Python e execute: python -m pip install -r requirements.txt\n'
+            'Baixe sua configuracao individual no painel do Bot Pai.\n'
+            'Execute: python bot_pai/gerenciador.py --config SEU-ARQUIVO-cliente.json\n'
+            'Mantenha esta maquina ligada. Nao rode duas copias do mesmo bot.\n', encoding='utf-8')
+        with zipfile.ZipFile(destino, 'w', zipfile.ZIP_DEFLATED) as arquivo:
+            for item in pasta.rglob('*'):
+                if item.is_file():
+                    arquivo.write(item, item.relative_to(pasta))
+    return destino
+
+
+TEXTOS = {
+    'start': 'Olá, {first_name}! Bem-vindo à sua loja.\nEscolha uma opção abaixo.',
+    'perfil': '<b>Seu perfil</b>\nNome: {full_name}\nID: {id}\nSaldo: R$ {saldo}',
+    'menu_comprar': '<b>Catálogo</b>\nSaldo: R$ {saldo}\nEscolha um produto.',
+    'adicionar_saldo': '<b>Adicionar saldo</b>\nSaldo: R$ {saldo}',
+    'exibir_servico': '<b>{nome_servico}</b>\n{descricao}\nValor: R$ {valor}\nEstoque: {estoque}\nDuração: {duracao}',
+    'mensagem_comprou': '<b>Compra aprovada</b>\n{servico}\nLogin: {email}\nSenha: {senha}\n{descricao}',
+    'pix_automatico': '<b>Pagamento PIX</b>\nValor: R$ {valor}\nCódigo: <code>{pix_copia_cola}</code>\nID: {id_pagamento}',
+    'pix_manual': 'Fale com o suporte da loja para adicionar saldo.',
+    'pagamento_expirado': 'Pagamento {id_pagamento} expirado. Gere outro para continuar.',
+    'pagamento_aprovado': 'Pagamento {id_pagamento} aprovado: R$ {valor}.',
+    'giftcard': 'Gift card resgatado. Saldo: R$ {saldo}',
+    'alugar_bot': 'Entre em contato com o administrador da sua loja.',
+    'categoriasservicos': 'Escolha uma categoria.',
+    'pix_gerado_inline': 'PIX: {pix_copia_cola}',
+    'aprovado_inline': 'Pagamento aprovado.',
+}
+
+
+def preparar(bot, api_url, runner_id):
+    path = caminho_bot(bot['id'])
+    novo = not path.exists()
+    path.mkdir(parents=True, exist_ok=True)
+    _copiar_codigo(path, bot['dono_id'])
+    for pasta in ('settings', 'textos', 'botoes', 'database/users', 'historicos', 'log'):
+        (path / pasta).mkdir(parents=True, exist_ok=True)
+    arquivo = path / 'settings' / 'credenciais.json'
+    if arquivo.exists():
+        cred = json.loads(arquivo.read_text(encoding='utf-8-sig'))
+    else:
+        cred = json.loads((SOURCE / 'settings' / 'credenciais.example.json').read_text(encoding='utf-8-sig'))
+        # Não propaga valores particulares, nem mesmo os presentes no modelo.
+        cred.update(stock_api_key=secrets.token_urlsafe(32), token_mp='', user_bot='',
+                    bot_reserva_url='', grupo_reserva_url='', grupo_reserva_id=0,
+                    bot_reserva_verificacao='off', link_suporte='', gateway_pagamento={})
+    config = bot.get('config') or {}
+    cred.update({'api-bot': bot['token'], 'id_dono': int(bot['dono_id']),
+                 'user_bot': bot['username'], 'botpai_nome_loja': bot['nome_loja'],
+                 'botpai_imagem_url': config.get('imagem_url', ''),
+                 'link_suporte': config.get('suporte') or 'https://t.me/' + bot['username'],
+                 'token_mp': config.get('token_mp', ''), 'child_bot_id': bot['id'],
+                 'child_api_only': bot['estoque_modo'] == 'central',
+                 'reseller_admin_id': str(bot['dono_id']), 'vencimento_bot': '01/01/2099',
+                 'central_stock_api_url': api_url if bot['estoque_modo'] == 'central' else '',
+                 'central_stock_api_key': bot['segredo'] if bot['estoque_modo'] == 'central' else '',
+                 'sale_price_markup_percent': config.get('markup_percentual', 0)})
+    cred.setdefault('gateway_pagamento', {})['pushinpay'] = {'token': config.get('pushinpay_token', '')}
+    cred['status_pix_auto'] = 'on' if (cred['token_mp'] or config.get('pushinpay_token')) else 'off'
+    cred['status_pix_manu'] = 'off'
+    salvar(arquivo, cred)
+    salvar(path / 'licenca.json', {'api_url': api_url, 'bot_id': bot['id'],
+                                  'segredo': bot['segredo'], 'runner_id': runner_id})
+    if novo:
+        salvar(path / 'database' / 'acessos.json', {'acessos': []})
+        salvar(path / 'database' / 'admins.json', {'admins': []})
+        salvar(path / 'pessoas.json', {'pessoa': []})
+        salvar(path / 'settings' / 'notify.json', {'tipo_texto': 0, 'status_notify': 'off', 'id_grupo': int(bot['dono_id'])})
+        salvar(path / 'backup_config.json', {'auto_backup_enabled': False})
+        for nome, texto in TEXTOS.items():
+            (path / 'textos' / (nome + '.txt')).write_text(texto, encoding='utf-8')
+        # Só nomes de botões; nenhum conteúdo personalizado da instalação principal.
+        for arq in (SOURCE / 'botoes').glob('*.txt'):
+            (path / 'botoes' / arq.name).write_text(arq.stem.replace('_', ' ').upper(), encoding='utf-8')
+    salvar(path / '.instancia.json', {'versao': bot['versao'], 'reiniciar_em': bot.get('reiniciar_em', 0)})
+    return path
+
+
+class Gerenciador:
+    def __init__(self, config):
+        self.cfg = config
+        self.url = validar_url(config.get('api_url'))
+        self.runner_id = config['runner_id']
+        self.processos, self.versoes, self.logs = {}, {}, {}
+        self.apagados = []
+        self.parados = set()
+
+    def parar(self, bot_id):
+        proc = self.processos.pop(bot_id, None)
+        if proc:
+            self.parados.add(bot_id)
+        if proc and proc.poll() is None:
+            filhos = []
+            if os.name == 'nt':
+                try:
+                    filhos = psutil.Process(proc.pid).children(recursive=True)
+                    for filho in reversed(filhos):
+                        try:
+                            filho.terminate()
+                        except psutil.NoSuchProcess:
+                            pass
+                except (psutil.Error, TypeError):
+                    pass
+            proc.terminate()
+            try:
+                proc.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+            if filhos:
+                _, vivos = psutil.wait_procs(filhos, timeout=3)
+                for filho in vivos:
+                    try:
+                        filho.kill()
+                    except psutil.NoSuchProcess:
+                        pass
+        arquivo = self.logs.pop(bot_id, None)
+        if arquivo:
+            arquivo.close()
+
+    def ciclo(self):
+        estados = {id: {'rodando': False, 'erro': ''} for id in self.parados}
+        estados.update({id: {'rodando': p.poll() is None,
+                        'erro': '' if p.poll() is None else 'Processo encerrado. Consulte o log local.'}
+                   for id, p in self.processos.items()})
+        individual = bool(self.cfg.get('bot_id'))
+        payload = {'runner_id': self.runner_id, 'estados': estados, 'apagados': self.apagados}
+        if individual:
+            payload.update(bot_id=self.cfg['bot_id'], chave=self.cfg['chave'])
+        else:
+            payload['runner_key'] = self.cfg['runner_key']
+        resposta = requests.post(self.url + '/api/botpai/' + ('instancia' if individual else 'runner'),
+                                 json=payload, timeout=(8, 20))
+        resposta.raise_for_status()
+        dados = resposta.json()
+        bots = {b['id']: b for b in dados['bots']}
+        # Chamada sem erro confirma que os recibos anteriores chegaram ao servidor.
+        self.apagados.clear()
+        self.parados.clear()
+        for bot_id in list(self.processos):
+            if bot_id not in bots:
+                self.parar(bot_id)
+        for bot_id in dados.get('apagar', []):
+            self.parar(bot_id)
+            path = caminho_bot(bot_id)
+            if path.exists():
+                shutil.rmtree(path)
+            self.apagados.append(bot_id)
+        for bot_id, bot in bots.items():
+            versao = (bot['versao'], bot.get('reiniciar_em', 0))
+            proc = self.processos.get(bot_id)
+            if proc and proc.poll() is None and self.versoes.get(bot_id) == versao:
+                continue
+            self.parar(bot_id)
+            path = preparar(bot, self.url, self.runner_id)
+            env = dict(os.environ, PYTHONIOENCODING='utf-8', BOTPAI_FILHO='1',
+                       BOTPAI_PAINEL_URL=self.url + '/botpai')
+            log = open(path / 'execucao.log', 'ab')
+            self.logs[bot_id] = log
+            try:
+                self.processos[bot_id] = subprocess.Popen([sys.executable, '-u', 'filho_bootstrap.py'],
+                    cwd=path, env=env, stdout=log, stderr=log,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+            except Exception:
+                self.logs.pop(bot_id).close()
+                raise
+            self.versoes[bot_id] = versao
+            print(f'[{bot_id}] Processo iniciado.', flush=True)
+
+    def encerrar(self):
+        for bot_id in list(self.processos):
+            self.parar(bot_id)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', default=str(Path(__file__).with_name('gerenciador.json')))
+    parser.add_argument('--exportar', help='Gera um ZIP limpo para um cliente hospedar seu proprio bot.')
+    args = parser.parse_args()
+    if args.exportar:
+        print('Pacote criado:', exportar_pacote(args.exportar))
+        return
+    config_path = Path(args.config)
+    if not config_path.exists():
+        raise SystemExit('Crie gerenciador.json usando gerenciador.example.json (ou cliente.example.json).')
+    config = json.loads(config_path.read_text(encoding='utf-8-sig'))
+    if not config.get('runner_id'):
+        config['runner_id'] = secrets.token_urlsafe(24)
+        salvar(config_path, config)
+    manager = Gerenciador(config)
+    try:
+        while True:
+            try:
+                manager.ciclo()
+            except Exception as erro:
+                # Falha fechada: não mantém processos sem confirmação da API.
+                manager.encerrar()
+                print(f'[BOTPAI] Falha na sincronizacao ({type(erro).__name__}). Nova tentativa em 15s.', flush=True)
+            time.sleep(15)
+    except KeyboardInterrupt:
+        print('[BOTPAI] Encerrando os bots desta maquina.', flush=True)
+    finally:
+        manager.encerrar()
+
+
+if __name__ == '__main__':
+    main()

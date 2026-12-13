@@ -1914,6 +1914,9 @@ class _H(BaseHTTPRequestHandler):
                     return self._resp(200, f.read(), 'image/jpeg', cache='public, max-age=31536000, immutable')
             except Exception:
                 return self._resp(404, {'erro': 'sem imagem'})
+        if p in ('/botpai', '/botpai/'):
+            with open(os.path.join(_PASTA, 'botpai.html'), 'rb') as f:
+                return self._resp(200, f.read(), 'text/html; charset=utf-8')
         if p in ('/revenda', '/revenda/'):
             with open(os.path.join(_PASTA, 'revenda.html'), 'rb') as f:
                 return self._resp(200, f.read(), 'text/html; charset=utf-8')
@@ -1942,6 +1945,17 @@ class _H(BaseHTTPRequestHandler):
                 raise Erro('Pedido grande demais.', 413)
             d = json.loads(self.rfile.read(n) or b'{}')
             ip = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
+            if rota.startswith('/api/botpai/'):
+                import botpai_servidor
+                if not isinstance(d, dict):
+                    raise Erro('Envie um objeto JSON.')
+                usuario_id = None
+                if rota == '/api/botpai/resgatar':
+                    usuario_id = _auth(d.get('initData'), d.get('sessao')).id
+                try:
+                    return self._resp(200, botpai_servidor.tratar(rota, d, ip, url_publica(), usuario_id))
+                except botpai_servidor.ErroBotPai as e:
+                    raise Erro(e.msg, e.status)
             if rota.startswith('/api/checkout/') and rota.endswith('/cartao'):
                 import virtualpay
                 from urllib.parse import urlsplit
