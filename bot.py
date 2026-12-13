@@ -1726,7 +1726,69 @@ def handle_cancelar(message):
     pending_player_markup.pop(message.from_user.id, None)
     bot.reply_to(message, "ordem cancelada!")
 
+def link_painel_web_admin(user_id):
+    """Link seguro do painel ADM do site para este admin, ou None se o site nao estiver configurado."""
+    try:
+        import webapp
+        return webapp.link_painel_admin(user_id)
+    except Exception as error:
+        print(f'[ADMIN] Nao foi possivel gerar o link do painel web: {error}', flush=True)
+        return None
+
+
+def eh_admin_ou_dono(user_id):
+    try:
+        return api.Admin.verificar_admin(user_id) or int(user_id) == int(api.CredentialsChange.id_dono())
+    except Exception:
+        return False
+
+
 @bot.message_handler(commands=['admin'])
+def escolher_painel_admin(message):
+    """/admin: o admin escolhe entre o painel no Telegram ou o painel web do site."""
+    if message.chat.type != 'private' or not eh_admin_ou_dono(message.from_user.id):
+        bot.reply_to(message, f"{chr(0x1F6AB)} Voce nao tem permissao para acessar o painel de administracao!")
+        return
+
+    link = link_painel_web_admin(message.from_user.id)
+    bt_telegram = InlineKeyboardButton('Painel no Telegram', callback_data='abrir_painel_telegram')
+    bt_telegram.icon_custom_emoji_id = '5350486389806868244'
+    markup = InlineKeyboardMarkup()
+    markup.row(bt_telegram)
+
+    texto = (
+        f"{custom_emoji('5350486389806868244', '⚙️')} <b>PAINEL DE ADMINISTRAÇÃO</b>\n\n"
+        "Escolha onde deseja gerenciar a loja:\n\n"
+        "📱 <b>Telegram</b> — o painel de sempre, aqui no chat.\n"
+    )
+    if link:
+        bt_web = InlineKeyboardButton('Painel Web (site)', url=link)
+        bt_web.icon_custom_emoji_id = '5447410659077661506'
+        bt_web.style = 'success'
+        markup.row(bt_web)
+        texto += (
+            "🌐 <b>Web</b> — painel completo no navegador: estoque, clientes, saldos, "
+            "vendas, ofertas, gift cards, tickets e pagamentos.\n\n"
+            "⚠️ <i>O link do painel web é pessoal e dá acesso de admin. Não compartilhe. "
+            "Se vazar, envie /painel novo para trocar.</i>"
+        )
+    else:
+        texto += (
+            "\n🌐 <i>Painel web indisponível: configure a \"url\" do site em settings/webapp.json.</i>"
+        )
+    bot.send_message(message.chat.id, texto, parse_mode='HTML', reply_markup=markup,
+                     disable_web_page_preview=True)
+
+
+@bot.callback_query_handler(func=lambda c: c.data == 'abrir_painel_telegram')
+def abrir_painel_telegram(call):
+    try:
+        bot.answer_callback_query(call.id)
+    except Exception:
+        pass
+    painel_admin(call.message)
+
+
 def painel_admin(message):
     blocked = chr(0x1F6AB)
 
@@ -1780,6 +1842,12 @@ def painel_admin(message):
         )
 
         markup = InlineKeyboardMarkup()
+        link_web = link_painel_web_admin(message.chat.id)
+        if link_web:
+            bt_web = InlineKeyboardButton('Abrir Painel Web', url=link_web)
+            bt_web.icon_custom_emoji_id = premium['globe']
+            bt_web.style = 'success'
+            markup.row(bt_web)
         markup.row(pbutton('Configurações Gerais', 'configuracoes_geral', 'settings'))
         markup.row(pbutton('Gerenciar Clientes', 'gerenciar_clientes', 'users'))
         if usa_estoque_central():

@@ -733,6 +733,15 @@ def _admin_entrar_link(ip, codigo):
 _links_painel = {}     # links antigos de uso único (hash -> dados); mantido só por compatibilidade
 
 
+def link_painel_admin(uid):
+    """Link permanente do painel ADM web para este admin (o mesmo do /painel). None se o site nao estiver configurado."""
+    base = url_publica()
+    if not base or 'api' not in G:
+        return None
+    uid = int(uid)
+    return f'{base.rstrip("/")}/admin#k={uid}.{_adm_chave(uid, _adm_versao(uid))}'
+
+
 def _comando_painel(g):
     """/painel (só admin) — o bot responde com o link permanente do painel. "/painel novo" troca o link."""
     bot = g['bot']
@@ -749,8 +758,9 @@ def _comando_painel(g):
             uid = int(message.from_user.id)
             partes = (message.text or '').split()
             novo = len(partes) > 1 and partes[1].lower() in ('novo', 'trocar', 'resetar', 'revogar')
-            ver = _adm_versao(uid, incrementar=novo)
-            link = f'{base.rstrip("/")}/admin#k={uid}.{_adm_chave(uid, ver)}'
+            if novo:
+                _adm_versao(uid, incrementar=True)
+            link = link_painel_admin(uid)
             aviso = ('🔄 <b>Link antigo desativado.</b> Este é o novo:\n\n' if novo else '')
             bot.send_message(message.chat.id,
                              f'{aviso}🖤 <b>Painel ADM do site</b>\n♾️ Link permanente — não expira e abre quantas vezes quiser:\n{link}\n\n'
