@@ -5917,33 +5917,57 @@ def gerar_menu_principal(user_id=None):
     )
     bt_comprar = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('catalogo', 'VER CATÃLOGO'), callback_data='servicos'), 'catalogo')
     bt_addsaldo = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('recarga_pix', 'RECARGA / PIX'), callback_data='addsaldo'), 'pix')
-    bt_jogos = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('jogos_hoje', 'JOGOS DE HOJE'), callback_data='jogos_hoje'), 'jogos')
-    # bt_filmes = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('filmes_alta', 'FILMES EM ALTA'), callback_data='filmes_alta'), 'filmes')
-
     bt_perfil = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('menu_perfil', 'MEU PERFIL'), callback_data='perfil'), 'perfil')
     bt_suporte = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('menu_suporte', 'SUPORTE'), url=api.CredentialsChange.SuporteInfo.link_suporte()), 'suporte')
-    bt_estoque = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('estoque_disponivel', 'ESTOQUE DISPONÃVEL'), callback_data='ver_estoque'), 'estoque')
-    bt_grupos = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('grupos', 'GRUPOS'), callback_data='menu_grupos'), 'telegram')
-    # bt_alugar = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('menu_alugar_servidor', 'ALUGAR SERVIDOR'), callback_data='alugar_bot'), 'alugar')
     bt_carrinho = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('carrinho', 'CARRINHO'), callback_data='ver_carrinho'), 'carrinho')
-    bt_pesquisar = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('pesquisar_logins', 'PESQUISAR LOGINS'), switch_inline_query_current_chat=''), 'pesquisar')
-    bt_roleta = InlineKeyboardButton('🎰 ROLETA DA SORTE', callback_data='roleta_sorte')
+    bt_mais = InlineKeyboardButton(botao_personalizado('mais_opcoes', '➕ MAIS OPÇÕES'), callback_data='menu_mais_opcoes')
 
-    markup = InlineKeyboardMarkup(row_width=1)
-    markup.add(bt_miniapp)
-    markup.add(bt_comprar)
-    markup.add(bt_addsaldo)
-    markup.row(bt_perfil, bt_suporte)
-    markup.add(bt_jogos)
-    # markup.add(bt_filmes)
-    markup.row(bt_estoque, bt_grupos)
-    markup.add(bt_carrinho)
-    if roleta_ativa():
-        markup.add(bt_roleta)
-    markup.add(bt_pesquisar)
-    markup.add(InlineKeyboardButton('📩 RECEBER CÓDIGO', url='https://t.me/ramoncodigo_bot'))
+    # Menu enxuto: so o essencial no /start; o resto fica em "MAIS OPCOES".
+    markup = InlineKeyboardMarkup(row_width=2)
+    markup.row(bt_miniapp)
+    markup.row(bt_comprar, bt_addsaldo)
+    markup.row(bt_carrinho, bt_perfil)
+    markup.row(bt_mais, bt_suporte)
 
     return markup
+
+
+def gerar_menu_mais_opcoes(user_id=None):
+    """Submenu com os botoes secundarios do /start (abre pelo botao MAIS OPCOES)."""
+    bt_jogos = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('jogos_hoje', 'JOGOS DE HOJE'), callback_data='jogos_hoje'), 'jogos')
+    bt_estoque = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('estoque_disponivel', 'ESTOQUE DISPONÍVEL'), callback_data='ver_estoque'), 'estoque')
+    bt_grupos = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('grupos', 'GRUPOS'), callback_data='menu_grupos'), 'telegram')
+    bt_pesquisar = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('pesquisar_logins', 'PESQUISAR LOGINS'), switch_inline_query_current_chat=''), 'pesquisar')
+    bt_codigo = InlineKeyboardButton('📩 RECEBER CÓDIGO', url='https://t.me/ramoncodigo_bot')
+    bt_voltar = InlineKeyboardButton(f'{api.Botoes.voltar()}', callback_data='menu_principal_botoes')
+
+    markup = InlineKeyboardMarkup(row_width=2)
+    markup.row(bt_estoque, bt_pesquisar)
+    markup.row(bt_jogos, bt_grupos)
+    if roleta_ativa():
+        markup.row(bt_codigo, InlineKeyboardButton('🎰 ROLETA', callback_data='roleta_sorte'))
+    else:
+        markup.row(bt_codigo)
+    markup.row(bt_voltar)
+    return markup
+
+
+@bot.callback_query_handler(func=lambda c: c.data in ('menu_mais_opcoes', 'menu_principal_botoes'))
+def alternar_menu_principal(call):
+    user_id = call.from_user.id
+    if call.data == 'menu_mais_opcoes':
+        markup = gerar_menu_mais_opcoes(user_id)
+    else:
+        markup = gerar_menu_principal(user_id)
+    try:
+        bot.edit_message_reply_markup(call.message.chat.id, call.message.message_id, reply_markup=markup)
+    except ApiTelegramException as error:
+        if 'message is not modified' not in str(error).lower():
+            print(f'[MENU] Falha ao trocar botoes do menu: {error}', flush=True)
+    try:
+        bot.answer_callback_query(call.id)
+    except Exception:
+        pass
 
 
 @bot.callback_query_handler(func=lambda c: bool(c.data) and c.data.startswith('receber_codigos:'))
