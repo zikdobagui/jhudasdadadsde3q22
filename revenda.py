@@ -14,7 +14,12 @@ def calcular_preco(custo, regra):
     if not isinstance(regra, dict):
         regra = {'modo': 'fixo', 'valor': regra}
     valor = Decimal(str(regra['valor']))
-    preco = custo * (1 + valor / 100) if regra['modo'] == 'percentual' else valor
+    if regra['modo'] == 'percentual':
+        preco = custo * (1 + valor / 100)
+    elif regra['modo'] == 'acrescimo':
+        preco = custo + valor
+    else:
+        preco = valor
     return float(max(custo, preco).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
 
 
@@ -50,6 +55,19 @@ def _bots(uid):
 def tratar(w, rota, d, u):
     with LOCK:
         dados = _ler(w, u.id)
+        if rota == '/api/revenda/regra-geral':
+            modo = d.get('modo')
+            try:
+                valor = Decimal(str(d.get('valor', '')).replace(',', '.'))
+                if (modo not in ('percentual', 'acrescimo') or not valor.is_finite()
+                        or valor < 0 or valor > (10000 if modo == 'percentual' else 100000)):
+                    raise ValueError()
+                valor = valor.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            except (InvalidOperation, ValueError):
+                raise w.Erro('Informe uma porcentagem de 0 a 10000% ou lucro fixo de R$ 0 a R$ 100000.')
+            dados['regra_geral'] = {'modo': modo, 'valor': float(valor)}
+            _salvar(w, u.id, dados)
+            return {'ok': True, 'regra_geral': dados['regra_geral']}
         if rota == '/api/revenda/configurar':
             nome = str(d.get('loja') or '').strip()
             if not 2 <= len(nome) <= 60:
@@ -58,6 +76,8 @@ def tratar(w, rota, d, u):
             _salvar(w, u.id, dados)
             return {'ok': True}
         if rota == '/api/revenda/preco':
+            if dados.get('regra_geral'):
+                raise w.Erro('A regra geral está ativa para todos os produtos. Altere a regra geral.', 409)
             nome = str(d.get('nome') or '')
             produto = next((p for p in w._catalogo() if p['nome'] == nome), None)
             if not produto:
@@ -99,7 +119,7 @@ def tratar(w, rota, d, u):
         produtos = []
         for p in w._catalogo():
             custo = float(p['preco'])
-            regra = dados.get('precos', {}).get(p['nome'], custo)
+            regra = dados.get('regra_geral') or dados.get('precos', {}).get(p['nome'], custo)
             if not isinstance(regra, dict):
                 regra = {'modo': 'fixo', 'valor': regra}
             preco = calcular_preco(custo, regra)
@@ -117,6 +137,7 @@ def tratar(w, rota, d, u):
         import admin_painel
         return {'admin': admin_painel.eh_admin(w.G, w._cfg(), u),
                 'nome': u.nome, 'loja': dados.get('loja', ''), 'saldo': w.G['api'].InfoUser.saldo(u.id),
+                'regra_geral': dados.get('regra_geral'),
                 'produtos': produtos, 'compras': compras, 'bots': bots,
                 'bots_disponiveis': bots_disponiveis, 'aluguel': dados.get('aluguel'),
                 'suporte': w._suporte()}

@@ -33,11 +33,15 @@ Se o custo subir, o preço exibido é ajustado ao custo para não sugerir preju�
 
 ## Percentual ou valor fixo
 
-Em cada produto, selecione **Preço final fixo (R$)** ou **Margem sobre o custo (%)**.
-A margem acompanha o custo atual: custo de R$ 10 e margem de 20% resultam em
-R$ 12. O preço fixo define o valor final, respeitando o custo mínimo. Preços
-anteriores continuam no modo fixo. A API `/api/revenda/preco` aceita `modo`
-(`fixo` ou `percentual`); `preco` contém o valor em reais ou a porcentagem.
+No catálogo, use **Uma regra para todos os produtos** e selecione porcentagem
+sobre o custo ou lucro fixo por produto. Exemplo: custo de R$ 10 e margem de
+20% resultam em R$ 12; lucro fixo de R$ 5 resulta em R$ 15. Clique em
+**Aplicar a todos os produtos** para salvar. A regra vale para o catálogo inteiro
+da conta autenticada, incluindo produtos novos e custos atualizados. Ela tem
+prioridade sobre os ajustes individuais anteriores, e os cartões não exibem mais
+formulários individuais. Até salvar a regra geral, os preços anteriores continuam.
+A API `/api/revenda/regra-geral` aceita `modo` (`percentual` ou `acrescimo`) e `valor`.
+O endpoint individual antigo recusa alterações enquanto uma regra geral estiver ativa.
 
 No bot Telegram, o administrador encontra **Alterar Comissão %** e
 **Comissão fixa R$** em **Configurar indicações**. Salvar um valor ativa o modo
