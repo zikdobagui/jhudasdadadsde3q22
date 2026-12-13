@@ -12321,4 +12321,22 @@ def handler_player_markup(message):
 import nexget
 nexget.retomar(globals())
 
-bot.infinity_polling()
+
+def iniciar_polling_resiliente():
+    """Mantem o bot conectado mesmo com falhas temporarias da API do Telegram (502, 504, timeouts)."""
+    import time as _time
+    espera = 3
+    while True:
+        try:
+            bot.polling(non_stop=True, timeout=30, long_polling_timeout=25)
+            espera = 3
+        except KeyboardInterrupt:
+            print('[BOT] Polling encerrado manualmente.', flush=True)
+            break
+        except Exception as error:
+            print(f'[BOT] Falha de conexao com o Telegram ({error}). Nova tentativa em {espera}s.', flush=True)
+            _time.sleep(espera)
+            espera = min(espera * 2, 60)
+
+
+iniciar_polling_resiliente()
