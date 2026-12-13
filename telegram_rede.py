@@ -75,6 +75,8 @@ def _montar_rotas(cfg):
     ]
     if cfg['forcar_ipv4']:
         rotas.reverse()
+    rotas.append({'nome': 'IPv4 direto (sem proxy do ambiente)', 'base': API_PADRAO,
+                  'ipv4': True, 'proxy': '', 'trust_env': False})
     if cfg['proxy']:
         rotas.append({'nome': 'proxy configurado', 'base': API_PADRAO, 'ipv4': False, 'proxy': cfg['proxy']})
     if cfg['api_url'] and cfg['api_url'] != API_PADRAO:
@@ -104,6 +106,8 @@ def _sessao():
             except Exception:
                 pass
         sessao = requests.Session()
+        rota = _rota_atual() or {}
+        sessao.trust_env = rota.get('trust_env', True)
         _local.sessao = sessao
         _local.geracao = _geracao_sessao
     return sessao
@@ -161,7 +165,7 @@ def _enviar(method, url, params=None, files=None, timeout=None, proxies=None):
         try:
             resposta = _sessao().request(method, url, params=params, files=files,
                                          timeout=timeout, proxies=proxies)
-        except requests.exceptions.ConnectionError:
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
             _resetar_sessao()
             if ultima:
                 _registrar_resultado(False)
@@ -186,6 +190,7 @@ def _testar_rota(rota, timeout=10):
         _urllib3_conn.allowed_gai_family = (lambda: socket.AF_INET) if rota['ipv4'] else _GAI_ORIGINAL
         proxies = {'http': rota['proxy'], 'https': rota['proxy']} if rota['proxy'] else None
         with requests.Session() as sessao:
+            sessao.trust_env = rota.get('trust_env', True)
             inicio = time.time()
             resposta = sessao.get(f"{rota['base']}/bot{_token}/getMe", timeout=timeout, proxies=proxies)
             ms = int((time.time() - inicio) * 1000)
