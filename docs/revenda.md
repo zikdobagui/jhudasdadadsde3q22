@@ -31,6 +31,21 @@ provisionar hospedagem e automatizar cobrança/renovação são etapas seguintes
 O lucro mostrado é `preço de revenda - custo atual`, uma estimativa por unidade.
 Se o custo subir, o preço exibido é ajustado ao custo para não sugerir prejuízo.
 
+## Percentual ou valor fixo
+
+Em cada produto, selecione **Preço final fixo (R$)** ou **Margem sobre o custo (%)**.
+A margem acompanha o custo atual: custo de R$ 10 e margem de 20% resultam em
+R$ 12. O preço fixo define o valor final, respeitando o custo mínimo. Preços
+anteriores continuam no modo fixo. A API `/api/revenda/preco` aceita `modo`
+(`fixo` ou `percentual`); `preco` contém o valor em reais ou a porcentagem.
+
+No bot Telegram, o administrador encontra **Alterar Comissão %** e
+**Comissão fixa R$** em **Configurar indicações**. Salvar um valor ativa o modo
+correspondente. A comissão é paga por recarga aprovada do indicado: percentual
+sobre o valor recarregado ou valor fixo por recarga. A configuração percentual
+existente é preservada até ser alterada; não há comissão nova por compra.
+O perfil do site e o menu de afiliados do Telegram exibem a mesma regra.
+
 ## Rotas
 
 As rotas abaixo usam `POST` JSON e o mesmo `token` de sessão ou `initData` da loja:

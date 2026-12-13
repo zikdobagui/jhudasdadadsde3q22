@@ -1415,12 +1415,13 @@ def _vip(d):
 def _indicacoes(u, d):
     try:
         db, api = G['database'], G['api']
-        if not db.verificar_sistema_afiliados_ativo():
+        if not api.AfiliadosInfo.status_afiliado():
             return {'ativo': False}
         return {'ativo': True, 'link': f'https://t.me/{api.CredentialsChange.user_bot()}?start={u.id}',
                 'indicados': len(d.get('afiliados', []) or []),
-                'ganho': round(float(d.get('total_ganho_indicacoes', 0) or 0), 2),
-                'valor': round(float(db.get_valor_por_indicacao()), 2)}
+                'ganho': round(float(d.get('pontos_indicado', 0) or 0), 2),
+                'descricao': api.AfiliadosInfo.descricao_comissao(),
+                **api.AfiliadosInfo.regra_comissao()}
     except Exception:
         return {'ativo': False}
 

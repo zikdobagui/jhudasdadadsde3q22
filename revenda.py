@@ -2,11 +2,20 @@
 import json
 import re
 import threading
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 LOCK = threading.RLock()
 BASE = Path(__file__).resolve().parent
+
+
+def calcular_preco(custo, regra):
+    custo = Decimal(str(custo))
+    if not isinstance(regra, dict):
+        regra = {'modo': 'fixo', 'valor': regra}
+    valor = Decimal(str(regra['valor']))
+    preco = custo * (1 + valor / 100) if regra['modo'] == 'percentual' else valor
+    return float(max(custo, preco).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
 
 
 def _iniciar(w):
@@ -54,14 +63,19 @@ def tratar(w, rota, d, u):
             if not produto:
                 raise w.Erro('Produto indisponível. Atualize o catálogo.', 409)
             try:
-                preco = Decimal(str(d.get('preco', '')).replace(',', '.'))
+                modo = d.get('modo', 'fixo')
+                valor = Decimal(str(d.get('preco', '')).replace(',', '.'))
                 custo = Decimal(str(produto['preco']))
-                if not preco.is_finite() or preco < custo or preco > 100000:
+                if (modo not in ('fixo', 'percentual') or not valor.is_finite() or valor < 0
+                        or valor > (10000 if modo == 'percentual' else 100000)
+                        or (modo == 'fixo' and valor < custo)):
                     raise ValueError()
-                preco = preco.quantize(Decimal('0.01'))
+                valor = valor.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             except (InvalidOperation, ValueError):
-                raise w.Erro('Informe um preço válido, igual ou maior que o custo.')
-            dados.setdefault('precos', {})[nome] = float(preco)
+                raise w.Erro('Informe um preço fixo igual ou maior que o custo, ou uma margem de 0 a 10000%.')
+            regra = {'modo': modo, 'valor': float(valor)}
+            preco = calcular_preco(custo, regra)
+            dados.setdefault('precos', {})[nome] = regra
             _salvar(w, u.id, dados)
             return {'ok': True, 'preco': float(preco)}
         if rota == '/api/revenda/alugar':
@@ -85,9 +99,13 @@ def tratar(w, rota, d, u):
         produtos = []
         for p in w._catalogo():
             custo = float(p['preco'])
-            preco = max(custo, float(dados.get('precos', {}).get(p['nome'], custo)))
+            regra = dados.get('precos', {}).get(p['nome'], custo)
+            if not isinstance(regra, dict):
+                regra = {'modo': 'fixo', 'valor': regra}
+            preco = calcular_preco(custo, regra)
             produtos.append({k: p.get(k) for k in ('nome', 'descricao', 'estoque', 'img', 'duracao')})
-            produtos[-1].update(custo=custo, preco=preco, margem=round(preco - custo, 2))
+            produtos[-1].update(custo=custo, preco=preco, margem=round(preco - custo, 2),
+                                modo=regra['modo'], valor_regra=regra['valor'])
         user = w.G['database'].load_user_data(u.id) or {}
         compras = [{'nome': str(c.get('servico') or c.get('produto') or ''),
                     'valor': c.get('valor', 0), 'data': str(c.get('data') or '')}

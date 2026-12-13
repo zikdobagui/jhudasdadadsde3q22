@@ -3442,11 +3442,7 @@ def pagar_comissao_afiliado(indicado_id, valor_recarga):
     if not indicador:
         return 0.0
 
-    percentual = float(api.AfiliadosInfo.pontos_por_recarga())
-    if percentual <= 0:
-        return 0.0
-
-    comissao = round(float(valor_recarga) * percentual / 100, 2)
+    comissao = api.AfiliadosInfo.calcular_comissao(valor_recarga)
     if comissao <= 0:
         return 0.0
 
@@ -3517,13 +3513,13 @@ def mostrar_indique_ganhe(call):
 
     user_id = call.from_user.id
     link = f"https://t.me/{api.CredentialsChange.user_bot()}?start={user_id}"
-    percentual = api.AfiliadosInfo.pontos_por_recarga()
+    comissao_descricao = api.AfiliadosInfo.descricao_comissao()
     quantidade = api.InfoUser.quantidade_afiliados(user_id)
     total_ganho = total_comissao_indicacao(user_id)
 
     texto = (
         "👥 <b>INDIQUE E GANHE</b>\n\n"
-        f"Compartilhe seu link e ganhe <b>{percentual}%</b> de tudo que seus indicados recarregarem — "
+        f"Compartilhe seu link e ganhe <b>{comissao_descricao}</b> dos seus indicados — "
         "direto no seu saldo, automático! 💰\n\n"
         "🔗 <b>Seu link de indicação:</b>\n"
         f"<code>{html.escape(link)}</code>\n\n"
@@ -5488,13 +5484,13 @@ def atualizar_mensagem_rank(call, ranking_selecionado):
 
 def configurar_afiliados(message):
     status = "ON" if api.AfiliadosInfo.status_afiliado() else "OFF"
-    percentual = api.AfiliadosInfo.pontos_por_recarga()
+    comissao_descricao = api.AfiliadosInfo.descricao_comissao()
     texto = (
         f'👥 <b>CONFIGURAR INDICAÇÕES</b>\n\n'
         f'<b>Status:</b> {status}\n'
-        f'<b>Comissão por recarga:</b> {percentual}%\n\n'
+        f'<b>Comissão:</b> {comissao_descricao}\n\n'
         f'Quando um cliente entra pelo link de indicação e faz uma recarga, '
-        f'quem indicou recebe essa porcentagem direto no saldo automaticamente.'
+        f'quem indicou recebe a comissão configurada direto no saldo automaticamente.'
     )
     botao_status = InlineKeyboardButton(
         f'Sistema de Indicação: {status}',
@@ -5503,6 +5499,7 @@ def configurar_afiliados(message):
     markup = InlineKeyboardMarkup([
         [botao_status],
         [InlineKeyboardButton('Alterar Comissão %', callback_data='pontos_por_recarga')],
+        [InlineKeyboardButton('Comissão fixa R$', callback_data='comissao_fixa_afiliado')],
         [InlineKeyboardButton('VOLTAR', callback_data='voltar_paineladm')]
     ])
     try:
@@ -5678,15 +5675,28 @@ def salvar_upload_imagem_miniapp(message):
         bot.reply_to(message, f'Erro ao salvar imagem da Mini App: {e}')
 
 def pontos_por_recarga(message):
+    if not is_owner_or_admin(message.from_user.id):
+        return
+    import math
     try:
         pontos = float((message.text or '').replace(',', '.'))
-        if pontos < 0 or pontos > 100:
+        if not math.isfinite(pontos) or pontos < 0 or pontos > 100:
             bot.reply_to(message, "Envie uma porcentagem entre 0 e 100.")
             return
         api.AfiliadosInfo.mudar_pontos_por_recarga(pontos)
         bot.reply_to(message, f"Alterado com sucesso! Agora quem indicar ganha {pontos:.2f}% de cada recarga do indicado direto no saldo.")
     except:
         bot.reply_to(message, "Falha ao alterar a comissão, verifique se enviou um número aceitável.")
+
+
+def comissao_fixa_afiliado(message):
+    if not is_owner_or_admin(message.from_user.id):
+        return
+    try:
+        api.AfiliadosInfo.configurar_comissao('fixo', message.text or '')
+        bot.reply_to(message, 'Comissão fixa ativada: ' + api.AfiliadosInfo.descricao_comissao() + '.')
+    except (ValueError, TypeError):
+        bot.reply_to(message, 'Envie um valor em reais entre 0 e 100000, por exemplo: 2,50.')
 
 def pontos_minimo_converter(message):
     try:
@@ -11298,6 +11308,8 @@ def callback_query(call):
 
     # =============== ConfiguraÃ§Ãµes dos afiliados
     if call.data == 'configurar_afiliados':
+        if not is_owner_or_admin(call.from_user.id):
+            return
         try:
             configurar_afiliados(call.message)
             bot.answer_callback_query(call.id)
@@ -11306,6 +11318,8 @@ def callback_query(call):
             bot.answer_callback_query(call.id, 'Não foi possível abrir agora.', show_alert=True)
         return
     if call.data == 'mudar_status_afiliados':
+        if not is_owner_or_admin(call.from_user.id):
+            return
         try:
             api.AfiliadosInfo.mudar_status_afiliado()
             bot.answer_callback_query(call.id, "Status alterado com sucesso!", show_alert=True)
@@ -11314,12 +11328,22 @@ def callback_query(call):
             bot.answer_callback_query(call.id, "Falha ao mudar o status.", show_alert=True)
         return
     if call.data == 'pontos_por_recarga':
+        if not is_owner_or_admin(call.from_user.id):
+            return
         bot.send_message(
             call.message.chat.id,
-            "Me envie a quantidade de pontos que o usuÃ¡rio ganharÃ©, cada vez que o seu indicado fizer uma recarga:",
+            "Envie a comissão percentual (0 a 100). Exemplo: 10 para pagar 10% de cada recarga aprovada. Isso ativa o modo percentual.",
             reply_markup=types.ForceReply()
         )
         bot.register_next_step_handler(call.message, pontos_por_recarga)
+    if call.data == 'comissao_fixa_afiliado':
+        if not is_owner_or_admin(call.from_user.id):
+            return
+        bot.send_message(call.message.chat.id,
+                         'Envie a comissão fixa em reais por recarga aprovada. Exemplo: 2,50. Isso ativa o modo fixo.',
+                         reply_markup=types.ForceReply())
+        bot.register_next_step_handler(call.message, comissao_fixa_afiliado)
+        return
     if call.data == 'pontos_minimo_converter':
         bot.send_message(
             call.message.chat.id,

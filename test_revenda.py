@@ -42,6 +42,30 @@ class RevendaTests(unittest.TestCase):
             with self.subTest(preco=preco), self.assertRaises(webapp.Erro):
                 self.call('/preco', {'nome': 'Produto A', 'preco': preco})
 
+    def test_margem_percentual_acompanha_custo(self):
+        self.call('/preco', {'nome': 'Produto A', 'modo': 'percentual', 'preco': 20})
+        self.assertEqual(self.call('')['produtos'][0]['preco'], 12)
+        self.catalog[0]['preco'] = 15
+        produto = self.call('')['produtos'][0]
+        self.assertEqual(produto['preco'], 18)
+        self.assertEqual(produto['valor_regra'], 20)
+        self.assertEqual(produto['modo'], 'percentual')
+
+    def test_preco_fixo_permanece_com_custo_menor(self):
+        self.call('/preco', {'nome': 'Produto A', 'modo': 'fixo', 'preco': 15})
+        self.catalog[0]['preco'] = 8
+        self.assertEqual(self.call('')['produtos'][0]['preco'], 15)
+
+    def test_preco_legado_continua_fixo(self):
+        revenda._ler(self.w, self.u.id)
+        revenda._salvar(self.w, self.u.id, {'precos': {'Produto A': 14}})
+        self.assertEqual(self.call('')['produtos'][0]['preco'], 14)
+
+    def test_rejeita_percentual_invalido(self):
+        for valor in ('NaN', '-1', '10001'):
+            with self.subTest(valor=valor), self.assertRaises(webapp.Erro):
+                self.call('/preco', {'nome': 'Produto A', 'modo': 'percentual', 'preco': valor})
+
     def test_mudanca_de_custo_nao_exibe_prejuizo_como_lucro(self):
         self.call('/preco', {'nome': 'Produto A', 'preco': 12})
         self.catalog[0]['preco'] = 14

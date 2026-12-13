@@ -1204,7 +1204,7 @@ function desenharPerfil() {
   if (d.indicacoes && d.indicacoes.ativo) {
     const ind = d.indicacoes, msg = 'Compre seus streamings baratos na RAMON STORE 🔥 ' + ind.link;
     const inp = el('input', {readonly: '', value: ind.link});
-    nos.push(el('div', {class: 'pcard'}, el('div', {class: 'ptit'}, '👥 Indique e ganhe'), el('div', {class: 'psm'}, 'Ganhe ' + brl(ind.valor) + ' por amigo que entrar pelo seu link.'),
+    nos.push(el('div', {class: 'pcard'}, el('div', {class: 'ptit'}, '👥 Indique e ganhe'), el('div', {class: 'psm'}, 'Ganhe ' + ind.descricao + ' dos seus indicados, direto no saldo.'),
       el('div', {class: 'lnk'}, inp, el('button', {type: 'button', 'aria-label': 'Copiar link', onclick: () => copiar(ind.link)}, '⧉')),
       el('button', {class: 'btn ghost', type: 'button', onclick: () => {
         if (tg && tg.openTelegramLink) tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(ind.link) + '&text=' + encodeURIComponent('Compre seus streamings baratos na RAMON STORE 🔥'));

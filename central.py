@@ -487,12 +487,43 @@ class AfiliadosInfo():
             data = json.load(f)
         return float(data["pontos_by_indicate_buy"])
     def mudar_pontos_por_recarga(pontos):
+        AfiliadosInfo.configurar_comissao('percentual', pontos)
+
+    def regra_comissao():
         with open_utf8('settings/credenciais.json', 'r') as f:
             data = json.load(f)
-        data["pontos_by_indicate_buy"] = float(pontos)
-        with open_utf8('settings/credenciais.json', 'w') as f:
-            json.dump(data, f, indent=4)
-        return
+        modo = data.get('modo_comissao_afiliado', 'percentual')
+        return {'modo': modo, 'valor': float(data.get('comissao_afiliado_fixa', 0)
+                if modo == 'fixo' else data.get('pontos_by_indicate_buy', 0))}
+
+    def configurar_comissao(modo, valor):
+        import math
+        valor = float(str(valor).replace(',', '.'))
+        if modo not in ('percentual', 'fixo') or not math.isfinite(valor) or valor < 0 or valor > (100 if modo == 'percentual' else 100000):
+            raise ValueError('Comissão inválida.')
+        with open_utf8('settings/credenciais.json', 'r') as f:
+            data = json.load(f)
+        data['modo_comissao_afiliado'] = modo
+        data['comissao_afiliado_fixa' if modo == 'fixo' else 'pontos_by_indicate_buy'] = round(valor, 2)
+        _save_credentials_data(data)
+
+    def calcular_comissao(valor_recarga):
+        from decimal import Decimal, ROUND_HALF_UP
+        regra = AfiliadosInfo.regra_comissao()
+        recarga = Decimal(str(valor_recarga))
+        if not recarga.is_finite() or recarga <= 0:
+            return 0.0
+        valor = Decimal(str(regra['valor']))
+        if not valor.is_finite() or valor <= 0:
+            return 0.0
+        comissao = valor if regra['modo'] == 'fixo' else recarga * valor / 100
+        return float(comissao.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
+
+    def descricao_comissao():
+        regra = AfiliadosInfo.regra_comissao()
+        if regra['modo'] == 'fixo':
+            return f"R$ {regra['valor']:.2f} por recarga aprovada"
+        return f"{regra['valor']:g}% do valor de cada recarga aprovada"
     def minimo_pontos_pra_saldo():
         with open_utf8('settings/credenciais.json', 'r') as f:
             data = json.load(f)
@@ -897,7 +928,7 @@ class MudancaHistorico():
             if AfiliadosInfo.status_afiliado() == True and afiliado_por != 0:
                 indicador_data = load_user_data(afiliado_por)
                 if indicador_data:
-                    comissao = round(float(valor) * float(AfiliadosInfo.pontos_por_recarga()) / 100, 2)
+                    comissao = AfiliadosInfo.calcular_comissao(valor)
                     indicador_data["saldo"] = float(indicador_data.get("saldo", 0)) + comissao
                     indicador_data["pontos_indicado"] = float(indicador_data.get("pontos_indicado", 0)) + comissao
                     save_user_data(afiliado_por, indicador_data)
