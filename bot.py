@@ -742,6 +742,7 @@ MENU_PREMIUM_EMOJI_IDS = {
     "bonus": "5350486389806868244",
     "promocoes": "5350693961281314631",
     "cashback": "5370784581341422520",
+    "mais": "5370784581341422520",
 }
 
 def set_menu_premium_icon(button, key: str):
@@ -1024,6 +1025,9 @@ def decorate_start_text(message):
     star = custom_emoji("5370784581341422520", chr(0x2B50))
     globe = custom_emoji("5447410659077661506", chr(0x1F310))
     base_text = api.Textos.start(message)
+    # Remove espacos vazios demais: no maximo 1 linha em branco entre blocos.
+    base_text = re.sub(r'[ \t]+\n', '\n', str(base_text or ''))
+    base_text = re.sub(r'\n{3,}', '\n\n', base_text).strip()
     return (
         f"{star} <b>RAMON STORE</b> {star}\n"
         f"{bag} <b>Acessos premium disponÃ­veis</b> {eye}\n\n"
@@ -5920,7 +5924,8 @@ def gerar_menu_principal(user_id=None):
     bt_perfil = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('menu_perfil', 'MEU PERFIL'), callback_data='perfil'), 'perfil')
     bt_suporte = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('menu_suporte', 'SUPORTE'), url=api.CredentialsChange.SuporteInfo.link_suporte()), 'suporte')
     bt_carrinho = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('carrinho', 'CARRINHO'), callback_data='ver_carrinho'), 'carrinho')
-    bt_mais = InlineKeyboardButton(botao_personalizado('mais_opcoes', '➕ MAIS OPÇÕES'), callback_data='menu_mais_opcoes')
+    texto_mais = botao_personalizado('mais_opcoes', 'MAIS OPÇÕES').lstrip('➕ ').strip() or 'MAIS OPÇÕES'
+    bt_mais = set_menu_premium_icon(InlineKeyboardButton(texto_mais, callback_data='menu_mais_opcoes'), 'mais')
 
     # Menu enxuto: so o essencial no /start; o resto fica em "MAIS OPCOES".
     markup = InlineKeyboardMarkup(row_width=2)
