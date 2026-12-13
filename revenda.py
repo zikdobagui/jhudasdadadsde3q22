@@ -1,0 +1,127 @@
+"""Área de revenda: preferências por conta e solicitações de aluguel sem tokens."""
+import json
+import re
+import threading
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+LOCK = threading.RLock()
+BASE = Path(__file__).resolve().parent
+
+
+def _iniciar(w):
+    w._escrever('CREATE TABLE IF NOT EXISTS site_revenda '
+                '(uid INTEGER PRIMARY KEY, dados TEXT NOT NULL)')
+
+
+def _ler(w, uid):
+    _iniciar(w)
+    row = w.G['database']._connect().execute(
+        'SELECT dados FROM site_revenda WHERE uid=?', (int(uid),)).fetchone()
+    return json.loads(row['dados']) if row else {'loja': '', 'precos': {}, 'aluguel': None}
+
+
+def _salvar(w, uid, dados):
+    w._escrever('INSERT INTO site_revenda(uid,dados) VALUES (?,?) '
+                'ON CONFLICT(uid) DO UPDATE SET dados=excluded.dados',
+                (int(uid), json.dumps(dados, ensure_ascii=False)))
+
+
+def _bots(uid):
+    """Só metadados públicos dos bots pertencentes à conta autenticada."""
+    arquivo = BASE / 'bot_pai' / 'data' / 'bots.json'
+    if not arquivo.exists():
+        return []
+    with arquivo.open(encoding='utf-8-sig') as f:
+        bots = json.load(f)
+    return [{k: bot.get(k, '') for k in ('id', 'name', 'username', 'status', 'expires_at')}
+            for bot in bots if str(bot.get('owner_id')) == str(uid)]
+
+
+def tratar(w, rota, d, u):
+    with LOCK:
+        dados = _ler(w, u.id)
+        if rota == '/api/revenda/configurar':
+            nome = str(d.get('loja') or '').strip()
+            if not 2 <= len(nome) <= 60:
+                raise w.Erro('O nome da loja deve ter entre 2 e 60 caracteres.')
+            dados['loja'] = nome
+            _salvar(w, u.id, dados)
+            return {'ok': True}
+        if rota == '/api/revenda/preco':
+            nome = str(d.get('nome') or '')
+            produto = next((p for p in w._catalogo() if p['nome'] == nome), None)
+            if not produto:
+                raise w.Erro('Produto indisponível. Atualize o catálogo.', 409)
+            try:
+                preco = Decimal(str(d.get('preco', '')).replace(',', '.'))
+                custo = Decimal(str(produto['preco']))
+                if not preco.is_finite() or preco < custo or preco > 100000:
+                    raise ValueError()
+                preco = preco.quantize(Decimal('0.01'))
+            except (InvalidOperation, ValueError):
+                raise w.Erro('Informe um preço válido, igual ou maior que o custo.')
+            dados.setdefault('precos', {})[nome] = float(preco)
+            _salvar(w, u.id, dados)
+            return {'ok': True, 'preco': float(preco)}
+        if rota == '/api/revenda/alugar':
+            loja = str(d.get('loja') or dados.get('loja') or '').strip()
+            username = str(d.get('username') or '').strip().lstrip('@')
+            if not 2 <= len(loja) <= 60:
+                raise w.Erro('Informe o nome da loja (2 a 60 caracteres).')
+            if username and not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{4,31}', username):
+                raise w.Erro('Informe o usuário do bot, como @minhaloja_bot. Não envie o token.')
+            if (dados.get('aluguel') or {}).get('status') in ('pendente', 'em_contato'):
+                return {'ok': True, 'solicitacao': dados['aluguel']}
+            from datetime import datetime, timezone
+            dados['loja'] = loja
+            dados['aluguel'] = {'status': 'pendente', 'loja': loja, 'username': username,
+                                 'criado_em': datetime.now(timezone.utc).isoformat()}
+            _salvar(w, u.id, dados)
+            # O painel administrativo consulta a mesma tabela; não há cobrança aqui.
+            return {'ok': True, 'solicitacao': dados['aluguel']}
+        if rota != '/api/revenda':
+            raise w.Erro('Rota inexistente.', 404)
+        produtos = []
+        for p in w._catalogo():
+            custo = float(p['preco'])
+            preco = max(custo, float(dados.get('precos', {}).get(p['nome'], custo)))
+            produtos.append({k: p.get(k) for k in ('nome', 'descricao', 'estoque', 'img', 'duracao')})
+            produtos[-1].update(custo=custo, preco=preco, margem=round(preco - custo, 2))
+        user = w.G['database'].load_user_data(u.id) or {}
+        compras = [{'nome': str(c.get('servico') or c.get('produto') or ''),
+                    'valor': c.get('valor', 0), 'data': str(c.get('data') or '')}
+                   for c in reversed((user.get('compras') or [])[-30:])]
+        try:
+            bots, bots_disponiveis = _bots(u.id), True
+        except (OSError, ValueError, TypeError):
+            bots, bots_disponiveis = [], False
+        import admin_painel
+        return {'admin': admin_painel.eh_admin(w.G, w._cfg(), u),
+                'nome': u.nome, 'loja': dados.get('loja', ''), 'saldo': w.G['api'].InfoUser.saldo(u.id),
+                'produtos': produtos, 'compras': compras, 'bots': bots,
+                'bots_disponiveis': bots_disponiveis, 'aluguel': dados.get('aluguel'),
+                'suporte': w._suporte()}
+
+
+def solicitacoes(w):
+    _iniciar(w)
+    rows = w.G['database']._connect().execute('SELECT uid,dados FROM site_revenda').fetchall()
+    saida = []
+    for row in rows:
+        d = json.loads(row['dados'])
+        if d.get('aluguel'):
+            saida.append({'uid': row['uid'], **d['aluguel']})
+    return saida
+
+
+def atualizar_solicitacao(w, uid, status):
+    if status not in ('em_contato', 'concluido', 'cancelado'):
+        raise w.Erro('Status inválido.')
+    with LOCK:
+        dados = _ler(w, uid)
+        if not dados.get('aluguel'):
+            raise w.Erro('Solicitação não encontrada.', 404)
+        dados['aluguel']['status'] = status
+        _salvar(w, uid, dados)
+    return {'ok': True}

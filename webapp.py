@@ -1903,6 +1903,9 @@ class _H(BaseHTTPRequestHandler):
                     return self._resp(200, f.read(), 'image/jpeg', cache='public, max-age=31536000, immutable')
             except Exception:
                 return self._resp(404, {'erro': 'sem imagem'})
+        if p in ('/revenda', '/revenda/'):
+            with open(os.path.join(_PASTA, 'revenda.html'), 'rb') as f:
+                return self._resp(200, f.read(), 'text/html; charset=utf-8')
         if p in ('/admin', '/admin/'):
             try:
                 with open(os.path.join(_PASTA, 'admin.html'), 'rb') as f:
@@ -1966,11 +1969,22 @@ class _H(BaseHTTPRequestHandler):
                 import admin_painel
                 if not admin_painel.eh_admin(G, _cfg(), u):
                     raise Erro('Acesso restrito a administradores.', 403)
+                if rota == '/api/admin/revenda':
+                    import revenda
+                    return self._resp(200, {'solicitacoes': revenda.solicitacoes(sys.modules[__name__])})
+                if rota == '/api/admin/revenda/status':
+                    import revenda
+                    return self._resp(200, revenda.atualizar_solicitacao(
+                        sys.modules[__name__], int(d.get('uid') or 0), d.get('status')))
                 try:
                     return self._resp(200, admin_painel.tratar(G, _cfg(), WEB_BASE, rota, d, u))
                 except admin_painel.ErroAdmin as e:
                     raise Erro(e.msg, e.status)
-            if rota == '/api/loja':
+            if rota == '/api/revenda' or rota.startswith('/api/revenda/'):
+                import revenda
+                _limitar(u, rota, 0.5)
+                out = revenda.tratar(sys.modules[__name__], rota, d, u)
+            elif rota == '/api/loja':
                 out = _loja(u)
             elif rota == '/api/comprar':
                 _limitar(u, rota)
