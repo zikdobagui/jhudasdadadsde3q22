@@ -5909,18 +5909,10 @@ def gerar_menu_principal(user_id=None):
     bt_carrinho = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('carrinho', 'CARRINHO'), callback_data='ver_carrinho'), 'carrinho')
     bt_pesquisar = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('pesquisar_logins', 'PESQUISAR LOGINS'), switch_inline_query_current_chat=''), 'pesquisar')
     bt_roleta = InlineKeyboardButton('🎰 ROLETA DA SORTE', callback_data='roleta_sorte')
-    bt_contas_globais = set_menu_premium_icon(
-        InlineKeyboardButton(
-            'CONTAS GLOBAIS',
-            callback_data='contas_globais_menu'
-        ),
-        'globe'
-    )
 
     markup = InlineKeyboardMarkup(row_width=1)
     markup.add(bt_miniapp)
     markup.add(bt_comprar)
-    markup.add(bt_contas_globais)
     markup.add(bt_addsaldo)
     markup.row(bt_perfil, bt_suporte)
     markup.add(bt_jogos)
