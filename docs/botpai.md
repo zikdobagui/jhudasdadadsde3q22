@@ -30,6 +30,15 @@ bots garantido pelo código.
 
 ## Gerar e entregar licenças
 
+No painel administrativo web (`/admin`), abra **Bot Pai / Keys**. Escolha prazo
+e quantidade e clique em **Gerar keys**. A janela de resultado permite copiar
+as keys; a lista mostra disponíveis, usadas e canceladas. Só keys livres podem
+ser canceladas. A aba também lista os bots licenciados, sem expor seus tokens.
+
+No painel Telegram, abra **Bot Pai · Alugar Bots** e use os botões de 1 dia,
+7 dias ou 1 mês. **Prazo / quantidade** permite valores como `15d 3`.
+**Ver keys** mostra a lista. Os comandos abaixo também continuam disponíveis.
+
 Somente administradores no privado do bot principal podem usar:
 
 | Comando | Função |

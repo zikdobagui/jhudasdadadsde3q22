@@ -14,6 +14,8 @@ html,body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-syst
 button,input,select,textarea{font-family:inherit;font-size:14px;color:var(--txt)}
 button{cursor:pointer}
 .hide{display:none!important}
+#main.bpkeys .btn,#main.bpkeys input,#main.bpkeys select{min-height:44px}
+#main.bpkeys :focus-visible{outline:2px solid var(--or);outline-offset:3px}
 a{color:var(--or)}
 /* login */
 #lg{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
@@ -209,7 +211,7 @@ function abrir(titulo, ...corpo) {
 function fechar() { $('ov').classList.remove('on'); }
 $('ov').onclick = e => { if (e.target === $('ov')) fechar(); };
 function confirmar(msg) { return window.confirm(msg); }
-function copiar(t) { try { navigator.clipboard.writeText(t); toast('Copiado!', 'ok'); } catch(e) { toast('Não foi possível copiar.', 'err'); } }
+async function copiar(t) { try { await navigator.clipboard.writeText(t); toast('Copiado!', 'ok'); } catch(e) { toast('Não foi possível copiar.', 'err'); } }
 const fdata = s => { if (!s) return ''; const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1].slice(2)} ${m[4]}` : String(s); };
 const campo = (rot, input) => el('label', {class: 'f'}, el('span', {}, rot), input);
 
@@ -241,7 +243,7 @@ async function iniciar() {
 
 /* ---------- navegação ---------- */
 let manut = false, atual = 'dash';
-const ABAS = [['dash', '📊', 'Resumo'], ['estoque', '📦', 'Estoque'], ['imagens', '🖼️', 'Imagens'], ['clientes', '👥', 'Clientes'], ['vendas', '🧾', 'Vendas'], ['pagamentos', '💳', 'Pagamentos'],
+const ABAS = [['dash', '📊', 'Resumo'], ['botpai', '🤖', 'Bot Pai / Keys'], ['estoque', '📦', 'Estoque'], ['imagens', '🖼️', 'Imagens'], ['clientes', '👥', 'Clientes'], ['vendas', '🧾', 'Vendas'], ['pagamentos', '💳', 'Pagamentos'],
   ['ofertas', '⚡', 'Ofertas'], ['gifts', '🎁', 'Gift cards'], ['tickets', '💬', 'Tickets'], ['admins', '🕵️', 'Admins'], ['config', '⚙️', 'Ajustes']];
 function montar() {
   $('nav').replaceChildren(el('div', {class: 'brand'}, el('img', {src: '/pwa/logo-96.png', alt: ''}), 'RAMON STORE', el('small', {}, 'PAINEL ADM')),
@@ -252,6 +254,7 @@ function montar() {
 const VIEWS = {};
 function ir(k) {
   atual = k;
+  $('main').classList.toggle('bpkeys', k === 'botpai');
   document.querySelectorAll('.nv[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
   $('tit').textContent = ABAS.find(a => a[0] === k)[2]; $('acts').replaceChildren(); $('main').replaceChildren(el('div', {class: 'vazio'}, 'Carregando…'));
   window.scrollTo(0, 0);
@@ -481,6 +484,42 @@ VIEWS.gifts = async () => {
     el('div', {class: 'card'}, el('h3', {}, 'Criar gift cards'), campo('Valor', valor), el('div', {class: 'row'}, campo('Quantidade', qtd), campo('Código', cod)), b),
     el('div', {class: 'card'}, el('h3', {}, `${d.itens.length} disponíveis`), d.itens.length ? el('div', {class: 'ls'}, d.itens.slice().reverse().map(g => el('div', {class: 'it'}, el('div', {class: 'm'}, el('b', {style: 'font-family:ui-monospace,monospace'}, g.codigo)), el('b', {class: 'or'}, brl(g.valor)),
       el('button', {class: 'btn sm', onclick: () => copiar(g.codigo)}, 'Copiar'), el('button', {class: 'btn sm rd', onclick: () => { if (confirmar('Apagar este gift card?')) acao(null, async () => { await api('gifts/remover', {codigo: g.codigo}); toast('Apagado.', 'ok'); ir('gifts'); }); }}, '🗑️')))) : el('div', {class: 'vazio'}, 'Nenhum gift card.'))));
+};
+
+/* ---------- licenças de bots filhos ---------- */
+VIEWS.botpai = async () => {
+  const d = await api('botpai/listar');
+  $('acts').replaceChildren(el('button', {class: 'btn sm', onclick: () => ir('botpai')}, 'Atualizar'));
+  const prazo = el('select', {id: 'bpPrazo'}, ...[['1d','1 dia'],['7d','7 dias'],['1m','1 mês (30 dias)'],['custom','Personalizado']].map(([v,t]) => el('option', {value:v}, t)));
+  const duracao = el('input', {id:'bpDuracao', value:'30d', placeholder:'Ex.: 12h, 15d, 2m'});
+  const campoDuracao = campo('Prazo personalizado', duracao); campoDuracao.classList.add('hide');
+  prazo.onchange = () => campoDuracao.classList.toggle('hide', prazo.value !== 'custom');
+  const qtd = el('input', {id:'bpQuantidade', type:'number', min:1, max:50, step:1, value:1});
+  const form = el('form'), gerar = el('button', {class:'btn pr', type:'submit'}, '🔑 Gerar keys');
+  form.append(campo('Prazo da licença', prazo), campoDuracao, campo('Quantidade (1 a 50)', qtd), gerar);
+  form.onsubmit = e => { e.preventDefault(); acao(gerar, async () => {
+    const r = await api('botpai/gerar', {duracao:prazo.value === 'custom' ? duracao.value : prazo.value, quantidade:qtd.value});
+    abrir('Keys geradas · ' + r.duracao_texto,
+      el('p', {class:'mut'}, 'O prazo começa quando o cliente resgata. Entregue uma key para cada bot.'),
+      el('textarea', {readonly:true, 'aria-label':'Keys geradas', style:'min-height:160px'}, r.keys.join('\n')),
+      el('button', {class:'btn pr', style:'width:100%;margin-top:12px', onclick:() => copiar(r.keys.join('\n'))}, 'Copiar keys'),
+      el('p', {}, 'Resgate pelo cliente: ', el('a', {href:'/botpai', target:'_blank', rel:'noopener'}, location.origin + '/botpai')));
+    await VIEWS.botpai();
+  }); };
+  const lista = d.keys.length ? el('div', {class:'ls'}, ...d.keys.map(k => {
+    const estado = k.revogada ? 'Cancelada' : k.usada_em ? 'Usada · ' + k.bot_id : 'Disponível';
+    return el('div', {class:'it', style:'flex-wrap:wrap;gap:8px'},
+      el('div', {class:'m'}, el('b', {style:'font-family:monospace;overflow-wrap:anywhere;white-space:normal'}, k.codigo), el('small', {}, k.duracao_texto + ' · ' + estado)),
+      el('button', {class:'btn sm', onclick:() => copiar(k.codigo)}, 'Copiar'),
+      !k.usada_em && !k.revogada ? el('button', {class:'btn sm rd', onclick:() => {
+        if (confirmar('Cancelar esta key ainda não utilizada?')) acao(null, async () => { await api('botpai/revogar', {key:k.codigo}); toast('Key cancelada.', 'ok'); ir('botpai'); });
+      }}, 'Cancelar') : '');
+  })) : el('div', {class:'vazio'}, 'Nenhuma key gerada. Escolha o prazo e gere a primeira.');
+  const bots = d.bots.length ? el('div', {class:'ls'}, ...d.bots.map(b => el('div', {class:'it'},
+    el('div', {class:'m'}, el('b', {}, b.nome_loja + ' · ' + b.id), el('small', {}, 'Dono: ' + b.dono_id + ' · Vence: ' + b.expira_texto + ' · ' + b.status)))))
+    : el('div', {class:'vazio'}, 'Nenhum bot ativado ainda.');
+  $('main').replaceChildren(el('div', {class:'grid g2'}, el('div', {class:'card'}, el('h3', {}, 'Gerar licença de bot'), el('p', {class:'mut'}, 'Keys de uso único para cadastrar ou renovar um bot filho.'), form), el('div', {class:'card'}, el('h3', {}, 'Últimas keys'), lista)),
+    el('div', {class:'card', style:'margin-top:16px'}, el('h3', {}, 'Bots licenciados'), bots));
 };
 
 /* ---------- tickets ---------- */

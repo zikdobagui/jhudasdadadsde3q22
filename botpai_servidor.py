@@ -314,7 +314,7 @@ def revogar_key(key):
     with _lock:
         con = _con()
         try:
-            cur = con.execute('UPDATE keys SET revogada=1 WHERE codigo=? AND usada_em IS NULL', (_normalizar_key(key),))
+            cur = con.execute('UPDATE keys SET revogada=1 WHERE codigo=? AND usada_em IS NULL AND revogada=0', (_normalizar_key(key),))
             con.commit()
             return cur.rowcount > 0
         finally:
@@ -674,6 +674,7 @@ def tratar(rota, d, ip, url_site, usuario_id=None):
 
 # ------------------------------------------------------------------ comandos do Telegram (admin)
 def instalar_comandos(bot, eh_admin, eh_dono, url_site_fn):
+    from telebot import types
     def admin_only(message):
         return message.chat.type == 'private' and eh_admin(message.from_user.id)
 
@@ -758,7 +759,41 @@ def instalar_comandos(bot, eh_admin, eh_dono, url_site_fn):
                 'e rode: <code>python bot_pai/gerenciador.py</code>\n\n'
                 '⚠️ A runner_key da acesso aos tokens dos bots filhos. Nao compartilhe.'
             )
-        bot.reply_to(message, texto, parse_mode='HTML', disable_web_page_preview=True)
+        markup = types.InlineKeyboardMarkup(row_width=2)
+        markup.row(types.InlineKeyboardButton('🔑 Key de 1 dia', callback_data='bpkey:1d'),
+                   types.InlineKeyboardButton('🔑 Key de 7 dias', callback_data='bpkey:7d'))
+        markup.row(types.InlineKeyboardButton('🔑 Key de 1 mês', callback_data='bpkey:1m'),
+                   types.InlineKeyboardButton('✏️ Prazo / quantidade', callback_data='bpkey:custom'))
+        markup.row(types.InlineKeyboardButton('📋 Ver keys', callback_data='bpkey:list'))
+        bot.reply_to(message, texto, parse_mode='HTML', disable_web_page_preview=True, reply_markup=markup)
+
+    def _prazo_personalizado(message):
+        if not admin_only(message):
+            return
+        import copy
+        mensagem = copy.copy(message)
+        mensagem.text = '/gerarkey ' + (message.text or '')
+        _gerarkey(mensagem)
+
+    @bot.callback_query_handler(func=lambda call: bool(call.data) and call.data.startswith('bpkey:'))
+    def _gerar_por_botao(call):
+        if call.message.chat.type != 'private' or not eh_admin(call.from_user.id):
+            bot.answer_callback_query(call.id, 'Acesso restrito.', show_alert=True)
+            return
+        import copy
+        mensagem = copy.copy(call.message)
+        mensagem.from_user = call.from_user
+        acao = call.data.split(':', 1)[-1]
+        bot.answer_callback_query(call.id)
+        if acao == 'list':
+            _keys(mensagem)
+        elif acao == 'custom':
+            pedido = bot.send_message(call.message.chat.id, 'Envie prazo e quantidade. Exemplos: 1d 1 ou 1m 5.',
+                                      reply_markup=types.ForceReply())
+            bot.register_next_step_handler(pedido, _prazo_personalizado)
+        elif acao in ('1d', '7d', '1m'):
+            mensagem.text = '/gerarkey ' + acao + ' 1'
+            _gerarkey(mensagem)
 
     @bot.callback_query_handler(func=lambda call: call.data == 'botpai_admin')
     def _abrir_botpai(call):

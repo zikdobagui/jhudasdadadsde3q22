@@ -1022,6 +1022,27 @@ def _canal_definir(G, u, d):
 def tratar(G, cfg, wb, rota, d, u):
     """Chamado pelo webapp para /api/admin/*. Só admins chegam aqui."""
     r = rota[len('/api/admin/'):]
+    if r.startswith('botpai/'):
+        import botpai_servidor as bp
+        try:
+            if r == 'botpai/listar':
+                return {'keys': [{**k, 'duracao_texto': bp.duracao_texto(k['duracao_seg'])}
+                                 for k in bp.listar_keys(100)], 'bots': bp.listar_bots()}
+            if r == 'botpai/gerar':
+                quantidade = str(d.get('quantidade', 1))
+                if not re.fullmatch(r'\d{1,2}', quantidade):
+                    raise ErroAdmin('Informe uma quantidade inteira de 1 a 50.')
+                keys, segundos = bp.gerar_keys(d.get('duracao'), quantidade, criada_por=u.id)
+                _registrar(u, 'botpai_gerar_keys', f'{len(keys)} licencas de {segundos}s')
+                return {'keys': keys, 'duracao_texto': bp.duracao_texto(segundos)}
+            if r == 'botpai/revogar':
+                if not bp.revogar_key(d.get('key')):
+                    raise ErroAdmin('Key não encontrada, já usada ou cancelada.', 409)
+                _registrar(u, 'botpai_revogar_key')
+                return {'ok': True}
+        except bp.ErroBotPai as e:
+            raise ErroAdmin(e.msg, e.status)
+        raise ErroAdmin('Rota inexistente.', 404)
     if r == 'eu':
         return {'id': u.id, 'nome': u.nome, 'manutencao': _manutencao_estado()}
     if r == 'dashboard':

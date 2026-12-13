@@ -172,6 +172,60 @@ class ServidorTests(unittest.TestCase):
         fn(msg)
         self.assertIn('master-teste', bot.reply_to.call_args.args[1])
 
+    def test_keys_web_geracao_listagem_e_cancelamento(self):
+        import admin_painel
+        user = SimpleNamespace(id=123456789, nome='Admin')
+        def api(acao, body):
+            with patch.object(admin_painel, '_registrar'):
+                return admin_painel.tratar({}, {}, 10**13, '/api/admin/botpai/'+acao, body, user)
+        r = api('gerar', {'duracao': '1m', 'quantidade': '2'})
+        self.assertEqual(len(r['keys']), 2)
+        self.assertEqual(r['duracao_texto'], '30 dias')
+        self.assertEqual(len(api('listar', {})['keys']), 2)
+        api('revogar', {'key': r['keys'][0]})
+        with self.assertRaises(admin_painel.ErroAdmin):
+            api('revogar', {'key': r['keys'][0]})
+        with self.assertRaises(admin_painel.ErroAdmin):
+            api('gerar', {'duracao': '1d', 'quantidade': 1.5})
+
+    def test_keys_web_exige_admin_no_handler_http(self):
+        from io import BytesIO
+        import webapp
+        h = object.__new__(webapp._H)
+        h.path = '/api/admin/botpai/gerar'
+        h.headers = {'Content-Length': '2'}
+        h.rfile = BytesIO(b'{}')
+        h.client_address = ('127.0.0.1', 0)
+        h._resp = Mock()
+        with patch('whatsapp_api.handle', return_value=False), \
+             patch.object(webapp, '_auth', return_value=SimpleNamespace(id=123)), \
+             patch('admin_painel.eh_admin', return_value=False), \
+             patch.object(servidor, 'gerar_keys') as gerar:
+            h.do_POST()
+        self.assertEqual(h._resp.call_args.args[0], 403)
+        gerar.assert_not_called()
+
+    def test_botao_telegram_gera_key_somente_para_admin(self):
+        callbacks = []
+        bot = Mock()
+        bot.message_handler.side_effect = lambda **k: lambda fn: fn
+        def registrar(**kwargs):
+            def decorador(fn):
+                callbacks.append((kwargs['func'], fn))
+                return fn
+            return decorador
+        bot.callback_query_handler.side_effect = registrar
+        servidor.instalar_comandos(bot, lambda uid: uid == 1, lambda uid: uid == 1,
+                                   lambda: 'https://site.test')
+        call = SimpleNamespace(data='bpkey:1d', id='callback', from_user=SimpleNamespace(id=2),
+                               message=SimpleNamespace(chat=SimpleNamespace(id=2, type='private')))
+        handler = next(fn for pred, fn in callbacks if pred(call))
+        handler(call)
+        self.assertEqual(len(servidor.listar_keys()), 0)
+        call.from_user.id = 1
+        handler(call)
+        self.assertEqual(servidor.listar_keys()[0]['duracao_seg'], 86400)
+
     def test_runner_individual_recebe_somente_seu_bot(self):
         bot = self.criar()
         servidor.editar({**self.auth(bot), 'hospedagem': 'externa'}, 'teste')
