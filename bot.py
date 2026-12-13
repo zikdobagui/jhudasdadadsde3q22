@@ -3491,9 +3491,17 @@ def exibir_texto_no_callback(call, texto, markup, **kwargs):
         **kwargs
     )
 
+def botao_area_revenda():
+    return InlineKeyboardButton(
+        '🛍️ ÁREA DE REVENDA',
+        web_app=types.WebAppInfo(url=urllib.parse.urljoin(MINIAPP_URL, '/revenda'))
+    )
+
+
 def mostrar_indique_ganhe(call):
     if not api.AfiliadosInfo.status_afiliado():
         markup = InlineKeyboardMarkup()
+        markup.row(botao_area_revenda())
         markup.row(InlineKeyboardButton('↩️ VOLTAR', callback_data='menu_start'))
         exibir_texto_no_callback(
             call,
@@ -3530,6 +3538,7 @@ def mostrar_indique_ganhe(call):
     )
     markup = InlineKeyboardMarkup()
     markup.row(InlineKeyboardButton('📤 Compartilhar meu link', url=share_url))
+    markup.row(botao_area_revenda())
     markup.row(InlineKeyboardButton('↩️ VOLTAR', callback_data='menu_start'))
 
     exibir_texto_no_callback(
