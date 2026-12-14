@@ -1950,8 +1950,14 @@ class _H(BaseHTTPRequestHandler):
                 if not isinstance(d, dict):
                     raise Erro('Envie um objeto JSON.')
                 usuario_id = None
-                if rota == '/api/botpai/resgatar':
+                if rota == '/api/botpai/vincular-dono':
                     usuario_id = _auth(d.get('initData'), d.get('sessao')).id
+                elif rota == '/api/botpai/resgatar' and (d.get('initData') or d.get('sessao')):
+                    try:
+                        usuario_id = _auth(d.get('initData'), d.get('sessao')).id
+                    except Erro as e:
+                        if e.status != 401:
+                            raise
                 try:
                     return self._resp(200, botpai_servidor.tratar(rota, d, ip, url_publica(), usuario_id))
                 except botpai_servidor.ErroBotPai as e:

@@ -2,6 +2,7 @@ import os
 import subprocess
 import sys
 import time
+import json
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CREDENTIALS_FILE = os.path.join(BASE_DIR, 'settings', 'credenciais.json')
@@ -35,6 +36,18 @@ def iniciar_atualizador_usernames():
     )
 
 
+def hospedagem_local_ativada():
+    try:
+        with open(os.path.join(BASE_DIR, 'settings', 'botpai.json'), encoding='utf-8-sig') as f:
+            return json.load(f).get('hospedar_local') is True
+    except (OSError, ValueError):
+        return False
+
+
+def iniciar_hospedagem_local():
+    return subprocess.Popen([sys.executable, '-u', 'bot_pai/gerenciador.py', '--local'], cwd=BASE_DIR)
+
+
 def credenciais_disponiveis():
     return os.path.isfile(CREDENTIALS_FILE)
 
@@ -44,6 +57,14 @@ def encerrar(processos):
         if processo and processo.poll() is None:
             try:
                 processo.terminate()
+            except Exception:
+                pass
+    for processo in processos:
+        if processo and processo.poll() is None:
+            try:
+                processo.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                processo.kill()
             except Exception:
                 pass
 
@@ -69,13 +90,28 @@ def start_scripts():
         processos.append(usernames_process)
         print('[USERS] Atualizador de usernames iniciado.')
 
+        runner = None
+        proxima_tentativa = 0
+
         while True:
-            for processo in processos:
+            for processo in (bot_process, usernames_process):
                 retorno = processo.poll()
                 if retorno is not None:
                     print(f'[START] Processo finalizou com código {retorno}. Encerrando os demais.')
                     encerrar(processos)
                     return
+            hospedar_local = hospedagem_local_ativada()
+            if not hospedar_local and runner is not None and runner.poll() is None:
+                runner.terminate()
+                runner = None
+            if hospedar_local and (runner is None or runner.poll() is not None) and time.monotonic() >= proxima_tentativa:
+                try:
+                    runner = iniciar_hospedagem_local()
+                    processos = [bot_process, usernames_process, runner]
+                    print('[BOTPAI] Gerenciador local iniciado. Os filhos usam a hospedagem deste servidor.', flush=True)
+                except Exception as exc:
+                    print(f'[BOTPAI] Falha ao iniciar o gerenciador: {type(exc).__name__}', flush=True)
+                proxima_tentativa = time.monotonic() + 15
             time.sleep(2)
 
     except KeyboardInterrupt:

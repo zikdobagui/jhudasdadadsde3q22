@@ -58,8 +58,10 @@ def _bots(uid):
         con = sqlite3.connect(banco.as_uri() + '?mode=ro', uri=True)
         con.row_factory = sqlite3.Row
         try:
+            colunas = {c['name'] for c in con.execute('PRAGMA table_info(bots)')}
+            filtro = ' AND dono_verificado=1' if 'dono_verificado' in colunas else ''
             for row in con.execute('SELECT id,nome_loja,username,expira_em FROM bots '
-                                   'WHERE dono_id=? AND apagado_em IS NULL', (str(uid),)):
+                                   'WHERE dono_id=? AND apagado_em IS NULL' + filtro, (str(uid),)):
                 saida.append({'id': row['id'], 'name': row['nome_loja'], 'username': row['username'],
                               'status': 'Licença ativa' if row['expira_em'] > time.time() else 'Licença vencida',
                               'expires_at': _data(row['expira_em'])})

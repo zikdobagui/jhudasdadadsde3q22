@@ -36,6 +36,8 @@ bot_pai/gerenciador.json.tmp
 bot_pai/cliente.json.tmp
 BF-*-cliente.json
 settings/credenciais.json.*.tmp
+settings/botpai_host.json
+settings/botpai_host.json.tmp
 
 qrcode*.png
 webapp_cache/

@@ -8,6 +8,14 @@ import time
 import requests
 
 
+def informar_estado(fase, codigo=''):
+    path = Path('.estado.json')
+    temp = path.with_suffix('.tmp')
+    temp.write_text(json.dumps({'fase': fase, 'codigo': str(codigo)[:30],
+                                'pronto': fase == 'conectado', 'atualizado_em': time.time()}), encoding='utf-8')
+    os.replace(temp, path)
+
+
 def consultar(config):
     resposta = requests.post(config['api_url'] + '/api/botpai/licenca',
                               json={k: config[k] for k in ('bot_id', 'segredo', 'runner_id')},
@@ -41,6 +49,7 @@ def travar_instancia():
 
 def main():
     lock = travar_instancia()
+    informar_estado('iniciando')
     config = json.loads(Path('licenca.json').read_text(encoding='utf-8'))
     restante = consultar(config)
     limite = [time.monotonic() + restante]
@@ -66,6 +75,9 @@ def main():
     os.environ['BOTPAI_FILHO'] = '1'
     try:
         runpy.run_path('bot.py', run_name='__main__')
+    except BaseException:
+        informar_estado('falha_inicializacao')
+        raise
     finally:
         lock.close()
 

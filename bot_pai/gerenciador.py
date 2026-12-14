@@ -9,6 +9,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import signal
 import time
 import tempfile
 import zipfile
@@ -40,6 +41,28 @@ def validar_url(url):
     if not p.hostname:
         raise ValueError('URL da API invalida.')
     return url
+
+
+def configuracao_local():
+    if str(SOURCE) not in sys.path:
+        sys.path.insert(0, str(SOURCE))
+    import botpai_servidor
+    with open(SOURCE/'settings/botpai.json', encoding='utf-8-sig') as f:
+        opcoes = json.load(f)
+    try:
+        with open(SOURCE/'settings/webapp.json', encoding='utf-8-sig') as f:
+            web = json.load(f)
+    except (OSError, ValueError):
+        web = {}
+    host_file = SOURCE/'settings/botpai_host.json'
+    if host_file.exists():
+        host = json.loads(host_file.read_text(encoding='utf-8'))
+    else:
+        host = {'runner_id': 'local-' + secrets.token_urlsafe(24)}
+        salvar(host_file, host)
+    return {'api_url': 'http://127.0.0.1:' + str(int(os.environ.get('PORT') or web.get('porta') or 8080)),
+            'runner_key': botpai_servidor.runner_key(), 'runner_id': host['runner_id'],
+            'capacidade': max(1, min(50, int(opcoes.get('max_filhos', 1))))}
 
 
 def caminho_bot(bot_id):
@@ -229,11 +252,22 @@ class Gerenciador:
 
     def ciclo(self):
         estados = {id: {'rodando': False, 'erro': ''} for id in self.parados}
-        estados.update({id: {'rodando': p.poll() is None,
-                        'erro': '' if p.poll() is None else 'Processo encerrado. Consulte o log local.'}
-                   for id, p in self.processos.items()})
+        for bot_id, proc in self.processos.items():
+            rodando = proc.poll() is None
+            estado = {'fase': 'iniciando', 'pronto': False, 'codigo': ''}
+            try:
+                lido = json.loads((caminho_bot(bot_id)/'.estado.json').read_text(encoding='utf-8'))
+                if 0 <= time.time() - float(lido.get('atualizado_em', 0)) < 90:
+                    estado.update({k: lido.get(k) for k in ('fase', 'pronto', 'codigo')})
+            except (OSError, ValueError, TypeError):
+                pass
+            if not rodando:
+                estado.update(fase='falha_inicializacao', pronto=False)
+            estados[bot_id] = {**estado, 'rodando': rodando,
+                              'erro': estado['fase'] in ('falha_inicializacao', 'falha_telegram')}
         individual = bool(self.cfg.get('bot_id'))
-        payload = {'runner_id': self.runner_id, 'estados': estados, 'apagados': self.apagados}
+        payload = {'runner_id': self.runner_id, 'estados': estados, 'apagados': self.apagados,
+                   'capacidade': self.cfg.get('capacidade', 50)}
         if individual:
             payload.update(bot_id=self.cfg['bot_id'], chave=self.cfg['chave'])
         else:
@@ -262,8 +296,9 @@ class Gerenciador:
                 continue
             self.parar(bot_id)
             path = preparar(bot, self.url, self.runner_id)
+            salvar(path/'.estado.json', {'fase': 'iniciando', 'pronto': False, 'atualizado_em': time.time()})
             env = dict(os.environ, PYTHONIOENCODING='utf-8', BOTPAI_FILHO='1',
-                       BOTPAI_PAINEL_URL=self.url + '/botpai')
+                       BOTPAI_PAINEL_URL=(dados.get('api_url') or self.url) + '/botpai')
             log = open(path / 'execucao.log', 'ab')
             self.logs[bot_id] = log
             try:
@@ -285,18 +320,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', default=str(Path(__file__).with_name('gerenciador.json')))
     parser.add_argument('--exportar', help='Gera um ZIP limpo para um cliente hospedar seu proprio bot.')
+    parser.add_argument('--local', action='store_true', help='Hospeda os filhos no mesmo servidor do site principal.')
     args = parser.parse_args()
     if args.exportar:
         print('Pacote criado:', exportar_pacote(args.exportar))
         return
     config_path = Path(args.config)
-    if not config_path.exists():
-        raise SystemExit('Crie gerenciador.json usando gerenciador.example.json (ou cliente.example.json).')
-    config = json.loads(config_path.read_text(encoding='utf-8-sig'))
+    if args.local:
+        config = configuracao_local()
+    else:
+        if not config_path.exists():
+            raise SystemExit('Crie gerenciador.json usando gerenciador.example.json (ou cliente.example.json).')
+        config = json.loads(config_path.read_text(encoding='utf-8-sig'))
     if not config.get('runner_id'):
         config['runner_id'] = secrets.token_urlsafe(24)
         salvar(config_path, config)
     manager = Gerenciador(config)
+    def parar_por_sinal(signum, frame):
+        raise KeyboardInterrupt()
+    signal.signal(signal.SIGTERM, parar_por_sinal)
     try:
         while True:
             try:

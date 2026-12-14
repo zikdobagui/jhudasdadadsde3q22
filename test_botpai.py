@@ -67,10 +67,36 @@ class ServidorTests(unittest.TestCase):
 
     def test_dono_nao_pode_ser_de_outra_conta(self):
         keys, _ = servidor.gerar_keys('1d')
+        bot = servidor.resgatar(dict(key=keys[0], token='222222222:'+'b'*35,
+            dono_id='987654321', nome_loja='Loja', estoque_modo='central'), 'teste', 'https://site.test')
+        self.assertFalse(servidor.painel(self.auth(bot), 'teste')['dono_verificado'])
+        config = servidor.runner_sync(self.runner, 'https://site.test')['bots'][0]
+        self.assertIsNone(servidor.dono_por_segredo(config['segredo']))
         with self.assertRaises(servidor.ErroBotPai):
-            servidor.resgatar(dict(key=keys[0], token='222222222:'+'b'*35,
-                dono_id='987654321', nome_loja='Loja'), 'teste', 'https://site.test', 123456789)
-        self.assertIsNone(servidor.listar_keys()[0]['usada_em'])
+            servidor.vincular_dono(self.auth(bot), 'teste', 123456789)
+        servidor.vincular_dono(self.auth(bot), 'teste', 987654321)
+        self.assertEqual(servidor.dono_por_segredo(config['segredo']), '987654321')
+
+    def test_estado_online_exige_confirmacao_de_polling(self):
+        bot = self.criar()
+        self.assertEqual(servidor.painel(self.auth(bot), 'teste')['estado_processo'], 'aguardando_gerenciador')
+        servidor.runner_sync(self.runner, 'https://site.test')
+        def informar(estado):
+            servidor.runner_sync({**self.runner, 'estados': {bot['bot_id']: estado}}, 'https://site.test')
+            return servidor.painel(self.auth(bot), 'teste')
+        estado = informar({'rodando': True})
+        self.assertTrue(estado['processo_ativo'])
+        self.assertFalse(estado['online'])
+        self.assertTrue(informar({'rodando': True, 'pronto': True, 'fase': 'conectado'})['online'])
+        estado = informar({'rodando': True, 'pronto': False, 'fase': 'falha_telegram', 'erro': True, 'codigo': '409'})
+        self.assertFalse(estado['online'])
+        self.assertIn('conflito', estado['erro'])
+
+    def test_capacidade_limita_hospedagem_local(self):
+        self.criar()
+        self.criar(token_id=333333333)
+        dados = servidor.runner_sync({**self.runner, 'capacidade': 1}, 'https://site.test')
+        self.assertEqual(len(dados['bots']), 1)
 
     def test_painel_nao_pode_mudar_dono_ou_vazar_pagamentos(self):
         bot = self.criar()
@@ -205,6 +231,29 @@ class ServidorTests(unittest.TestCase):
         self.assertEqual(h._resp.call_args.args[0], 403)
         gerar.assert_not_called()
 
+    def test_cadastro_ignora_sessao_expirada_mas_vinculo_exige_login(self):
+        from io import BytesIO
+        import webapp
+        body = json.dumps({'sessao': 'expirada'}).encode()
+        h = object.__new__(webapp._H)
+        h.headers = {'Content-Length': str(len(body))}
+        h.client_address = ('127.0.0.1', 0)
+        h._resp = Mock()
+        with patch('whatsapp_api.handle', return_value=False), \
+             patch.object(webapp, '_auth', side_effect=webapp.Erro('Sessão expirada.', 401)), \
+             patch.object(servidor, 'tratar', return_value={'ok': True}) as tratar:
+            h.path = '/api/botpai/resgatar'
+            h.rfile = BytesIO(body)
+            h.do_POST()
+            self.assertEqual(h._resp.call_args.args[0], 200)
+            self.assertIsNone(tratar.call_args.args[-1])
+            tratar.reset_mock()
+            h.path = '/api/botpai/vincular-dono'
+            h.rfile = BytesIO(body)
+            h.do_POST()
+            self.assertEqual(h._resp.call_args.args[0], 401)
+            tratar.assert_not_called()
+
     def test_botao_telegram_gera_key_somente_para_admin(self):
         callbacks = []
         bot = Mock()
@@ -285,8 +334,7 @@ class ServidorTests(unittest.TestCase):
                 keys, _ = servidor.gerar_keys('1d')
                 body = dict(key=keys[0], token='222222222:'+ 'b'*35, dono_id='123456789',
                             nome_loja='Loja web', estoque_modo='proprio')
-                self.assertEqual(requests.post(url+'/api/botpai/resgatar', json=body, timeout=10).status_code, 401)
-                response = requests.post(url+'/api/botpai/resgatar', json={**body, 'sessao': 'sessao-teste'}, timeout=10)
+                response = requests.post(url+'/api/botpai/resgatar', json=body, timeout=10)
                 self.assertEqual(response.status_code, 200, response.text)
                 bot = response.json()
                 proc = Mock()
@@ -343,6 +391,32 @@ class GerenciadorTests(unittest.TestCase):
             gerenciador.validar_url('http://site.test')
         self.assertEqual(gerenciador.validar_url('http://127.0.0.1:8765'), 'http://127.0.0.1:8765')
 
+    def test_configuracao_local_nao_exige_gerenciador_json(self):
+        source = Path(self.tmp.name)/'source'
+        (source/'settings').mkdir(parents=True)
+        (source/'settings/botpai.json').write_text('{"max_filhos":1}')
+        (source/'settings/webapp.json').write_text('{"porta":8010}')
+        with patch.object(gerenciador, 'SOURCE', source), \
+             patch.dict(gerenciador.os.environ, {'PORT': ''}), \
+             patch.object(servidor, 'runner_key', return_value='mestre-teste'):
+            config = gerenciador.configuracao_local()
+        self.assertEqual(config['api_url'], 'http://127.0.0.1:8010')
+        self.assertEqual(config['capacidade'], 1)
+        self.assertIn('runner_id', config)
+
+    def test_start_inicia_gerenciador_local_automaticamente(self):
+        import start
+        processo = Mock()
+        processo.poll.return_value = None
+        with patch.object(start, 'auto_update'), patch.object(start, 'credenciais_disponiveis', return_value=True), \
+             patch.object(start, 'iniciar_bot', return_value=processo), \
+             patch.object(start, 'iniciar_atualizador_usernames', return_value=processo), \
+             patch.object(start, 'hospedagem_local_ativada', return_value=True), \
+             patch.object(start, 'iniciar_hospedagem_local', return_value=processo) as iniciar, \
+             patch.object(start.time, 'sleep', side_effect=KeyboardInterrupt):
+            start.start_scripts()
+        iniciar.assert_called_once()
+
     def test_exportacao_nao_inclui_dados_privados(self):
         import zipfile
         destino = Path(self.tmp.name)/'cliente.zip'
@@ -358,6 +432,7 @@ class GerenciadorTests(unittest.TestCase):
 
     def test_bootstrap_nao_inicia_motor_sem_licenca(self):
         with patch.object(filho_bootstrap, 'travar_instancia', return_value=Mock()), \
+             patch.object(filho_bootstrap, 'informar_estado'), \
              patch.object(filho_bootstrap.Path, 'read_text', return_value='{}'), \
              patch.object(filho_bootstrap, 'consultar', side_effect=RuntimeError('vencida')), \
              patch.object(filho_bootstrap.runpy, 'run_path') as run:
@@ -375,22 +450,37 @@ class GerenciadorTests(unittest.TestCase):
 
     def test_motor_real_inicia_com_dados_zerados_e_sem_rede(self):
         path = gerenciador.preparar(self.bot, 'https://site.test', 'runner-A-123456789')
-        code = '''import os,socket
+        code = '''import os,socket,time,json
 os.environ['BOTPAI_FILHO']='1'
 os.environ['BOTPAI_PAINEL_URL']='https://site.test/botpai'
 import telebot,requests
-from telebot import apihelper
+from telebot import apihelper,types
+sent=[]
+update={'update_id':1,'message':{'message_id':10,'date':int(time.time()),'from':{'id':234567890,'is_bot':False,'first_name':'Cliente','username':'cliente_teste'},'chat':{'id':234567890,'type':'private','first_name':'Cliente','username':'cliente_teste'},'text':'/start','entities':[{'type':'bot_command','offset':0,'length':6}]}}
 class R:
  status_code=200
  text='{}'
  content=b'{}'
- def json(self):return {'ok':True,'result':{'id':222222222,'is_bot':True,'first_name':'Loja','username':'loja_teste_bot'}}
-apihelper.CUSTOM_REQUEST_SENDER=lambda *a,**k:R()
-requests.sessions.Session.request=lambda *a,**k:R()
+ def __init__(self,result):self.result=result
+ def json(self):return {'ok':True,'result':self.result}
+def sender(method,url,params=None,**kw):
+ if url.endswith('/getMe'):return R({'id':222222222,'is_bot':True,'first_name':'Loja','username':'loja_teste_bot'})
+ if url.endswith('/getUpdates'):return R([update])
+ if url.endswith('/sendMessage'):
+  sent.append((params or {}).get('text',''))
+  return R({'message_id':1,'date':int(time.time()),'chat':{'id':123456789,'type':'private'},'text':(params or {}).get('text','')})
+ return R(True)
+apihelper.CUSTOM_REQUEST_SENDER=sender
+requests.sessions.Session.request=lambda *a,**k:R({})
 def bloquear(*a,**k):raise OSError('Rede desativada no teste')
 socket.socket.connect=bloquear
-def polling(*a,**k):
+def polling(self,*a,**k):
+ self.threaded=False
+ self.process_new_updates(self.get_updates(timeout=1))
+ assert any('Minha loja' in s for s in sent),sent
+ assert json.load(open('.estado.json'))['pronto'] is True
  print('MOTOR_FILHO_INICIADO',flush=True)
+ print('COMANDO_START_RESPONDIDO',flush=True)
  os._exit(0)
 telebot.TeleBot.polling=polling
 import runpy
@@ -400,6 +490,7 @@ runpy.run_path('bot.py',run_name='__main__')
             capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30)
         self.assertEqual(response.returncode, 0, response.stderr)
         self.assertIn('MOTOR_FILHO_INICIADO', response.stdout)
+        self.assertIn('COMANDO_START_RESPONDIDO', response.stdout)
 
 
 if __name__ == '__main__':

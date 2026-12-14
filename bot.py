@@ -1145,6 +1145,20 @@ print("Codigo iniciado...")
 
 sdk = mercadopago.SDK(api.CredentialsChange.InfoPix.token_mp())
 bot = telebot.TeleBot(api.CredentialsChange.token_bot())
+if BOTPAI_FILHO:
+    from filho_bootstrap import informar_estado
+    _receber_updates_original = bot.get_updates
+
+    def _receber_updates_filho(*args, **kwargs):
+        try:
+            updates = _receber_updates_original(*args, **kwargs)
+            informar_estado('conectado')
+            return updates
+        except Exception as erro:
+            informar_estado('falha_telegram', getattr(erro, 'error_code', type(erro).__name__))
+            raise
+
+    bot.get_updates = _receber_updates_filho
 if not BOTPAI_FILHO:
     import botpai_servidor
     botpai_servidor.instalar_comandos(
@@ -12489,12 +12503,16 @@ def iniciar_polling_resiliente():
     espera = 3
     while True:
         try:
+            if BOTPAI_FILHO:
+                bot.remove_webhook()
             bot.polling(non_stop=True, timeout=30, long_polling_timeout=25)
             espera = 3
         except KeyboardInterrupt:
             print('[BOT] Polling encerrado manualmente.', flush=True)
             break
         except Exception as error:
+            if BOTPAI_FILHO:
+                informar_estado('falha_telegram', getattr(error, 'error_code', type(error).__name__))
             print(f'[BOT] Falha de conexao com o Telegram ({error}). Nova tentativa em {espera}s.', flush=True)
             _time.sleep(espera)
             espera = min(espera * 2, 60)

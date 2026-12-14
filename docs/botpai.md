@@ -1,10 +1,24 @@
 # Bot Pai: licenças e bots filhos
 
-O site/API roda no processo principal já existente. O gerenciador é separado e
-roda no Windows ou Linux onde os bots serão hospedados. Não precisa abrir portas
-no PC: ele faz conexões de saída para a API HTTPS da Square Cloud.
+O site/API roda no processo principal já existente. O `start.py` também inicia
+automaticamente um gerenciador local, permitindo hospedar filhos na própria
+Square Cloud. Em `settings/botpai.json`, `hospedar_local: true` ativa esse modo e
+`max_filhos: 1` limita a um filho por padrão. A memória real precisa comportar o
+principal e o filho; o limite não representa garantia de capacidade do plano.
+Publique também esse arquivo e reinicie a aplicação principal, não só o filho.
 
-## Ativar na instalação principal
+No log deve aparecer `[BOTPAI] Gerenciador local iniciado`. O gerenciador usa a
+API interna em `127.0.0.1`, na mesma porta do site, e cria a autenticação local
+automaticamente. Para esse modo, não é necessário criar `gerenciador.json` nem
+deixar o PC ligado. Para usar somente outra máquina, desative `hospedar_local`.
+
+O painel distingue pedido de ligar, processo iniciado e conexão confirmada com
+o Telegram. “Conectado” exige uma consulta `getUpdates` bem-sucedida; enviar uma
+mensagem de cadastro ou abrir um processo Python não basta. Falhas de token,
+conflito e conexão são exibidas sem expor segredos. Um webhook anterior é removido
+quando o filho inicia o polling.
+
+## Gerenciador externo opcional (PC ou outro servidor)
 
 1. Atualize os arquivos do projeto na Square Cloud e reinicie `start.py`.
 2. No privado do bot principal, como dono, envie `/botpai`. O mesmo painel está
@@ -23,8 +37,8 @@ A primeira execução salva um `runner_id` exclusivo. Mantenha esse arquivo e o
 gerenciador abertos para os bots continuarem disponíveis. Ctrl+C encerra os
 filhos dessa execução. Não copie o mesmo `runner_id` para outra máquina.
 
-O processo não foi instalado como serviço de inicialização do Windows. Não há
-gerenciador real ativo só por publicar o site. A memória disponível deve ser
+O gerenciador externo não foi instalado como serviço de inicialização do Windows.
+A memória disponível deve ser
 medida conforme a quantidade de filhos e o uso real; não existe limite fixo de
 bots garantido pelo código.
 
@@ -57,10 +71,9 @@ renovação. O banco de licenças é `database/botpai.db`: faça backup privado 
 
 ## Fluxo do cliente
 
-1. Entrar na loja com sua conta do Telegram, pelo Mini App ou pelo login por
-   código. Contas só de e-mail ainda não têm vínculo verificado com Telegram.
-2. Abrir `/botpai` (também disponível em **Revenda → Meu bot**).
-3. Informar key, nome da loja, ID da conta autenticada, token do próprio bot e
+1. Abrir `/botpai`. Não precisa fazer login para cadastrar o novo bot.
+2. Ter uma key válida e o token do próprio bot criado no BotFather.
+3. Informar key, nome da loja, ID do dono no Telegram, token do próprio bot e
    estoque próprio ou central. O servidor valida o token pelo `getMe`.
 4. Guardar o link privado e o ID `BF-XXXXXXXX`. O fragmento do link contém a
    chave do painel; não aparece na URL recebida pelo servidor em um GET.
@@ -71,7 +84,12 @@ renovação. O banco de licenças é `database/botpai.db`: faça backup privado 
    instantânea de conectividade com o Telegram. O painel mostra o estado do processo.
 7. Renovar com outra key no mesmo painel. Os dados locais são mantidos.
 
-O dono fica vinculado à conta autenticada e não pode ser trocado pelo painel.
+O ID do dono não pode ser trocado pelo painel. Cadastrar sem login não autoriza
+débitos na loja principal. Para usar o estoque central, o dono entra na loja
+principal com sua conta do Telegram e usa **Vincular meu saldo central** no painel.
+A API exige que a conta autenticada corresponda ao ID informado. No estoque
+próprio, esse vínculo é opcional. Contas só de e-mail não verificam posse de um
+Telegram. Cadastros anteriores já verificados são preservados na migração.
 Isso impede configurar o saldo de outra pessoa como fonte de compras centrais.
 O bot principal e o mesmo bot com um token rotacionado não podem ser cadastrados
 como outro filho. Não há validação de posse do BotFather além da posse do token.
