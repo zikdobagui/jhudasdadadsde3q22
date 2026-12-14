@@ -2479,7 +2479,8 @@ def notificar_abastecimento_estoque(abastecidos):
             + f'\n\n{custom_emoji(MENU_PREMIUM_EMOJI_IDS["carrinho"], "🛒")} <i>Acesse a loja e garanta o seu!</i>'
         )
         markup = InlineKeyboardMarkup()
-        botao_loja = InlineKeyboardButton('ABRIR LOJA', url=MINIAPP_URL)
+        botao_loja = (InlineKeyboardButton('VER CATÁLOGO', callback_data='servicos') if BOTPAI_FILHO
+                      else InlineKeyboardButton('ABRIR LOJA', url=MINIAPP_URL))
         botao_loja.icon_custom_emoji_id = MENU_PREMIUM_EMOJI_IDS["carrinho"]
         markup.row(botao_loja)
         bot.send_message(
@@ -6020,10 +6021,6 @@ def miniapp_url_for_user(user_id=None):
 
 
 def gerar_menu_principal(user_id=None):
-    bt_miniapp = InlineKeyboardButton(
-        botao_personalizado('abrir_loja', '🛍️ ABRIR LOJA'),
-        web_app=types.WebAppInfo(url=miniapp_url_for_user(user_id))
-    )
     bt_comprar = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('catalogo', 'VER CATÃLOGO'), callback_data='servicos'), 'catalogo')
     bt_addsaldo = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('recarga_pix', 'RECARGA / PIX'), callback_data='addsaldo'), 'pix')
     bt_perfil = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('menu_perfil', 'MEU PERFIL'), callback_data='perfil'), 'perfil')
@@ -6035,7 +6032,9 @@ def gerar_menu_principal(user_id=None):
     # Menu enxuto: so o essencial no /start; o resto fica em "MAIS OPCOES".
     markup = InlineKeyboardMarkup(row_width=2)
     if not BOTPAI_FILHO:
-        markup.row(bt_miniapp)
+        markup.row(InlineKeyboardButton(
+            botao_personalizado('abrir_loja', '🛍️ ABRIR LOJA'),
+            web_app=types.WebAppInfo(url=miniapp_url_for_user(user_id))))
     markup.row(bt_comprar, bt_addsaldo)
     markup.row(bt_carrinho, bt_perfil)
     markup.row(bt_mais, bt_suporte)
@@ -6159,8 +6158,10 @@ def gerar_menu_grupos():
 
 def markup_inatividade_cliente(terms_callback='termos_inatividade', user_id=None):
     markup = InlineKeyboardMarkup()
+    botao_loja = (InlineKeyboardButton('VER CATÁLOGO', callback_data='servicos') if BOTPAI_FILHO else
+                  InlineKeyboardButton('[cor:azul] ABRIR LOJA', web_app=types.WebAppInfo(url=miniapp_url_for_user(user_id))))
     markup.row(
-        set_menu_premium_icon(InlineKeyboardButton('[cor:azul] ABRIR LOJA', web_app=types.WebAppInfo(url=miniapp_url_for_user(user_id))), 'carrinho'),
+        set_menu_premium_icon(botao_loja, 'carrinho'),
         set_menu_premium_icon(InlineKeyboardButton('[cor:verde] ADICIONAR SALDO', callback_data='addsaldo'), 'pix')
     )
     markup.row(
