@@ -8141,6 +8141,72 @@ def callback_comprar_qtd(call):
     bot.answer_callback_query(call.id)
 
 
+TUTORIAL_CHATGPT_RESUMO = (
+    "🚨 <b>ATENÇÃO — CONTA CHATGPT</b>\n\n"
+    "Se pedir verificação em duas etapas (2FA) ao entrar, "
+    "toque no botão abaixo para ver o passo a passo."
+)
+
+TUTORIAL_CHATGPT_COMPLETO = (
+    "🚨 <b>ATENÇÃO — SIGA</b>\n\n"
+    "📋 <b>Como entrar na conta</b>\n\n"
+    "1. Faça login utilizando o e-mail e a senha informados acima.\n\n"
+    "2. Caso seja solicitada a verificação em duas etapas (2FA), copie a "
+    "chave abaixo exatamente como está:\n\n"
+    "<i>Exemplo:</i>\n"
+    "<code>OTB4RXVWYHMSFIJZ5AGJXQ2UXBF6ELYL</code>\n\n"
+    "3. Acesse o site: https://2fa.co.com/\n\n"
+    "4. No primeiro campo disponível, cole a chave acima.\n\n"
+    "5. No segundo campo disponível, digite <code>e5</code>.\n\n"
+    "6. Clique em <b>Submit</b>.\n\n"
+    "7. Logo abaixo será exibido um código de 6 dígitos.\n\n"
+    "8. Copie apenas o código de 6 dígitos que aparece ao lado do dígito "
+    "anterior (ignore o dígito anterior) e cole-o no ChatGPT para concluir o acesso."
+)
+
+
+def _eh_produto_chatgpt(nome):
+    return bool(re.search(r'chat\s*gpt|\bgpt\b', str(nome or ''), re.I))
+
+
+def enviar_tutorial_chatgpt(chat_id, nome):
+    """Envia, em mensagem separada, o tutorial de acesso (2FA) só para produtos ChatGPT."""
+    if not _eh_produto_chatgpt(nome):
+        return
+    try:
+        markup = InlineKeyboardMarkup()
+        markup.row(InlineKeyboardButton('📋 Ver como entrar (2FA)', callback_data='tut_gpt_mais'))
+        bot.send_message(chat_id, TUTORIAL_CHATGPT_RESUMO, parse_mode='HTML', reply_markup=markup)
+    except Exception as e:
+        print(f"[TUTORIAL GPT] Erro ao enviar tutorial: {e}")
+
+
+@bot.callback_query_handler(func=lambda call: call.data in ('tut_gpt_mais', 'tut_gpt_menos'))
+def callback_tutorial_chatgpt(call):
+    markup = InlineKeyboardMarkup()
+    if call.data == 'tut_gpt_mais':
+        texto = TUTORIAL_CHATGPT_COMPLETO
+        markup.row(InlineKeyboardButton('🔼 Ver menos', callback_data='tut_gpt_menos'))
+    else:
+        texto = TUTORIAL_CHATGPT_RESUMO
+        markup.row(InlineKeyboardButton('📋 Ver como entrar (2FA)', callback_data='tut_gpt_mais'))
+    try:
+        bot.edit_message_text(
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            text=texto,
+            parse_mode='HTML',
+            reply_markup=markup,
+            disable_web_page_preview=True
+        )
+    except Exception:
+        pass
+    try:
+        bot.answer_callback_query(call.id)
+    except Exception:
+        pass
+
+
 def entregar_carrinho(message, nome, valor, email, senha, descricao, duracao):
     """FunÃ§Ã£o para entregar logins comprados via carrinho"""
     import datetime, pytz
@@ -8162,6 +8228,7 @@ def entregar_carrinho(message, nome, valor, email, senha, descricao, duracao):
 
     # Enviar login para o cliente
     bot.send_message(message.chat.id, texto, parse_mode='HTML')
+    enviar_tutorial_chatgpt(message.chat.id, nome)
 
     # Notificar grupo de vendas
     horario_brasil = data_atual_formatada
@@ -8484,8 +8551,9 @@ def entregar(message, nome, valor, email, senha, descricao, duracao):
             )
     except:
         bot.send_message(message.chat.id, texto, parse_mode='HTML')
+    enviar_tutorial_chatgpt(message.chat.id, nome)
 
-     
+
     horario_brasil = data_atual_formatada
     sale_message = (
         f"ðŸ“‹ Nova venda realizada!\n\n"
@@ -9235,8 +9303,9 @@ def entregar_inline_mesmo_formato(user_id, nome, valor, email, senha, descricao,
         text=texto,
         parse_mode='HTML'
     )
+    enviar_tutorial_chatgpt(user_id, nome)
 
-    
+
     api.MudancaHistorico.add_compra(user_id, nome, valor, email, senha, duracao)
     aplicar_cashback_vip(user_id, valor)
 
@@ -9299,6 +9368,7 @@ def entregar_inline(user_id, nome, valor, email, senha, descricao, duracao):
 
     
     bot.send_message(chat_id=user_id, text=texto_entrega, parse_mode='HTML')
+    enviar_tutorial_chatgpt(user_id, nome)
 
      
     api.MudancaHistorico.add_compra(user_id, nome, valor, email, senha, duracao)
