@@ -11966,12 +11966,17 @@ def gerar_pix_por_comando(message: Message):
     elif gateway_selecionada == 'pushinpay':
         import random
         try:
-            with open('pessoas.json', 'r', encoding='utf-8') as f:
-                pessoas = json.load(f).get('pessoa', [])
-            pessoa = random.choice(pessoas)
-            nome = pessoa['nome']
-            cpf = pessoa['cpf']
-            print(f'[DEBUG] Pessoa sorteada: nome={nome}, cpf={cpf}')
+            from utils import pagador_configurado
+            fixo = pagador_configurado()
+            if fixo:
+                cpf, nome = fixo
+            else:
+                with open('pessoas.json', 'r', encoding='utf-8') as f:
+                    pessoas = json.load(f).get('pessoa', [])
+                pessoa = random.choice(pessoas)
+                nome = pessoa['nome']
+                cpf = pessoa['cpf']
+            print(f'[DEBUG] Pagador do Pix: nome={nome}, cpf=***{str(cpf)[-2:]}')
         except Exception as e:
             print(f'[ERRO] Falha ao ler pessoas.json: {e}')
             bot.send_message(message.chat.id, f'âœ… Erro ao obter dados de pessoa para o Pix: {e}')

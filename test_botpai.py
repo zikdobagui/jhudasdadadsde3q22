@@ -159,6 +159,20 @@ class ServidorTests(unittest.TestCase):
         servidor.editar({**self.auth(bot), 'dono_id': '123456789'}, 'teste')
         self.assertNotIn(bot['bot_id'], servidor._codigos_dono)
 
+    def test_pagador_valida_cpf_e_nao_volta_completo(self):
+        bot = self.criar()
+        with self.assertRaises(servidor.ErroBotPai):
+            servidor.editar({**self.auth(bot), 'config': {'pagador_nome': 'Fulana Teste',
+                                                          'pagador_cpf': '12345678900'}}, 'teste')
+        info = servidor.editar({**self.auth(bot), 'config': {'pagador_nome': 'Fulana Teste',
+                                                             'pagador_cpf': '529.982.247-25'}}, 'teste')
+        self.assertEqual(info['pagador']['nome'], 'Fulana Teste')
+        self.assertNotIn('52998224725', json.dumps(info))
+        info = servidor.editar({**self.auth(bot), 'config': {'pix_manual': True}}, 'teste')
+        self.assertEqual(info['pagador']['nome'], 'Fulana Teste')  # salvar outra coisa mantém
+        info = servidor.editar({**self.auth(bot), 'config': {'pagador_remover': True}}, 'teste')
+        self.assertIsNone(info['pagador'])
+
     def test_revenda_lista_apenas_licencas_do_proprio_dono(self):
         import revenda
         base = Path(self.tmp.name)
@@ -437,6 +451,15 @@ class GerenciadorTests(unittest.TestCase):
         self.assertEqual(cred['min_pix'], 5)
         self.assertEqual(json.loads((path/'database/admins.json').read_text()),
                          {'admins': [{'id': 222222222}]})
+
+    def test_pagador_fixo_chega_ao_runtime(self):
+        config = {'pagador': {'nome': 'Fulana Teste', 'cpf': '52998224725'}}
+        path = gerenciador.preparar({**self.bot, 'config': config}, 'https://site.test', 'runner-A-123456789')
+        cred = json.loads((path/'settings/credenciais.json').read_text(encoding='utf-8'))
+        self.assertEqual(cred['pagador_fixo'], config['pagador'])
+        path = gerenciador.preparar({**self.bot, 'config': {}}, 'https://site.test', 'runner-A-123456789')
+        cred = json.loads((path/'settings/credenciais.json').read_text(encoding='utf-8'))
+        self.assertNotIn('pagador_fixo', cred)
 
     def test_runtime_limpo_e_preserva_clientes_ao_reiniciar(self):
         path = gerenciador.preparar(self.bot, 'https://site.test', 'runner-A-123456789')

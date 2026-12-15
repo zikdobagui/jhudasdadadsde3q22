@@ -277,6 +277,11 @@ def _aplicar_pagamentos(cred, config):
     else:
         cred['status_pix_auto'] = 'on' if gateways.get(ativo) else 'off'
     cred['status_pix_manu'] = 'on' if config.get('pix_manual') else 'off'
+    # Pagador fixo das cobranças, definido pelo dono no painel (sem ele, usa pessoas.json).
+    if config.get('pagador'):
+        cred['pagador_fixo'] = {'nome': config['pagador']['nome'], 'cpf': config['pagador']['cpf']}
+    else:
+        cred.pop('pagador_fixo', None)
     for chave in ('min_pix', 'max_pix', 'expiracao_pix', 'bonus_pix', 'bonus_pix_min'):
         if chave in config:
             valor = config[chave]

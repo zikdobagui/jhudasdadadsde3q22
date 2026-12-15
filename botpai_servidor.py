@@ -297,6 +297,10 @@ def _info(row):
         'config': {k: v for k, v in config.items() if k not in _SEGREDOS},
         'credenciais_configuradas': {k: bool(config.get(k)) for k in ('token_mp', 'pushinpay_token')},
         # Só diz se cada gateway tem credencial salva; as chaves nunca voltam ao navegador.
+        # CPF do pagador só aparece mascarado no painel.
+        'pagador': ({'nome': config['pagador']['nome'],
+                     'cpf': '***.' + config['pagador']['cpf'][3:6] + '.***-' + config['pagador']['cpf'][-2:]}
+                    if config.get('pagador') else None),
         'gateways': [{'id': gw, 'nome': nome, 'campos': list(campos),
                       'configurado': _gateway_completo(gateways, gw),
                       'ativo': gw_ativo == gw}
@@ -563,7 +567,40 @@ GATEWAYS = {
     'virtualpay': ('VirtualPay', ('client_id', 'client_secret')),
     'nexget': ('NexGet', ('authorization', 'api_secret')),
 }
-_SEGREDOS = ('token_mp', 'pushinpay_token', 'gateways')
+_SEGREDOS = ('token_mp', 'pushinpay_token', 'gateways', 'pagador')
+
+
+def _cpf_valido(cpf):
+    if len(cpf) != 11 or not cpf.isdigit() or cpf == cpf[0] * 11:
+        return False
+    for tamanho in (9, 10):
+        soma = sum(int(cpf[i]) * (tamanho + 1 - i) for i in range(tamanho))
+        if (soma * 10 % 11) % 10 != int(cpf[tamanho]):
+            return False
+    return True
+
+
+def _aplicar_pagador(config, entrada):
+    """Nome e CPF usados como pagador nas cobranças PIX (MisticPay/PushinPay)."""
+    nome = re.sub(r'\s+', ' ', str(entrada.get('pagador_nome') or '')).strip()
+    cpf = re.sub(r'\D', '', str(entrada.get('pagador_cpf') or ''))
+    if entrada.get('pagador_remover'):
+        config.pop('pagador', None)
+        return
+    if not nome and not cpf:
+        return  # campos vazios = manter o que já estava salvo
+    atual = dict(config.get('pagador') or {})
+    if nome:
+        if not 3 <= len(nome) <= 80 or not re.fullmatch(r"[A-Za-zÀ-ÿ' .-]+", nome):
+            raise ErroBotPai('Nome do pagador: use só letras (3 a 80 caracteres).')
+        atual['nome'] = nome
+    if cpf:
+        if not _cpf_valido(cpf):
+            raise ErroBotPai('CPF do pagador inválido. Confira os 11 dígitos.')
+        atual['cpf'] = cpf
+    if not atual.get('nome') or not atual.get('cpf'):
+        raise ErroBotPai('Informe o nome e o CPF do pagador.')
+    config['pagador'] = atual
 
 
 def _id_chat(valor, nome):
@@ -588,6 +625,7 @@ def _numero(valor, nome, minimo, maximo):
 
 def _aplicar_config_avancada(config, entrada):
     """Valida e grava admins, canais, PIX e gateways vindos do painel."""
+    _aplicar_pagador(config, entrada)
     if 'admins' in entrada:
         brutos = entrada['admins']
         if isinstance(brutos, str):
