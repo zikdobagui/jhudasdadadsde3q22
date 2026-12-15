@@ -123,12 +123,16 @@ def exportar_pacote(destino):
         (pasta / 'settings').mkdir()
         (pasta / 'botoes').mkdir()
         (pasta / 'bot_pai').mkdir()
-        shutil.copyfile(SOURCE/'settings/credenciais.example.json', pasta/'settings/credenciais.example.json')
+        modelo = json.loads((SOURCE/'settings/credenciais.example.json').read_text(encoding='utf-8-sig'))
+        modelo.update(_emojis_principais())  # pacote de emojis premium dos serviços
+        salvar(pasta/'settings/credenciais.example.json', modelo)
+        if (SOURCE/'settings/player_service_emojis.json').is_file():
+            shutil.copyfile(SOURCE/'settings/player_service_emojis.json', pasta/'settings/player_service_emojis.json')
         shutil.copyfile(SOURCE/'requirements.txt', pasta/'requirements.txt')
         for nome in ('gerenciador.py', 'filho_bootstrap.py', 'cliente.example.json'):
             shutil.copyfile(SOURCE/'bot_pai'/nome, pasta/'bot_pai'/nome)
         for botao in (SOURCE/'botoes').glob('*.txt'):
-            (pasta/'botoes'/botao.name).write_text(botao.stem.replace('_', ' ').upper(), encoding='utf-8')
+            (pasta/'botoes'/botao.name).write_text(_rotulo_botao(botao), encoding='utf-8')
         (pasta/'INICIAR.txt').write_text(
             'Instale Python e execute: python -m pip install -r requirements.txt\n'
             'Baixe sua configuracao individual no painel do Bot Pai.\n'
@@ -141,7 +145,51 @@ def exportar_pacote(destino):
     return destino
 
 
+# Emojis premium (custom emoji) já usados pelo bot principal. Se o dono do bot
+# filho não tiver Telegram Premium, o Telegram mostra o emoji comum de fallback.
+_OK = '<tg-emoji emoji-id="5350486389806868244">✅</tg-emoji>'
+_GLOBO = '<tg-emoji emoji-id="5447410659077661506">🌐</tg-emoji>'
+
 TEXTOS = {
+    'start': ('👋 Olá, <b>{first_name}</b>! Bem-vindo à nossa loja.\n\n'
+              '🍿 Compre streamings de forma automática\n'
+              '💠 Adição de saldo rápida e segura\n\n'
+              '🧾 <b>Seu perfil:</b>\n'
+              '├👤 <b>Nome:</b> {first_name}\n'
+              '├🆔 <b>ID:</b> <code>{id}</code>\n'
+              '└💸 <b>Saldo:</b> R$ {saldo}\n\n'
+              '👇 Escolha uma opção abaixo.'),
+    'perfil': ('👤 <b>Seu perfil</b>\n\n'
+               '├📛 <b>Nome:</b> {full_name}\n'
+               '├🆔 <b>ID:</b> <code>{id}</code>\n'
+               '└💸 <b>Saldo:</b> R$ {saldo}'),
+    'menu_comprar': '🛒 <b>Catálogo</b>\n\n💸 <b>Saldo:</b> R$ {saldo}\n\n👇 Escolha um produto.',
+    'adicionar_saldo': '💠 <b>Adicionar saldo</b>\n\n💸 <b>Saldo atual:</b> R$ {saldo}',
+    'exibir_servico': ('📺 <b>{nome_servico}</b>\n\n📝 {descricao}\n\n'
+                       '💰 <b>Valor:</b> R$ {valor}\n📦 <b>Estoque:</b> {estoque}\n'
+                       '⏳ <b>Duração:</b> {duracao}'),
+    'mensagem_comprou': (f'{_OK} <b>Compra aprovada!</b>\n\n'
+                         '📺 <b>Serviço:</b> {nome}\n'
+                         '💰 <b>Valor:</b> R$ {valor}\n'
+                         '📧 <b>Login:</b> <code>{email}</code>\n'
+                         '🔑 <b>Senha:</b> <code>{senha}</code>\n'
+                         '⏳ <b>Validade:</b> {duracao} dia(s)\n\n'
+                         '📝 {descricao}'),
+    'pix_automatico': ('💠 <b>Pagamento PIX</b>\n\n💰 <b>Valor:</b> R$ {valor}\n'
+                       '📋 <b>Código:</b> <code>{pix_copia_cola}</code>\n🆔 <b>ID:</b> {id_pagamento}'),
+    'pix_manual': '💬 Fale com o suporte da loja para adicionar saldo.',
+    'pagamento_expirado': '⏰ Pagamento {id_pagamento} expirado. Gere outro para continuar.',
+    'pagamento_aprovado': f'{_OK} Pagamento {{id_pagamento}} aprovado: R$ {{valor}}.',
+    'giftcard': '🎁 Gift card resgatado! 💸 Saldo: R$ {saldo}',
+    'alugar_bot': f'{_GLOBO} Entre em contato com o administrador da sua loja.',
+    'categoriasservicos': '📂 Escolha uma categoria.',
+    'pix_gerado_inline': '💠 PIX: {pix_copia_cola}',
+    'aprovado_inline': f'{_OK} Pagamento aprovado.',
+}
+
+# Textos que versões anteriores gravavam nos filhos (sem emoji). Se o arquivo do
+# filho ainda estiver exatamente assim, o dono nunca personalizou: atualizamos.
+TEXTOS_ANTIGOS = {
     'start': 'Olá, {first_name}! Bem-vindo à sua loja.\nEscolha uma opção abaixo.',
     'perfil': '<b>Seu perfil</b>\nNome: {full_name}\nID: {id}\nSaldo: R$ {saldo}',
     'menu_comprar': '<b>Catálogo</b>\nSaldo: R$ {saldo}\nEscolha um produto.',
@@ -158,6 +206,50 @@ TEXTOS = {
     'pix_gerado_inline': 'PIX: {pix_copia_cola}',
     'aprovado_inline': 'Pagamento aprovado.',
 }
+
+# Chaves de credenciais com os pacotes de emojis premium dos serviços (Netflix,
+# HBO etc.). Não são dados particulares da loja principal.
+CHAVES_EMOJI = ('service_emoji_pack_link', 'service_emoji_pack_name',
+                'service_emoji_ids', 'service_emoji_map')
+
+
+def _rotulo_botao(arq):
+    """Rótulo do botão da loja principal, com emoji; sem a marca da loja principal."""
+    try:
+        texto = arq.read_text(encoding='utf-8-sig').strip()
+    except Exception:
+        texto = ''
+    texto = texto.replace('RAMON STORE', 'MINHA LOJA').replace('Ramon Store', 'Minha loja')
+    if not texto or re.search(r'ramon|https?://|t\.me/', texto, re.I):
+        texto = arq.stem.replace('_', ' ').upper()
+    return texto
+
+
+def _aplicar_visual(path):
+    """Emojis nos botões/textos e pacote de emojis premium, sem apagar personalizações."""
+    for arq in (SOURCE / 'botoes').glob('*.txt'):
+        destino = path / 'botoes' / arq.name
+        antigo = arq.stem.replace('_', ' ').upper()
+        atual = destino.read_text(encoding='utf-8-sig').strip() if destino.exists() else None
+        if atual is None or atual == antigo:
+            destino.write_text(_rotulo_botao(arq), encoding='utf-8')
+    for nome, texto in TEXTOS.items():
+        destino = path / 'textos' / (nome + '.txt')
+        atual = destino.read_text(encoding='utf-8-sig') if destino.exists() else None
+        if atual is None or atual.strip() == TEXTOS_ANTIGOS.get(nome, '').strip():
+            destino.write_text(texto, encoding='utf-8')
+    origem = SOURCE / 'settings' / 'player_service_emojis.json'
+    destino = path / 'settings' / 'player_service_emojis.json'
+    if origem.is_file() and not destino.exists():
+        shutil.copyfile(origem, destino)
+
+
+def _emojis_principais():
+    try:
+        principal = json.loads((SOURCE / 'settings' / 'credenciais.json').read_text(encoding='utf-8-sig'))
+    except Exception:
+        return {}
+    return {k: principal[k] for k in CHAVES_EMOJI if principal.get(k)}
 
 
 def preparar(bot, api_url, runner_id):
@@ -176,6 +268,10 @@ def preparar(bot, api_url, runner_id):
         cred.update(stock_api_key=secrets.token_urlsafe(32), token_mp='', user_bot='',
                     bot_reserva_url='', grupo_reserva_url='', grupo_reserva_id=0,
                     bot_reserva_verificacao='off', link_suporte='', gateway_pagamento={})
+    # Pacote de emojis premium dos serviços: só preenche se o filho ainda não tiver.
+    for chave, valor in _emojis_principais().items():
+        if not cred.get(chave):
+            cred[chave] = valor
     config = bot.get('config') or {}
     cred.update({'api-bot': bot['token'], 'id_dono': int(bot['dono_id']),
                  'user_bot': bot['username'], 'botpai_nome_loja': bot['nome_loja'],
@@ -199,11 +295,8 @@ def preparar(bot, api_url, runner_id):
         salvar(path / 'pessoas.json', {'pessoa': []})
         salvar(path / 'settings' / 'notify.json', {'tipo_texto': 0, 'status_notify': 'off', 'id_grupo': int(bot['dono_id'])})
         salvar(path / 'backup_config.json', {'auto_backup_enabled': False})
-        for nome, texto in TEXTOS.items():
-            (path / 'textos' / (nome + '.txt')).write_text(texto, encoding='utf-8')
-        # Só nomes de botões; nenhum conteúdo personalizado da instalação principal.
-        for arq in (SOURCE / 'botoes').glob('*.txt'):
-            (path / 'botoes' / arq.name).write_text(arq.stem.replace('_', ' ').upper(), encoding='utf-8')
+    # Novos e antigos: coloca emojis em botões/textos que o dono não personalizou.
+    _aplicar_visual(path)
     salvar(path / '.instancia.json', {'versao': bot['versao'], 'reiniciar_em': bot.get('reiniciar_em', 0)})
     return path
 
