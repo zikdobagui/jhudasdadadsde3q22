@@ -266,6 +266,65 @@ details.more .inner label:first-child{margin-top:0}
 .kbd{max-width:92%;margin-top:4px;display:grid;gap:4px}
 .pbtn{display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;background:rgba(43,82,120,.7);color:#fff;border-radius:9px;padding:8px;font-size:13px;font-weight:500}
 
+/* Eventos: Natal, caixa surpresa e SAC */
+.navitem .emo{width:18px;flex:none;text-align:center;font-size:15px;line-height:1}
+.nbadge{margin-left:auto;min-width:20px;height:19px;padding:0 6px;border-radius:99px;background:var(--acc);color:var(--ink);font-size:11px;font-weight:700;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}
+.nbadge:empty{display:none}
+.evbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--t3);font-size:12.5px}
+.evpending{display:flex;gap:12px;align-items:flex-start;padding:12px 15px;border-radius:12px;border:1px solid var(--info-b);background:var(--info-bg);color:#cfe1ff;font-size:13px;margin:0 0 18px}
+.evpending b{color:var(--t1)}
+.evpending ul{margin:4px 0 0;padding-left:18px;color:#a9c6f5;font-size:12.5px}
+.spin{width:16px;height:16px;margin-top:1px;border-radius:50%;border:2px solid rgba(106,169,255,.28);border-top-color:var(--info);flex:none;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.evhero{overflow:hidden}
+.evhero:after{content:"";position:absolute;inset:0 0 auto auto;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(255,107,107,.13),transparent 68%);transform:translate(38%,-42%);pointer-events:none}
+.evhero:before{content:"";position:absolute;inset:auto auto 0 0;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(79,209,139,.09),transparent 70%);transform:translate(-40%,45%);pointer-events:none}
+.evhero>*{position:relative;z-index:1}
+.evgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px;align-items:start}
+.evkpis{margin:18px 0}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:16px 0 4px}
+.seg.sm span{padding:6px 10px;font-size:12.5px;gap:6px}
+.evcount{min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--b2);color:var(--t2);font-size:11px;font-weight:700;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}
+.seg input:checked+span .evcount{background:var(--acc);color:var(--ink)}
+.evlist{display:grid;gap:10px;margin-top:14px}
+.evitem{border:1px solid var(--b1);border-radius:14px;background:#0d0f12;padding:14px 16px;min-width:0}
+.evitem.pend{border-color:var(--info-b);background:linear-gradient(180deg,rgba(106,169,255,.05),#0d0f12)}
+.evtop{display:flex;align-items:flex-start;gap:12px;justify-content:space-between}
+.evtop .who{flex:1}
+.evtop .who b{max-width:100%}
+.evtags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.evtxt{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--s2);border:1px solid var(--b1);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px;color:var(--t1)}
+.evresp{margin-top:8px;font-size:12.5px;color:var(--t2);white-space:pre-wrap;overflow-wrap:anywhere;padding:2px 0 2px 10px;border-left:2px solid var(--b3)}
+.evresp b{color:var(--t1)}
+.evacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.evacts .btn.rm{color:#ff9b9b}
+.evmore{display:flex;justify-content:center;margin-top:12px}
+.prizes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:14px}
+.prize{border:1px solid var(--b1);border-radius:14px;padding:14px;background:#0d0f12;display:flex;flex-direction:column;gap:10px;min-width:0}
+.prize.off{opacity:.62}
+.prize.pend{border-color:var(--info-b)}
+.prize .ptop{display:flex;gap:11px;align-items:flex-start}
+.pico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:var(--s3);border:1px solid var(--b2);flex:none}
+.prize .ptop b{display:block;font-size:13.5px;overflow-wrap:anywhere}
+.prize .ptop small{display:block;color:var(--t3)}
+.pstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pstats div{background:var(--s2);border:1px solid var(--b1);border-radius:9px;padding:6px 8px;min-width:0}
+.pstats span{display:block;font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pstats b{display:block;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chance{height:5px;border-radius:99px;background:var(--s3);overflow:hidden}
+.chance i{display:block;height:100%;background:linear-gradient(90deg,#e59a1a,#ffbd45)}
+.prize .pacts{display:flex;gap:6px;margin-top:auto}
+.prize .pacts .btn{flex:1}
+.evprog{margin-top:14px;padding:12px 14px;border:1px solid var(--b1);border-radius:12px;background:#0d0f12}
+.evprog .bar{margin:8px 0 6px}
+.evprog-h{display:flex;justify-content:space-between;gap:10px;font-size:13px}
+.evprog-h span{color:var(--t2);font-variant-numeric:tabular-nums}
+.evprog small{display:block;color:var(--t3)}
+.evprog.run{border-color:var(--info-b)}
+.dlgcount{font-size:12px;color:var(--t3);margin-top:6px}
+dialog.dlg{max-height:calc(100dvh - 24px)}
+dialog.dlg .dlgin{max-height:calc(100dvh - 26px);overflow:auto}
+
 /* Gateways */
 .gwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:14px}
 .gw{border:1px solid var(--b1);border-radius:14px;padding:16px;background:#0d0f12;transition:border-color .15s}
@@ -321,6 +380,7 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
   .ovgrid{grid-template-columns:1fr}
   .three{grid-template-columns:repeat(2,minmax(0,1fr))}
   .msggrid{grid-template-columns:1fr}
+  .evgrid{grid-template-columns:1fr}
   .sticky{position:static}
 }
 @media (max-width:980px){
@@ -388,6 +448,22 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
   .cmd .ci{width:30px;height:30px}
   .cmd .badge{grid-column:2;justify-self:start}
   .hero h1{font-size:30px}
+  .filters{flex-direction:column;align-items:stretch}
+  .filters>*{min-width:0;max-width:100%;width:100%}
+  .filters .seg{overflow-x:auto;scrollbar-width:none}
+  .filters .seg label{flex:none}
+  .filters .seg span{white-space:nowrap}
+  .filters select{flex:1}
+  .evitem{padding:13px 13px}
+  .evtop{flex-wrap:wrap;gap:8px}
+  .evtop .who{flex-basis:100%}
+  .evtop .who b{white-space:normal}
+  .evtags{justify-content:flex-start}
+  .evacts .btn{flex:1}
+  .prizes{grid-template-columns:1fr}
+  .evbar{width:100%;justify-content:space-between}
+  #evAnuncioForm .formactions{flex-wrap:wrap}
+  [data-pane=natal] .toggles .toggle{white-space:normal}
 }
 .lbl-m{display:none}
 @media (prefers-reduced-motion:no-preference){
@@ -442,6 +518,11 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
 <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.9L12 18.5l-1.8-5.8-5.7-1.9L10.2 9Z"/></symbol>
 <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 3.5 7.5 7 11"/><path d="M3.5 7.5H17"/><path d="m17 13 3.5 3.5L17 20"/><path d="M20.5 16.5H7"/></symbol>
 <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+<symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8"/><path d="M12 8v12"/><path d="M12 8c-1.6-3.2-5.2-3.6-5.2-1.3C6.8 8 9 8 12 8Zm0 0c1.6-3.2 5.2-3.6 5.2-1.3C17.2 8 15 8 12 8Z"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15"/><path d="M9.5 7V4.5h5V7"/><path d="m6.5 7 1 13h9l1-13"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+<symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5V19h14V8.5"/><path d="M10 12.5h4"/></symbol>
+<symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></symbol>
 <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9h3.5M2.5 15h3.5M18 9h3.5M18 15h3.5"/></symbol>
 </svg>
 <a class="skip" href="#main">Pular para o conteúdo</a>
@@ -453,6 +534,8 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
       <button class="navitem" type="button" data-tab="overview"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Visão geral</span></button>
       <button class="navitem" type="button" data-tab="clients"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span>Clientes</span></button>
       <button class="navitem" type="button" data-tab="messages"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><span>Mensagens</span></button>
+      <button class="navitem" type="button" data-tab="natal"><span class="emo" aria-hidden="true">🎄</span><span>Natal</span><span class="nbadge" id="navNatalN" aria-label="pedidos pendentes"></span></button>
+      <button class="navitem" type="button" data-tab="sac"><span class="emo" aria-hidden="true">💬</span><span>SAC</span><span class="nbadge" id="navSacN" aria-label="mensagens em aberto"></span></button>
       <button class="navitem" type="button" data-tab="store"><svg class="i" aria-hidden="true"><use href="#i-store"/></svg><span>Loja</span></button>
       <button class="navitem" type="button" data-tab="teamtab"><svg class="i" aria-hidden="true"><use href="#i-mega"/></svg><span>Equipe e canais</span></button>
       <button class="navitem" type="button" data-tab="welcome"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>Boas-vindas</span></button>
@@ -656,6 +739,110 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
           <div class="card" style="margin-top:18px">
             <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><h2>Histórico e fila</h2></div><p>Atualiza sozinho a cada 10 segundos enquanto esta aba está aberta.</p></div><button type="button" class="btn sm" id="cmdReload"><svg class="i sm" aria-hidden="true"><use href="#i-refresh"/></svg>Atualizar</button></div>
             <div id="cmdList" class="cmdlist" style="margin-top:14px"></div>
+          </div>
+        </div>
+
+        <!-- Natal -->
+        <div class="pane" data-pane="natal">
+          <div class="phead"><div><div class="eyebrow">Eventos</div><h1>🎄 Natal</h1><p>Pedidos de presente dos clientes e a caixa surpresa. As ações vão para o seu bot e são aplicadas quando ele sincroniza (a cada ~15 segundos).</p></div><div class="evbar" data-evbar></div></div>
+          <div data-evoffline class="callout warn hide" style="margin:0 0 18px"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><div><b>Seu bot está offline.</b> As ações ficam na fila e são aplicadas quando ele voltar. Os dados abaixo podem estar desatualizados.</div></div>
+          <div data-evpend></div>
+          <div data-evempty class="empty hide"></div>
+          <div data-evbody class="hide">
+            <div class="evgrid">
+              <div class="card evhero">
+                <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-gift"/></svg><h2>Evento de Natal</h2></div><p>Com o evento ligado, os clientes podem pedir um presente pelo bot.</p></div><label class="toggle"><input type="checkbox" id="evNatalOn"><span></span><b id="evNatalOnText">Desligado</b></label></div>
+                <div class="toggles"><label class="toggle"><input type="checkbox" id="evNatalMenu"><span></span>Mostrar “🎄 PEDIR PRESENTE” no menu do bot</label></div>
+                <div id="evNatalKpis" class="kpis evkpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+                <p class="help">Os pedidos aprovados ou recusados avisam o cliente no Telegram na hora.</p>
+              </div>
+              <form id="evAnuncioForm" class="card" novalidate>
+                <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-mega"/></svg><h2>Anúncio de Natal</h2></div><p>Vai para todos os clientes com o botão “🎁 Pedir meu presente”.</p></div></div>
+                <label for="evNatalText">Mensagem do anúncio</label>
+                <textarea id="evNatalText" rows="7" maxlength="1500"></textarea>
+                <div class="counter"><span>HTML do Telegram: &lt;b&gt;, &lt;i&gt;, &lt;u&gt;, &lt;s&gt;, &lt;code&gt;, &lt;a&gt;, &lt;blockquote&gt;.</span><span id="evNatalCount">0 / 1.500</span></div>
+                <div id="evAnuncio"></div>
+                <div class="formactions"><button type="button" class="btn ghost" id="evNatalReset">Texto padrão</button><button type="button" class="btn" id="evNatalSave">Salvar texto</button><button type="submit" class="btn primary" id="evAnunciar"><svg class="i sm" aria-hidden="true"><use href="#i-send"/></svg>Anunciar para todos</button></div>
+              </form>
+            </div>
+
+            <div class="card" style="margin-top:18px">
+              <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-gift"/></svg><h2>Pedidos de presente</h2></div><p>O que cada cliente pediu. Aprove (com ou sem prêmio) ou recuse; o cliente recebe a resposta no bot.</p></div></div>
+              <div class="filters">
+                <div class="seg sm" role="radiogroup" aria-label="Filtrar pedidos">
+                  <label><input type="radio" name="evNatalFiltro" value="pendente" checked><span>Pendentes <i class="evcount" id="evNcPend">0</i></span></label>
+                  <label><input type="radio" name="evNatalFiltro" value="aprovado"><span>Aprovados <i class="evcount" id="evNcApr">0</i></span></label>
+                  <label><input type="radio" name="evNatalFiltro" value="recusado"><span>Recusados <i class="evcount" id="evNcRec">0</i></span></label>
+                  <label><input type="radio" name="evNatalFiltro" value="todos"><span>Todos</span></label>
+                </div>
+                <form class="search" role="search" onsubmit="return false"><svg class="i sm" aria-hidden="true"><use href="#i-search"/></svg><label for="evNatalBusca" class="sr">Buscar pedido</label><input id="evNatalBusca" type="search" placeholder="Buscar por cliente, ID ou pedido" autocomplete="off"></form>
+              </div>
+              <div id="evPedidos" class="evlist"></div>
+            </div>
+
+            <div class="card" style="margin-top:18px">
+              <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg><h2>Caixa surpresa · prêmios</h2></div><p>Ao abrir a caixa, o cliente ganha um prêmio sorteado pela chance de cada um (só os ativos com estoque).</p></div><button type="button" class="btn primary" id="evPremioNovo"><svg class="i sm" aria-hidden="true"><use href="#i-plus"/></svg>Novo prêmio</button></div>
+              <div id="evCaixaKpis" class="kpis evkpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+              <div id="evPremios" class="prizes"></div>
+            </div>
+
+            <div class="evgrid" style="margin-top:18px">
+              <form id="evCaixaForm" class="card" novalidate>
+                <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><h2>Enviar caixas</h2></div><p>O cliente recebe “🎁 Você ganhou uma Caixa Surpresa!” com o botão ABRIR CAIXA.</p></div></div>
+                <span class="lbl" id="evAlvoLbl">Para quem</span>
+                <div class="seg" role="radiogroup" aria-labelledby="evAlvoLbl">
+                  <label><input type="radio" name="evAlvo" value="todos" checked><span>Todos</span></label>
+                  <label><input type="radio" name="evAlvo" value="aleatorio"><span>Aleatórios</span></label>
+                  <label><input type="radio" name="evAlvo" value="cliente"><span>Um cliente</span></label>
+                </div>
+                <div id="evQtdField" class="hide"><label for="evQtd">Quantos clientes sortear</label><input id="evQtd" type="number" inputmode="numeric" min="1" max="5000" step="1" value="10"></div>
+                <div id="evUidField" class="hide"><label for="evUid">ID do cliente no Telegram</label><input id="evUid" inputmode="numeric" placeholder="Ex.: 123456789" autocomplete="off"></div>
+                <label for="evCaixaText">Mensagem junto da caixa (opcional)</label>
+                <textarea id="evCaixaText" rows="3" maxlength="1500" placeholder="🎁 Presente de Natal da loja pra você! Toque em ABRIR CAIXA."></textarea>
+                <div id="evCaixaAviso"></div>
+                <div id="evEnvio"></div>
+                <div class="formactions"><button type="submit" class="btn primary" id="evCaixaSend"><svg class="i sm" aria-hidden="true"><use href="#i-gift"/></svg>Enviar caixas</button></div>
+              </form>
+              <div class="card">
+                <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><h2>Últimas caixas</h2></div><p>Quem recebeu, se já abriu e o que ganhou.</p></div></div>
+                <div id="evUltimas" style="margin-top:14px"></div>
+              </div>
+            </div>
+          </div>
+          <div class="card" style="margin-top:18px">
+            <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><h2>Ações recentes</h2></div><p>O que foi pedido ao bot por este painel e o resultado de cada ação.</p></div></div>
+            <div data-evcmds class="cmdlist" style="margin-top:14px"></div>
+          </div>
+        </div>
+
+        <!-- SAC -->
+        <div class="pane" data-pane="sac">
+          <div class="phead"><div><div class="eyebrow">Atendimento</div><h1>💬 SAC</h1><p>Sugestões e reclamações que os clientes mandam pelo botão “💬 SAC” ou pelo comando /sac. Responda por aqui: o bot entrega a resposta ao cliente.</p></div><div class="evbar" data-evbar></div></div>
+          <div data-evoffline class="callout warn hide" style="margin:0 0 18px"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><div><b>Seu bot está offline.</b> As respostas ficam na fila e são entregues quando ele voltar. Os dados abaixo podem estar desatualizados.</div></div>
+          <div data-evpend></div>
+          <div data-evempty class="empty hide"></div>
+          <div data-evbody class="hide">
+            <div id="evSacKpis" class="kpis" style="margin-bottom:18px"></div>
+            <div class="card">
+              <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg><h2>Mensagens dos clientes</h2></div><p>Cada mensagem tem um protocolo. Os admins também são avisados no Telegram.</p></div><label class="toggle"><input type="checkbox" id="evSacOn"><span></span><b id="evSacOnText">SAC desligado</b></label></div>
+              <div class="filters">
+                <div class="seg sm" role="radiogroup" aria-label="Filtrar por situação">
+                  <label><input type="radio" name="evSacFiltro" value="aberto" checked><span>Abertos <i class="evcount" id="evScAb">0</i></span></label>
+                  <label><input type="radio" name="evSacFiltro" value="respondido"><span>Respondidos <i class="evcount" id="evScResp">0</i></span></label>
+                  <label><input type="radio" name="evSacFiltro" value="arquivado"><span>Arquivados <i class="evcount" id="evScArq">0</i></span></label>
+                  <label><input type="radio" name="evSacFiltro" value="todos"><span>Todos</span></label>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;flex:1;justify-content:flex-end;min-width:0">
+                  <label for="evSacTipo" class="sr">Tipo</label><select id="evSacTipo" style="width:auto;min-width:160px"><option value="">Todos os tipos</option><option value="sugestao">💡 Sugestões</option><option value="reclamacao">⚠️ Reclamações</option></select>
+                  <form class="search" role="search" onsubmit="return false"><svg class="i sm" aria-hidden="true"><use href="#i-search"/></svg><label for="evSacBusca" class="sr">Buscar no SAC</label><input id="evSacBusca" type="search" placeholder="Buscar por cliente, protocolo ou texto" autocomplete="off"></form>
+                </div>
+              </div>
+              <div id="evSacList" class="evlist"></div>
+            </div>
+          </div>
+          <div class="card" style="margin-top:18px">
+            <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><h2>Ações recentes</h2></div><p>Respostas e mudanças pedidas por este painel e o resultado de cada uma.</p></div></div>
+            <div data-evcmds class="cmdlist" style="margin-top:14px"></div>
           </div>
         </div>
 
@@ -1072,6 +1259,7 @@ function showTab(name){
   if(info){
     if(name==='clients'){loadClientes(!!cli.data);loadComandos();}
     if(name==='messages')loadComandos();
+    if(name==='natal'||name==='sac'){renderEventos();evTick();}
   }
 }
 document.querySelectorAll('#nav [data-tab]').forEach(b=>b.onclick=()=>{showTab(b.dataset.tab);if(window.scrollY>200)window.scrollTo({top:0});});
@@ -1160,7 +1348,7 @@ $('cliRows').addEventListener('click',async e=>{
 });
 
 /* ---------- comandos ---------- */
-const TIPO={mensagem:['Mensagem','send'],saldo:['Ajuste de saldo','wallet'],banir:['Banimento','ban'],desbanir:['Desbanimento','checkc'],sincronizar:['Sincronização','refresh']};
+const TIPO={mensagem:['Mensagem','send'],saldo:['Ajuste de saldo','wallet'],banir:['Banimento','ban'],desbanir:['Desbanimento','checkc'],sincronizar:['Sincronização','refresh'],evento:['Evento','gift']};
 const STATUS={pendente:['warn','Na fila'],enviado:['info','Em andamento'],feito:['ok','Concluído'],erro:['bad','Erro']};
 async function sendCommand(body,okText){
   const r=await api('comando',body);
@@ -1172,6 +1360,11 @@ async function sendCommand(body,okText){
 function resultText(c){
   const r=c.resultado;if(r==null||r==='')return '';
   if(typeof r==='string')return r;
+  if(typeof r==='object'&&c.tipo==='evento'){
+    if(r.erro)return String(r.erro);
+    const p=[];if(r.total!=null)p.push('Para '+plural(Number(r.total)||0,'cliente','clientes'));if(r.entregue)p.push('Entregue: '+r.entregue);
+    return p.join(' · ')||(c.status==='feito'?'Feito no bot.':'');
+  }
   if(typeof r==='object'){
     const p=[];
     if(r.enviados!=null||r.total!=null){p.push(int(r.enviados||0)+' enviadas');if(r.falhas)p.push(int(r.falhas)+' falhas');if(r.total!=null)p.push('de '+int(r.total));}
@@ -1192,8 +1385,9 @@ function cmdHtml(c){
 }
 function renderComandos(){
   const empty=(t,p)=>`<div class="empty" style="padding:28px 16px"><div class="emicon">${ico('clock','lg')}</div><h2>${t}</h2><p>${p}</p></div>`;
-  $('cmdList').innerHTML=comandos.length?comandos.map(cmdHtml).join(''):empty('Nenhum envio ainda','As mensagens que você enviar aparecem aqui com o status de entrega.');
-  const acts=comandos.filter(c=>c.tipo!=='mensagem').slice(0,6);
+  const gerais=comandos.filter(c=>c.tipo!=='evento');
+  $('cmdList').innerHTML=gerais.length?gerais.map(cmdHtml).join(''):empty('Nenhum envio ainda','As mensagens que você enviar aparecem aqui com o status de entrega.');
+  const acts=gerais.filter(c=>c.tipo!=='mensagem').slice(0,6);
   $('cliQueue').innerHTML=acts.length?acts.map(cmdHtml).join(''):empty('Nada na fila','Ajustes de saldo, banimentos e sincronizações aparecem aqui.');
 }
 async function loadComandos(){
@@ -1201,7 +1395,7 @@ async function loadComandos(){
   try{
     const d=await api('comandos');
     const list=d.comandos||[];let refreshCli=false;
-    list.forEach(c=>{const old=cmdKnown[c.id];if(cmdLoaded&&old&&old!==c.status&&(c.status==='feito'||c.status==='erro')){if(c.tipo!=='mensagem')refreshCli=true;if(c.status==='erro')toast((TIPO[c.tipo]?.[0]||'Comando')+' falhou'+(resultText(c)?': '+resultText(c):'.'),'err');else if(c.tipo==='mensagem')toast('Envio concluído. '+resultText(c),'ok');}cmdKnown[c.id]=c.status;});
+    list.forEach(c=>{const old=cmdKnown[c.id];if(c.tipo!=='evento'&&cmdLoaded&&old&&old!==c.status&&(c.status==='feito'||c.status==='erro')){if(c.tipo!=='mensagem')refreshCli=true;if(c.status==='erro')toast((TIPO[c.tipo]?.[0]||'Comando')+' falhou'+(resultText(c)?': '+resultText(c):'.'),'err');else if(c.tipo==='mensagem')toast('Envio concluído. '+resultText(c),'ok');}cmdKnown[c.id]=c.status;});
     comandos=list;cmdLoaded=true;renderComandos();
     if(refreshCli&&currentTab==='clients')loadClientes(true);
   }catch(e){
@@ -1209,6 +1403,337 @@ async function loadComandos(){
   }
 }
 $('cmdReload').onclick=loadComandos;
+
+/* ---------- eventos: Natal, caixa surpresa e SAC (comando 'evento' + retrato do bot) ---------- */
+const ev={data:null,ts:null,online:false,comandos:[],pend:{},known:{},loaded:false,loading:false,err:'',timer:null,dirty:{natal:false,caixa:false},limite:{natal:30,sac:30}};
+const NATAL_PADRAO='🎄 <b>O Natal chegou!</b>\n\nEste ano o Papai Noel passa por aqui também. 🎅\nToque no botão abaixo e conte o que você gostaria de ganhar: vamos escolher alguns pedidos para realizar! 🎁\n\n✨ Boas festas e obrigado por estar com a gente!';
+const PREMIO={saldo:['💰','Saldo'],gift:['🎟️','Gift card'],cupom:['🏷️','Cupom'],desconto:['💸','Desconto'],produto:['📦','Produto']};
+const ABERTO=s=>s==='pendente'||s==='enviado';
+function evOn(){return currentTab==='natal'||currentTab==='sac';}
+function evActive(){return !!info&&!document.hidden&&evOn()&&!$('panel').classList.contains('hide');}
+function ago(v){const t=toTs(v);if(t==null)return null;const s=Math.max(0,Math.round((now()-t)/1000));if(s<45)return '';const m=Math.round(s/60);if(m<60)return m+' min';const h=Math.round(m/60);if(h<24)return h+' h';const d=Math.round(h/24);return d+(d>1?' dias':' dia');}
+function evAge(){if(!ev.ts)return 'Ainda sem dados do bot';const a=ago(ev.ts);return a?'Dados de '+a+' atrás':'Dados atualizados agora';}
+function evOpen(){return ev.comandos.filter(c=>ABERTO(c.status));}
+function evPendKey(key){return Object.entries(ev.pend).some(([id,p])=>p.key===key&&ev.comandos.some(c=>String(c.id)===id&&ABERTO(c.status)));}
+function num(v){const n=parseFloat(String(v??'').replace(',','.'));return Number.isFinite(n)?n:NaN;}
+function premioTexto(p){
+  if(p==null||p==='')return '';
+  if(typeof p!=='object')return String(p);
+  const t=PREMIO[p.tipo]||['🎁',p.tipo||'Prêmio'];
+  let v='';
+  if(p.tipo==='saldo'||p.tipo==='gift')v=money(p.valor);
+  else if(p.tipo==='desconto')v=int(p.valor)+'% de volta na próxima compra'+(p.valor_max?' (até '+money(p.valor_max)+')':'');
+  return t[0]+' '+(p.titulo||t[1])+(v&&!String(p.titulo||'').includes(v)?' · '+v:'');
+}
+
+/* barra "online · dados de X atrás · atualizar" (montada uma vez, depois só o texto muda) */
+function evBars(){
+  document.querySelectorAll('[data-evbar]').forEach(el=>{
+    if(!el.firstChild){el.innerHTML='<span class="badge" data-k="on">—</span><span data-k="age" aria-live="polite"></span><button type="button" class="btn sm" data-k="btn">'+ico('refresh')+'Atualizar</button>';el.querySelector('[data-k=btn]').onclick=async e=>{const b=e.currentTarget;b.disabled=true;await loadEventos();b.disabled=false;};}
+    const on=el.querySelector('[data-k=on]');on.className='badge '+(ev.online?'ok':'bad');on.textContent=ev.online?'Bot online':'Bot offline';
+    el.querySelector('[data-k=age]').textContent=evAge();
+  });
+}
+
+/* carregar e acompanhar */
+async function loadEventos(quiet){
+  if(!auth||!info||ev.loading)return;
+  ev.loading=true;
+  try{
+    const d=await api('eventos');
+    ev.err='';ev.online=!!d.online;ev.ts=d.atualizado_em||null;
+    if(d.eventos&&typeof d.eventos==='object')ev.data=d.eventos;
+    const list=Array.isArray(d.comandos)?d.comandos:[];
+    list.forEach(c=>{const p=ev.pend[c.id],old=ev.known[c.id];if(!ABERTO(c.status)&&(p||(ev.loaded&&old&&ABERTO(old))))evDone(c,p);ev.known[c.id]=c.status;});
+    ev.comandos=list;ev.loaded=true;
+  }catch(e){
+    if(e.status===401&&!auth.chave){donoLoginError(auth.bot_id);return;}
+    ev.err=e.message;if(!quiet&&ev.data)toast(e.message,'err');
+  }finally{ev.loading=false;}
+  renderEventos();
+}
+function evDone(c,p){
+  const r=c.resultado&&typeof c.resultado==='object'?c.resultado:{};
+  delete ev.pend[c.id];
+  if(c.status==='erro'){toast((p?.label||c.resumo||'Ação')+': '+(r.erro||'o bot não conseguiu concluir.'),'err');return;}
+  toast(p?.ok?p.ok(r):(c.resumo||'Ação')+': concluído.','ok');
+}
+function evTick(){
+  clearTimeout(ev.timer);ev.timer=null;
+  if(!evActive())return;  // sem polling com a aba escondida ou fora de Natal/SAC
+  loadEventos(true).finally(()=>{if(evActive()){clearTimeout(ev.timer);ev.timer=setTimeout(evTick,evOpen().length?5000:15000);}});
+}
+async function sendEvento(acao,dados,{label,key,ok}={}){
+  const r=await api('comando',{tipo:'evento',acao,dados});
+  if(r.comando){ev.pend[r.comando.id]={label:label||r.comando.resumo,key,ok};ev.known[r.comando.id]=r.comando.status;ev.comandos=[r.comando,...ev.comandos.filter(c=>c.id!==r.comando.id)];}
+  toast(ev.online?'Enviado ao bot, aguardando…':'Na fila: o bot aplica quando ficar online.','info');
+  renderEventos();
+  clearTimeout(ev.timer);ev.timer=setTimeout(evTick,4000);
+  return r;
+}
+
+/* render geral */
+function renderEventos(){
+  evBars();
+  document.querySelectorAll('[data-evoffline]').forEach(el=>el.classList.toggle('hide',!info||ev.online||!ev.loaded));
+  const open=evOpen();
+  const pend=open.length?'<div class="evpending" role="status"><span class="spin" aria-hidden="true"></span><div><b>Enviado ao bot, aguardando…</b> '+(ev.online?'Ele confere a fila a cada ~15 segundos.':'O bot está offline: as ações rodam quando ele voltar.')+'<ul>'+open.slice(0,4).map(c=>'<li>'+esc(c.resumo||'Ação')+'</li>').join('')+(open.length>4?'<li>e mais '+int(open.length-4)+'…</li>':'')+'</ul></div></div>':'';
+  document.querySelectorAll('[data-evpend]').forEach(el=>el.innerHTML=pend);
+  const cmds=ev.comandos.slice(0,10);
+  const cmdsHtml=cmds.length?cmds.map(cmdHtml).join(''):'<div class="empty" style="padding:24px 16px"><div class="emicon">'+ico('clock','lg')+'</div><h2>Nada por aqui ainda</h2><p>As ações que você fizer nas abas Natal e SAC aparecem aqui com o resultado do bot.</p></div>';
+  document.querySelectorAll('[data-evcmds]').forEach(el=>el.innerHTML=cmdsHtml);
+  const tem=!!ev.data;
+  document.querySelectorAll('[data-evbody]').forEach(el=>el.classList.toggle('hide',!tem));
+  document.querySelectorAll('[data-evempty]').forEach(el=>{el.classList.toggle('hide',tem);if(!tem)el.innerHTML=evEmptyHtml();});
+  const n=ev.data?.natal?.contagem?.pendente,s=ev.data?.sac?.contagem?.aberto;
+  $('navNatalN').textContent=n>0?(n>99?'99+':String(n)):'';$('navSacN').textContent=s>0?(s>99?'99+':String(s)):'';
+  if(!tem)return;
+  try{renderNatal();renderCaixa();renderSac();}catch(e){console.error(e);}
+}
+function evEmptyHtml(){
+  let t,p;
+  if(!ev.loaded&&!ev.err){t='Carregando…';p='Buscando os dados de eventos do seu bot.';}
+  else if(ev.err){t='Não foi possível carregar';p=esc(ev.err);}
+  else if(!ev.online){t='Bot offline';p='Os pedidos de Natal, a caixa surpresa e o SAC aparecem aqui quando o bot estiver <b>online</b>. Ligue o bot na aba Visão geral.';}
+  else{t='Aguardando o bot';p='O bot envia esses dados até 1 minuto depois de ligar. Se não aparecer, ele precisa ser atualizado para a versão com Natal e SAC (reinicie o bot pela Visão geral).';}
+  return '<div class="emicon">'+(ev.loaded||ev.err?ico(ev.err?'alert':'clock','lg'):'<span class="spin" style="width:22px;height:22px"></span>')+'</div><h2>'+t+'</h2><p>'+p+'</p>';
+}
+function setToggle(id,val,key){const el=$(id);const p=evPendKey(key);el.disabled=p;if(!p)el.checked=!!val;return el.checked;}
+function kpiHtml(items){return items.map(k=>`<div class="kpi${k.a?' accent':''}"><div class="kh"><span>${esc(k.l)}</span>${k.e?'<span aria-hidden="true">'+k.e+'</span>':''}</div><b>${esc(k.v)}</b>${k.s?'<small>'+esc(k.s)+'</small>':''}</div>`).join('');}
+function progHtml(p,nome){
+  if(!p||(!p.rodando&&!Number(p.total)))return '';
+  const ok=Number(p.ok)||0,fa=Number(p.falha)||0,tot=Number(p.total)||0,pct=tot?Math.min(100,(ok+fa)/tot*100):0;
+  return `<div class="evprog${p.rodando?' run':''}"><div class="evprog-h"><b>${p.rodando?(p.rodando&&ev.online?'<span class="spin" style="display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:6px"></span>':'')+esc(nome)+' em andamento':'Último '+esc(nome.toLowerCase())}</b><span>${int(ok+fa)} / ${int(tot)}</span></div><div class="bar" role="progressbar" aria-label="Progresso: ${esc(nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct}%"></i></div><small>${int(ok)} entregues${fa?' · '+int(fa)+' falhas (cliente bloqueou o bot)':''}${p.em?' · '+esc(rel(p.em)):''}</small></div>`;
+}
+function whoHtml(x){const nome=x.nome||'Sem nome',ini=(String(nome).trim()[0]||'?').toUpperCase();return `<div class="who"><span class="av" aria-hidden="true">${esc(ini)}</span><div style="min-width:0"><b>${esc(nome)}</b><small>${x.username?'@'+esc(String(x.username).replace(/^@/,''))+' · ':''}ID ${esc(x.user_id??'—')}</small></div></div>`;}
+function filtrar(list,busca,campos){if(!busca)return list;const q=busca.toLowerCase();return list.filter(x=>campos.some(c=>String(x[c]??'').toLowerCase().includes(q)));}
+function maisHtml(total,limite,qual){return total>limite?`<div class="evmore"><button type="button" class="btn sm" data-mais="${qual}">Mostrar mais (${int(total-limite)})</button></div>`:'';}
+
+/* Natal */
+function renderNatal(){
+  const cf=ev.data.config||{},n=ev.data.natal||{},ct=n.contagem||{};
+  const on=setToggle('evNatalOn',cf.natal_ativo,'cfg:natal_ativo');$('evNatalOnText').textContent=on?'Ligado':'Desligado';
+  setToggle('evNatalMenu',cf.natal_botao_menu,'cfg:natal_botao_menu');
+  if(!ev.dirty.natal&&document.activeElement!==$('evNatalText')){$('evNatalText').value=cf.natal_texto||NATAL_PADRAO;natalCount();}
+  const an=n.anuncio||{};
+  $('evAnuncio').innerHTML=progHtml(an,'Anúncio');
+  const anPend=evPendKey('natal_anunciar');
+  $('evAnunciar').disabled=!!an.rodando||anPend;$('evAnunciar').title=an.rodando?'Um anúncio já está em andamento.':'';
+  $('evNatalKpis').innerHTML=kpiHtml([{l:'Pendentes',v:int(ct.pendente||0),e:'⏳',a:true},{l:'Aprovados',v:int(ct.aprovado||0),e:'✅'},{l:'Recusados',v:int(ct.recusado||0),e:'✖️'}]);
+  $('evNcPend').textContent=int(ct.pendente||0);$('evNcApr').textContent=int(ct.aprovado||0);$('evNcRec').textContent=int(ct.recusado||0);
+  const filtro=document.querySelector('input[name=evNatalFiltro]:checked').value;
+  let list=(n.pedidos||[]).filter(p=>filtro==='todos'||p.status===filtro);
+  list=filtrar(list,$('evNatalBusca').value.trim(),['nome','username','user_id','desejo','id']);
+  const ST={pendente:['warn','Pendente'],aprovado:['ok','Aprovado'],recusado:['bad','Recusado']};
+  if(!list.length){$('evPedidos').innerHTML=`<div class="empty" style="padding:28px 16px"><div class="emicon">🎁</div><h2>${$('evNatalBusca').value.trim()?'Nada encontrado':filtro==='pendente'?'Nenhum pedido pendente':'Nenhum pedido aqui'}</h2><p>${on?'Quando os clientes pedirem presentes pelo bot, os pedidos aparecem aqui.':'Ligue o evento e faça o anúncio para os clientes começarem a pedir.'}</p></div>`;return;}
+  const total=list.length;list=list.slice(0,ev.limite.natal);
+  $('evPedidos').innerHTML=list.map(p=>{
+    const s=ST[p.status]||['',p.status||'—'],pend=evPendKey('natal:'+p.id),pr=premioTexto(p.premio);
+    return `<div class="evitem${pend?' pend':''}"><div class="evtop">${whoHtml(p)}<div class="evtags"><span class="badge ${s[0]}">${esc(s[1])}</span><span class="badge nodot" title="${esc(fmtDate(p.criado_em))}">${esc(rel(p.criado_em))}</span></div></div>
+<div class="evtxt">${esc(p.desejo||'')}</div>${p.resposta?`<div class="evresp"><b>Resposta:</b> ${esc(p.resposta)}</div>`:''}${pr?`<div class="evresp"><b>Prêmio:</b> ${esc(pr)}</div>`:''}
+<div class="evacts">${pend?'<span class="badge info"><span class="spin" style="width:11px;height:11px;border-width:2px"></span>Aguardando o bot…</span>':(p.status==='pendente'?`<button type="button" class="btn sm ok" data-ev="aprovar" data-id="${esc(p.id)}">${ico('check')}Aprovar</button><button type="button" class="btn sm" data-ev="recusar" data-id="${esc(p.id)}">${ico('x')}Recusar</button>`:'')+`<button type="button" class="btn sm ghost rm" data-ev="remover" data-id="${esc(p.id)}" aria-label="Remover pedido de ${esc(p.nome||p.user_id)}">${ico('trash')}Remover</button>`}</div></div>`;
+  }).join('')+maisHtml(total,ev.limite.natal,'natal');
+}
+function natalCount(){const n=$('evNatalText').value.length;$('evNatalCount').textContent=int(n)+' / 1.500';$('evNatalCount').className=n>1500?'over':'';}
+$('evNatalText').addEventListener('input',()=>{ev.dirty.natal=true;natalCount();});
+$('evNatalReset').onclick=()=>{$('evNatalText').value=NATAL_PADRAO;ev.dirty.natal=true;natalCount();};
+function natalTextoOk(){const t=$('evNatalText').value.trim();if(!t)throw new Error('Escreva a mensagem do anúncio.');if(t.length>1500)throw new Error('A mensagem passou de 1.500 caracteres.');return t;}
+$('evNatalSave').onclick=async()=>{const b=$('evNatalSave');b.disabled=true;try{const t=natalTextoOk();await sendEvento('config',{natal_texto:t},{label:'Salvar texto do anúncio',ok:()=>{ev.dirty.natal=false;return 'Texto do anúncio salvo.';}});}catch(e){message(e.message,true);}finally{b.disabled=false;}};
+$('evAnuncioForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{
+  const t=natalTextoOk(),cf=ev.data?.config||{};
+  const n=cli.data?.resumo?.clientes??info?.clientes_resumo?.clientes;
+  const ok=await ask({title:'Anunciar o Natal para todos?',text:'A mensagem vai para '+(n!=null?plural(Number(n),'cliente','clientes'):'todos os clientes')+' com o botão “🎁 Pedir meu presente”. Depois de começar, não dá para desfazer.'+(cf.natal_ativo?'':'\n\nO evento está desligado: ele será ligado para os clientes poderem pedir.')+(ev.online?'':'\n\nO bot está offline: o envio começa quando ele ligar.'),ok:'Anunciar para todos',icon:'mega'});
+  if(!ok)return;
+  if(!cf.natal_ativo)await sendEvento('config',{natal_ativo:true,natal_texto:t},{label:'Ligar o evento de Natal',key:'cfg:natal_ativo',ok:()=>'Evento de Natal ligado.'});
+  await sendEvento('natal_anunciar',{texto:t},{label:'Anúncio de Natal',key:'natal_anunciar',ok:r=>'Anúncio de Natal iniciado'+(r.total!=null?' para '+plural(r.total,'cliente','clientes'):'')+'. Acompanhe o progresso aqui.'});
+});};
+['evNatalOn','evNatalMenu'].forEach(id=>$(id).addEventListener('change',async()=>{
+  const el=$(id),campo=id==='evNatalOn'?'natal_ativo':'natal_botao_menu',v=el.checked;
+  if(id==='evNatalOn')$('evNatalOnText').textContent=v?'Ligado':'Desligado';
+  try{await sendEvento('config',{[campo]:v},{key:'cfg:'+campo,label:campo==='natal_ativo'?(v?'Ligar o Natal':'Desligar o Natal'):(v?'Mostrar botão no menu':'Esconder botão do menu'),ok:()=>campo==='natal_ativo'?(v?'Evento de Natal ligado.':'Evento de Natal desligado.'):(v?'Botão “🎄 PEDIR PRESENTE” no menu.':'Botão de Natal fora do menu.')});}
+  catch(e){el.checked=!v;message(e.message,true);}
+  renderEventos();
+}));
+document.querySelectorAll('input[name=evNatalFiltro]').forEach(r=>r.onchange=()=>{ev.limite.natal=30;renderEventos();});
+$('evNatalBusca').addEventListener('input',()=>{ev.limite.natal=30;renderEventos();});
+
+/* campos de prêmio (aprovar pedido e cadastro da caixa) */
+const PT_OPTS='<option value="saldo">💰 Saldo na loja</option><option value="gift">🎟️ Gift card</option><option value="cupom">🏷️ Cupom / texto livre</option><option value="desconto">💸 Desconto na próxima compra</option><option value="produto">📦 Produto</option>';
+function premioCampos(p={},modo){
+  const v=x=>x==null?'':esc(x);
+  return `<div data-pt="saldo gift desconto"><label for="dlgValor" data-lv>Valor</label><input id="dlgValor" name="valor" type="number" inputmode="decimal" step="0.01" min="0" value="${v(p.valor)}"></div>
+<div data-pt="desconto"><label for="dlgMax">Limite do desconto (R$)</label><input id="dlgMax" name="valor_max" type="number" inputmode="decimal" step="0.01" min="0" placeholder="50" value="${v(p.valor_max)}"><p class="help">O cliente recebe a porcentagem da próxima compra de volta como saldo, até esse limite.</p></div>
+<div data-pt="${modo==='premio'?'saldo gift cupom desconto produto':'cupom produto'}"><label for="dlgTitulo" data-lt>Título</label><input id="dlgTitulo" name="titulo" maxlength="60" value="${v(p.titulo)}"></div>
+<div data-pt="cupom produto"><label for="dlgTexto" data-lx>Texto</label><textarea id="dlgTexto" name="texto" rows="4"></textarea><p class="dlgcount" data-cnt></p></div>`;
+}
+function premioBind(root,sel,modo,atual){
+  const up=()=>{
+    const t=sel.value;
+    root.querySelectorAll('[data-pt]').forEach(d=>d.classList.toggle('hide',!t||!d.dataset.pt.split(' ').includes(t)));
+    const lv=root.querySelector('[data-lv]');if(lv)lv.textContent=t==='desconto'?'Desconto (%) · 1 a 90':t==='gift'?'Valor do gift card (R$)':'Valor em saldo (R$)';
+    const lt=root.querySelector('[data-lt]');if(lt)lt.textContent=t==='produto'?'Nome do produto':modo==='premio'?'Título mostrado ao cliente (opcional)':'Título (opcional)';
+    const lx=root.querySelector('[data-lx]'),ta=root.querySelector('[name=texto]');
+    if(lx){lx.textContent=t==='cupom'?'Código ou instruções do cupom':modo==='premio'?'Estoque: uma unidade por linha (login, chave ou link)':'O que entregar (login, chave ou link)';ta.rows=t==='produto'&&modo==='premio'?7:3;ta.placeholder=t==='cupom'?'NATAL10 · 10% off no site':t==='produto'&&modo==='premio'?(atual?.id?'Deixe vazio para manter as '+int(atual.estoque||0)+' unidades atuais.\n':'')+'email1@x.com:senha1\nemail2@x.com:senha2':'email@x.com:senha';}
+    const est=root.querySelector('[data-est]');if(est)est.classList.toggle('hide',t==='produto');
+    cnt();
+  };
+  const cnt=()=>{const c=root.querySelector('[data-cnt]'),ta=root.querySelector('[name=texto]');if(!c||!ta)return;if(sel.value==='produto'&&modo==='premio'){const n=ta.value.split('\n').filter(l=>l.trim()).length;c.textContent=n?plural(n,'unidade','unidades')+' no estoque':(atual?.id?'Vazio: mantém o estoque atual.':'Nenhuma unidade ainda.');}else c.textContent='';};
+  sel.addEventListener('change',up);root.querySelector('[name=texto]')?.addEventListener('input',cnt);up();
+}
+function premioMontar(v,tipo,modo,atual){
+  const p={tipo};
+  const titulo=String(v.titulo||'').trim();
+  if(tipo==='saldo'||tipo==='gift'){const n=num(v.valor);if(!(n>=0.01&&n<=1000))return 'O valor deve ser de R$ 0,01 a R$ 1.000,00.';p.valor=Math.round(n*100)/100;}
+  if(tipo==='desconto'){const n=num(v.valor);if(!(n>=1&&n<=90))return 'O desconto deve ser de 1% a 90%.';p.valor=Math.round(n);if(String(v.valor_max||'').trim()){const m=num(v.valor_max);if(!(m>0&&m<=1000))return 'O limite do desconto deve ser de R$ 0,01 a R$ 1.000,00.';p.valor_max=Math.round(m*100)/100;}}
+  const texto=String(v.texto||'');
+  if(tipo==='cupom'){if(!texto.trim())return 'Escreva o código ou as instruções do cupom.';if(texto.length>1000)return 'O cupom passou de 1.000 caracteres.';p.texto=texto.trim();}
+  if(tipo==='produto'){
+    if(!titulo)return 'Informe o nome do produto.';
+    const linhas=texto.split('\n').map(l=>l.trim()).filter(Boolean);
+    if(modo==='premio'){if(linhas.length)p.texto=linhas.join('\n');else if(!atual?.id)return 'Coloque pelo menos uma unidade (uma por linha).';}
+    else{if(!linhas.length)return 'Informe o que será entregue ao cliente.';p.texto=linhas.join('\n');}
+    if(p.texto&&new Blob([p.texto]).size>110000)return 'Estoque grande demais para enviar de uma vez (máx. ~110 KB). Divida em mais de um prêmio.';
+  }
+  if(titulo)p.titulo=titulo.slice(0,60);
+  return p;
+}
+
+$('evPedidos').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-ev]');if(!b)return;
+  const id=b.dataset.id,p=(ev.data?.natal?.pedidos||[]).find(x=>String(x.id)===id);if(!p)return;
+  const nome=p.nome||('ID '+p.user_id),idv=uidVal(id);
+  try{
+    if(b.dataset.ev==='aprovar'){
+      let premio=null;
+      const pr=ask({title:'Aprovar o pedido de '+nome+'?',text:'Pedido: “'+String(p.desejo||'').slice(0,160)+'”',icon:'gift',ok:'Aprovar pedido',
+        body:'<label for="dlgMsg">Mensagem para o cliente (opcional)</label><textarea id="dlgMsg" name="mensagem" rows="3" maxlength="1500" placeholder="🎅 Seu pedido de Natal foi aprovado!"></textarea><label for="dlgPt">Prêmio (opcional)</label><select id="dlgPt" name="ptipo"><option value="">Sem prêmio</option>'+PT_OPTS+'</select>'+premioCampos({},'pedido'),
+        validate:v=>{if(String(v.mensagem||'').length>1500)return 'A mensagem passou de 1.500 caracteres.';if(!v.ptipo){premio=null;return '';}const r=premioMontar(v,v.ptipo,'pedido');if(typeof r==='string')return r;premio=r;return '';}});
+      premioBind($('dlgBody'),$('dlgPt'),'pedido');
+      const v=await pr;if(!v)return;
+      const dados={id:idv,decisao:'aprovar'};if(String(v.mensagem||'').trim())dados.mensagem=v.mensagem.trim();if(premio)dados.premio=premio;
+      await sendEvento('natal_responder',dados,{key:'natal:'+id,label:'Aprovar pedido de '+nome,ok:r=>'Pedido de '+nome+' aprovado'+(r.entregue?' · entregue: '+r.entregue:'')+'.'});
+    }else if(b.dataset.ev==='recusar'){
+      const v=await ask({title:'Recusar o pedido de '+nome+'?',text:'O cliente é avisado no bot.',icon:'x',danger:true,ok:'Recusar pedido',body:'<label for="dlgMsg">Mensagem para o cliente (opcional)</label><textarea id="dlgMsg" name="mensagem" rows="3" maxlength="1500" placeholder="Infelizmente não conseguimos atender este pedido, mas obrigado por participar! 🎄"></textarea>',validate:v=>String(v.mensagem||'').length>1500?'A mensagem passou de 1.500 caracteres.':''});
+      if(!v)return;
+      const dados={id:idv,decisao:'recusar'};if(String(v.mensagem||'').trim())dados.mensagem=v.mensagem.trim();
+      await sendEvento('natal_responder',dados,{key:'natal:'+id,label:'Recusar pedido de '+nome,ok:()=>'Pedido de '+nome+' recusado.'});
+    }else if(b.dataset.ev==='remover'){
+      if(!(await ask({title:'Remover o pedido de '+nome+'?',text:'O pedido sai da lista. O cliente não é avisado.',icon:'trash',danger:true,ok:'Remover'})))return;
+      await sendEvento('natal_remover',{id:idv},{key:'natal:'+id,label:'Remover pedido de '+nome,ok:()=>'Pedido removido.'});
+    }
+  }catch(err){message(err.message,true);}
+});
+
+/* caixa surpresa */
+function renderCaixa(){
+  const c=ev.data.caixa||{},premios=c.premios||[];
+  const ativos=premios.filter(p=>p.ativo&&(p.estoque==null||Number(p.estoque)>0));
+  $('evCaixaKpis').innerHTML=kpiHtml([{l:'Caixas enviadas',v:int(c.enviadas||0),e:'📨'},{l:'Caixas abertas',v:int(c.abertas||0),e:'🎉',a:true,s:c.enviadas?Math.round((c.abertas||0)/c.enviadas*100)+'% abriram':''},{l:'Prêmios ativos',v:int(ativos.length),e:'🎁',s:'de '+int(premios.length)+' cadastrados'}]);
+  $('evPremios').innerHTML=premios.length?premios.map(p=>{
+    const t=PREMIO[p.tipo]||['🎁',p.tipo],pend=evPendKey('premio:'+p.id),semEstoque=p.estoque!=null&&Number(p.estoque)<=0;
+    const chance=Number(p.chance_pct)||0;
+    let val='';if(p.tipo==='saldo'||p.tipo==='gift')val=money(p.valor);else if(p.tipo==='desconto')val=int(p.valor)+'%'+(p.valor_max?' até '+money(p.valor_max):'');else if(p.tipo==='cupom')val='Texto/código';else if(p.tipo==='produto')val='1 unidade';
+    return `<div class="prize${p.ativo?'':' off'}${pend?' pend':''}"><div class="ptop"><span class="pico" aria-hidden="true">${t[0]}</span><div style="min-width:0;flex:1"><b>${esc(p.titulo||t[1])}</b><small>${esc(t[1])}${val?' · '+esc(val):''}</small></div>${pend?'<span class="badge info">Aguardando</span>':p.ativo?(semEstoque?'<span class="badge warn">Sem estoque</span>':'<span class="badge ok">Ativo</span>'):'<span class="badge">Pausado</span>'}</div>
+<div class="pstats"><div><span>Chance</span><b>${p.ativo&&!semEstoque?chance.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—'}</b></div><div><span>Estoque</span><b>${p.estoque==null?'∞':int(p.estoque)}</b></div><div><span>Entregues</span><b>${int(p.entregues||0)}</b></div></div>
+<div class="chance" aria-hidden="true"><i style="width:${p.ativo&&!semEstoque?Math.min(100,chance):0}%"></i></div>
+<div class="pacts"><button type="button" class="btn sm" data-pr="edit" data-id="${esc(p.id)}"${pend?' disabled':''}>${ico('edit')}Editar</button><button type="button" class="btn sm" data-pr="toggle" data-id="${esc(p.id)}"${pend?' disabled':''}>${p.ativo?'Pausar':'Ativar'}</button><button type="button" class="btn sm icon ghost rm" data-pr="remover" data-id="${esc(p.id)}" aria-label="Remover prêmio ${esc(p.titulo||t[1])}" title="Remover"${pend?' disabled':''}>${ico('trash')}</button></div></div>`;
+  }).join(''):'<div class="empty" style="grid-column:1/-1;padding:28px 16px"><div class="emicon">🎁</div><h2>Nenhum prêmio ainda</h2><p>Cadastre os prêmios que podem sair na caixa: saldo, gift card, cupom, desconto ou produto. A chance de cada um vem do peso.</p><button type="button" class="btn primary" data-pr="novo">'+ico('plus')+'Cadastrar primeiro prêmio</button></div>';
+  $('evCaixaAviso').innerHTML=ativos.length?'':'<div class="callout warn">'+ico('alert','')+'<div>Cadastre pelo menos um <b>prêmio ativo com estoque</b> antes de enviar caixas.</div></div>';
+  const env=c.envio||{};
+  $('evEnvio').innerHTML=progHtml(env,'Envio de caixas');
+  $('evCaixaSend').disabled=!ativos.length||!!env.rodando||evPendKey('caixa_enviar');
+  if(!ev.dirty.caixa&&document.activeElement!==$('evCaixaText'))$('evCaixaText').value=ev.data.config?.caixa_texto||'';
+  const ult=c.ultimas||[];
+  $('evUltimas').innerHTML=ult.length?'<div class="tablewrap"><table><caption class="sr">Últimas caixas enviadas</caption><thead><tr><th scope="col">Cliente</th><th scope="col">Situação</th><th scope="col">Prêmio</th><th scope="col">Enviada</th></tr></thead><tbody>'+ult.map(x=>`<tr><td class="cli-main"><div class="who"><span class="av" aria-hidden="true">${esc((String(x.nome||'?').trim()[0]||'?').toUpperCase())}</span><div style="min-width:0"><b>${esc(x.nome||'Sem nome')}</b><small>ID ${esc(x.user_id)}</small></div></div></td><td data-label="Situação">${x.status==='aberta'?'<span class="badge ok">Aberta</span>':'<span class="badge warn">Fechada</span>'}</td><td data-label="Prêmio" style="white-space:normal">${x.premio_titulo?esc(x.premio_titulo):'<span style="color:var(--t3)">—</span>'}</td><td data-label="Enviada" title="${esc(fmtDate(x.criado_em))}">${esc(rel(x.criado_em))}${x.aberto_em?'<small style="display:block;color:var(--t3)">aberta '+esc(rel(x.aberto_em))+'</small>':''}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty" style="padding:26px 16px"><div class="emicon">📦</div><h2>Nenhuma caixa enviada</h2><p>As caixas enviadas aparecem aqui com o prêmio de quem já abriu.</p></div>';
+}
+async function premioModal(p){
+  const editar=!!p;p=p||{tipo:'saldo',peso:10,ativo:true};
+  let montado=null;
+  const pr=ask({title:editar?'Editar prêmio':'Novo prêmio da caixa',text:editar?'':'A chance de cada prêmio é o peso dele dividido pela soma dos pesos dos prêmios ativos.',icon:'gift',ok:editar?'Salvar prêmio':'Cadastrar prêmio',
+    body:'<label for="dlgPt">Tipo</label><select id="dlgPt" name="ptipo"'+(editar?' disabled':'')+'>'+PT_OPTS+'</select>'+premioCampos(p,'premio')+
+      '<div class="two"><div><label for="dlgPeso">Peso (chance) · 1 a 1000</label><input id="dlgPeso" name="peso" type="number" inputmode="numeric" min="1" max="1000" step="1" value="'+esc(p.peso??10)+'"></div><div data-est><label for="dlgEst">Estoque</label><input id="dlgEst" name="estoque" type="number" inputmode="numeric" min="0" step="1" placeholder="Ilimitado" value="'+esc(p.estoque??'')+'"></div></div>'+
+      '<label for="dlgAtivo">Situação</label><select id="dlgAtivo" name="ativo"><option value="1">Ativo: pode sair na caixa</option><option value="0">Pausado</option></select>',
+    validate:v=>{const tipo=editar?p.tipo:v.ptipo;const r=premioMontar(v,tipo,'premio',editar?p:null);if(typeof r==='string')return r;const peso=num(v.peso);if(!(peso>=1&&peso<=1000&&Number.isInteger(peso)))return 'O peso deve ser um número inteiro de 1 a 1000.';r.peso=peso;if(tipo!=='produto'){if(String(v.estoque??'').trim()===''){r.estoque=null;}else{const e=num(v.estoque);if(!(e>=0&&Number.isInteger(e)&&e<=1000000))return 'O estoque deve ser um número inteiro (ou vazio para ilimitado).';r.estoque=e;}}r.ativo=v.ativo==='1';if(editar)r.id=uidVal(p.id);montado=r;return '';}});
+  $('dlgPt').value=p.tipo;$('dlgAtivo').value=p.ativo===false?'0':'1';
+  premioBind($('dlgBody'),$('dlgPt'),'premio',editar?p:null);
+  const v=await pr;if(!v||!montado)return;
+  const nome=montado.titulo||(PREMIO[montado.tipo]||['','Prêmio'])[1];
+  await sendEvento('premio_salvar',montado,{key:editar?'premio:'+p.id:undefined,label:(editar?'Salvar prêmio ':'Cadastrar prêmio ')+nome,ok:()=>editar?'Prêmio “'+nome+'” atualizado.':'Prêmio “'+nome+'” cadastrado.'});
+}
+function premioAtual(p){const r={id:uidVal(p.id),tipo:p.tipo,ativo:!!p.ativo,peso:Number(p.peso)||10};['titulo','valor','valor_max'].forEach(k=>{if(p[k]!=null&&p[k]!=='')r[k]=p[k];});if(p.tipo!=='produto')r.estoque=p.estoque??null;return r;}
+async function premioClick(e){
+  const b=e.target.closest('[data-pr]');if(!b)return;
+  try{
+    if(b.dataset.pr==='novo')return await premioModal(null);
+    const p=(ev.data?.caixa?.premios||[]).find(x=>String(x.id)===b.dataset.id);if(!p)return;
+    const nome=p.titulo||(PREMIO[p.tipo]||['','Prêmio'])[1];
+    if(b.dataset.pr==='edit')return await premioModal(p);
+    if(b.dataset.pr==='toggle')return await sendEvento('premio_salvar',{...premioAtual(p),ativo:!p.ativo},{key:'premio:'+p.id,label:(p.ativo?'Pausar ':'Ativar ')+nome,ok:()=>'Prêmio “'+nome+'” '+(p.ativo?'pausado.':'ativado.')});
+    if(b.dataset.pr==='remover'){if(!(await ask({title:'Remover o prêmio “'+nome+'”?',text:p.tipo==='produto'&&p.estoque?'As '+int(p.estoque)+' unidades que sobraram no estoque também são apagadas.':'Caixas já abertas não mudam.',icon:'trash',danger:true,ok:'Remover prêmio'})))return;await sendEvento('premio_remover',{id:uidVal(p.id)},{key:'premio:'+p.id,label:'Remover prêmio '+nome,ok:()=>'Prêmio “'+nome+'” removido.'});}
+  }catch(err){message(err.message,true);}
+}
+$('evPremios').addEventListener('click',premioClick);
+$('evPremioNovo').onclick=()=>premioModal(null).catch(e=>message(e.message,true));
+$('evCaixaText').addEventListener('input',()=>{ev.dirty.caixa=true;});
+function evAlvoUi(){const a=document.querySelector('input[name=evAlvo]:checked').value;$('evQtdField').classList.toggle('hide',a!=='aleatorio');$('evUidField').classList.toggle('hide',a!=='cliente');}
+document.querySelectorAll('input[name=evAlvo]').forEach(r=>r.onchange=evAlvoUi);
+$('evCaixaForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{
+  const alvo=document.querySelector('input[name=evAlvo]:checked').value,texto=$('evCaixaText').value.trim();
+  const dados={alvo};let quem;
+  const n=cli.data?.resumo?.clientes??info?.clientes_resumo?.clientes;
+  if(alvo==='aleatorio'){const q=num($('evQtd').value);if(!(q>=1&&q<=5000&&Number.isInteger(q)))throw new Error('Escolha de 1 a 5.000 clientes.');dados.quantidade=q;quem=plural(q,'cliente sorteado','clientes sorteados');}
+  else if(alvo==='cliente'){const u=$('evUid').value.trim();if(!/^\d{3,15}$/.test(u))throw new Error('Informe o ID numérico do cliente.');dados.user_id=uidVal(u);quem='o cliente '+u;}
+  else quem=n!=null?'todos os '+plural(Number(n),'cliente','clientes'):'todos os clientes';
+  if(texto.length>1500)throw new Error('A mensagem passou de 1.500 caracteres.');
+  if(texto)dados.texto=texto;
+  const ok=await ask({title:'Enviar caixa surpresa?',text:'Uma caixa vai para '+quem+'. Cada caixa abre uma vez e sorteia um prêmio ativo.'+(alvo==='cliente'?'':' Depois de começar, o envio não pode ser desfeito.')+(ev.online?'':'\n\nO bot está offline: o envio começa quando ele ligar.'),ok:'Enviar caixas',icon:'gift'});
+  if(!ok)return;
+  await sendEvento('caixa_enviar',dados,{key:'caixa_enviar',label:'Caixa surpresa para '+quem,ok:r=>'Caixas a caminho'+(r.total!=null?': '+plural(r.total,'cliente','clientes'):'')+'.'});
+});};
+
+/* SAC */
+function renderSac(){
+  const s=ev.data.sac||{},ct=s.contagem||{},cf=ev.data.config||{};
+  const on=setToggle('evSacOn',cf.sac_ativo,'cfg:sac_ativo');$('evSacOnText').textContent=on?'SAC ligado':'SAC desligado';
+  const itens=s.itens||[],sug=itens.filter(x=>x.tipo==='sugestao').length,rec=itens.filter(x=>x.tipo==='reclamacao').length;
+  $('evSacKpis').innerHTML=kpiHtml([{l:'Em aberto',v:int(ct.aberto||0),e:'📬',a:true,s:'Aguardando resposta'},{l:'Respondidos',v:int(ct.respondido||0),e:'✅'},{l:'Arquivados',v:int(ct.arquivado||0),e:'🗂️'},{l:'Sugestões / reclamações',v:int(sug)+' / '+int(rec),e:'💡',s:'Nas últimas '+plural(itens.length,'mensagem','mensagens')}]);
+  $('evScAb').textContent=int(ct.aberto||0);$('evScResp').textContent=int(ct.respondido||0);$('evScArq').textContent=int(ct.arquivado||0);
+  const filtro=document.querySelector('input[name=evSacFiltro]:checked').value,tipo=$('evSacTipo').value;
+  let list=itens.filter(x=>(filtro==='todos'||x.status===filtro)&&(!tipo||x.tipo===tipo));
+  list=filtrar(list,$('evSacBusca').value.trim(),['nome','username','user_id','texto','id','resposta']);
+  if(!list.length){$('evSacList').innerHTML=`<div class="empty" style="padding:28px 16px"><div class="emicon">💬</div><h2>${filtro==='aberto'&&!tipo&&!$('evSacBusca').value.trim()?'Tudo respondido':'Nada encontrado'}</h2><p>${on?'Sugestões e reclamações novas aparecem aqui.':'O SAC está desligado: os clientes não veem o botão “💬 SAC”. Ligue acima.'}</p></div>`;return;}
+  const total=list.length;list=list.slice(0,ev.limite.sac);
+  const ST={aberto:['warn','Aberto'],respondido:['ok','Respondido'],arquivado:['','Arquivado']};
+  $('evSacList').innerHTML=list.map(x=>{
+    const st=ST[x.status]||['',x.status||'—'],pend=evPendKey('sac:'+x.id),rc=x.tipo==='reclamacao';
+    return `<div class="evitem${pend?' pend':''}"><div class="evtop">${whoHtml(x)}<div class="evtags"><span class="badge nodot ${rc?'bad':'info'}">${rc?'⚠️ Reclamação':'💡 Sugestão'}</span><span class="badge ${st[0]}">${esc(st[1])}</span></div></div>
+<small style="display:block;color:var(--t3);margin-top:8px">Protocolo <b style="color:var(--t2)">#${esc(x.id)}</b> · ${esc(fmtDate(x.criado_em))}</small>
+<div class="evtxt">${esc(x.texto||'')}</div>${x.resposta?`<div class="evresp"><b>Sua resposta${x.respondido_em?' ('+esc(rel(x.respondido_em))+')':''}:</b> ${esc(x.resposta)}</div>`:''}
+<div class="evacts">${pend?'<span class="badge info"><span class="spin" style="width:11px;height:11px;border-width:2px"></span>Aguardando o bot…</span>':`<button type="button" class="btn sm${x.status==='aberto'?' primary':''}" data-sac="responder" data-id="${esc(x.id)}">${ico('reply')}${x.resposta?'Responder de novo':'Responder'}</button>`+(x.status==='arquivado'?`<button type="button" class="btn sm" data-sac="reabrir" data-id="${esc(x.id)}">${ico('refresh')}Reabrir</button>`:`<button type="button" class="btn sm ghost" data-sac="arquivar" data-id="${esc(x.id)}">${ico('archive')}Arquivar</button>`)}</div></div>`;
+  }).join('')+maisHtml(total,ev.limite.sac,'sac');
+}
+$('evSacList').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-sac]');if(!b)return;
+  const x=(ev.data?.sac?.itens||[]).find(i=>String(i.id)===b.dataset.id);if(!x)return;
+  const nome=x.nome||('ID '+x.user_id),idv=uidVal(x.id);
+  try{
+    if(b.dataset.sac==='responder'){
+      const v=await ask({title:'Responder '+nome,text:(x.tipo==='reclamacao'?'⚠️ Reclamação':'💡 Sugestão')+' #'+x.id+': “'+String(x.texto||'').slice(0,220)+(String(x.texto||'').length>220?'…':'')+'”',icon:'reply',ok:'Enviar resposta',
+        body:'<label for="dlgResp">Sua resposta</label><textarea id="dlgResp" name="mensagem" rows="5" maxlength="2000" placeholder="Olá! Obrigado pelo contato…"></textarea><p class="help">O bot manda essa resposta para o cliente no Telegram, com o número do protocolo.</p>',
+        validate:v=>{const t=String(v.mensagem||'').trim();return !t?'Escreva a resposta.':t.length>2000?'A resposta passou de 2.000 caracteres.':'';}});
+      if(!v)return;
+      await sendEvento('sac_responder',{id:idv,mensagem:v.mensagem.trim()},{key:'sac:'+x.id,label:'Responder SAC #'+x.id,ok:()=>'Resposta enviada para '+nome+'.'});
+    }else{
+      const st=b.dataset.sac==='reabrir'?'aberto':'arquivado';
+      await sendEvento('sac_status',{id:idv,status:st},{key:'sac:'+x.id,label:(st==='aberto'?'Reabrir':'Arquivar')+' SAC #'+x.id,ok:()=>'SAC #'+x.id+(st==='aberto'?' reaberto.':' arquivado.')});
+    }
+  }catch(err){message(err.message,true);}
+});
+$('evSacOn').addEventListener('change',async()=>{const el=$('evSacOn'),v=el.checked;$('evSacOnText').textContent=v?'SAC ligado':'SAC desligado';try{await sendEvento('config',{sac_ativo:v},{key:'cfg:sac_ativo',label:v?'Ligar o SAC':'Desligar o SAC',ok:()=>v?'SAC ligado: o botão “💬 SAC” aparece no bot.':'SAC desligado.'});}catch(e){el.checked=!v;message(e.message,true);}renderEventos();});
+document.querySelectorAll('input[name=evSacFiltro]').forEach(r=>r.onchange=()=>{ev.limite.sac=30;renderEventos();});
+$('evSacTipo').onchange=()=>{ev.limite.sac=30;renderEventos();};
+$('evSacBusca').addEventListener('input',()=>{ev.limite.sac=30;renderEventos();});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-mais]');if(!b)return;ev.limite[b.dataset.mais]+=30;renderEventos();});
 
 /* ---------- mensagens ---------- */
 function alvoUi(){const c=document.querySelector('input[name=msgAlvo]:checked').value==='cliente';$('msgUserField').classList.toggle('hide',!c);if(!c)$('msgUserHint').textContent='Dica: na aba Clientes, use “Mensagem” na linha do cliente.';}
@@ -1263,7 +1788,7 @@ $('msgForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{
 });};
 
 /* ---------- navegação extra ---------- */
-$('refresh').onclick=async()=>{const b=$('refresh');b.disabled=true;await refresh(false);if(info&&document.activeElement!==$('bvEmojis')){$('bvEmojis').value=Object.entries(info.config?.boas_vindas_emojis||{}).map(([e,i])=>e+' = '+i).join('\n');bvUi();}if(currentTab==='clients')loadClientes(true);if(currentTab==='clients'||currentTab==='messages')loadComandos();b.disabled=false;};
+$('refresh').onclick=async()=>{const b=$('refresh');b.disabled=true;await refresh(false);if(info&&document.activeElement!==$('bvEmojis')){$('bvEmojis').value=Object.entries(info.config?.boas_vindas_emojis||{}).map(([e,i])=>e+' = '+i).join('\n');bvUi();}if(currentTab==='clients')loadClientes(true);if(currentTab==='clients'||currentTab==='messages')loadComandos();if(currentTab==='natal'||currentTab==='sac')await loadEventos();b.disabled=false;};
 $('navNew').onclick=()=>{showActivation();window.scrollTo({top:0});$('key').focus();};
 $('navPanel').onclick=()=>auth?refresh():message('Use o link privado ou informe ID e chave em “Já tenho um bot”.',true);
 
@@ -1276,10 +1801,11 @@ try{
 }catch(e){}
 let tabInicial='overview';try{tabInicial=sessionStorage.getItem('botpai_tab')||'overview';}catch(e){}
 showTab(tabInicial);msgPreview();renderComandos();
-if(auth)refresh().then(()=>{if(info&&(currentTab==='clients'||currentTab==='messages'))showTab(currentTab);});
+if(auth)refresh().then(()=>{if(info&&['clients','messages','natal','sac'].includes(currentTab))showTab(currentTab);else if(info)loadEventos(true);});
 timer=setInterval(()=>{if(!document.hidden&&!busy&&!$('panel').classList.contains('hide'))refresh(false);},20000);
 setInterval(()=>{if(!document.hidden&&info&&!$('panel').classList.contains('hide')){if(currentTab==='messages'||currentTab==='clients')loadComandos();}},10000);
-setInterval(()=>{if(!document.hidden&&info)updatePlan();},1000);
+setInterval(()=>{if(!document.hidden&&info){updatePlan();if(currentTab==='natal'||currentTab==='sac')evBars();}},1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)evTick();});
 </script>
 </body>
 </html>

@@ -1019,6 +1019,62 @@ def _canal_definir(G, u, d):
     return _canal_estado(G)
 
 
+# ------------------------------------------------------------------ eventos (Natal, caixa surpresa, SAC)
+def _eventos_mod():
+    """Importa o eventos_loja só quando o painel usa (o módulo é opcional)."""
+    try:
+        import eventos_loja
+    except ModuleNotFoundError as e:
+        if e.name != 'eventos_loja':
+            raise
+        raise ErroAdmin('Eventos não estão disponíveis neste bot.', 404)
+    return eventos_loja
+
+
+def _erro_evento(e):
+    return ErroAdmin(getattr(e, 'msg', None) or str(e) or 'Não foi possível concluir.', getattr(e, 'status', 400) or 400)
+
+
+def _eventos_estado():
+    ev = _eventos_mod()
+    try:
+        return ev.estado()
+    except ev.ErroEvento as e:
+        raise _erro_evento(e)
+
+
+def _evento_resumo(nome, dados):
+    """Resumo curto para o log (nunca grava textos longos nem as linhas de produto)."""
+    partes = []
+    for k in ('id', 'decisao', 'tipo', 'alvo', 'quantidade', 'user_id', 'status', 'valor', 'ativo'):
+        v = dados.get(k)
+        if isinstance(v, (str, int, float, bool)) and str(v) != '':
+            partes.append(f'{k}={str(v)[:40]}')
+    premio = dados.get('premio')
+    if isinstance(premio, dict) and premio.get('tipo'):
+        partes.append(f'premio={str(premio.get("tipo"))[:20]}:{str(premio.get("valor") or "")[:12]}')
+    if nome == 'config':
+        partes += [f'{k}={v}' for k, v in dados.items() if isinstance(v, bool)]
+    return ' '.join(partes).replace('\n', ' ').replace('|', '/')[:200]
+
+
+def _eventos_acao(u, d):
+    nome, dados = d.get('acao'), d.get('dados')
+    if not isinstance(nome, str) or not re.fullmatch(r'[a-z_]{1,40}', nome):
+        raise ErroAdmin('Ação inválida.')
+    if dados is None:
+        dados = {}
+    if not isinstance(dados, dict):
+        raise ErroAdmin('Dados inválidos.')
+    ev = _eventos_mod()
+    try:
+        r = ev.acao(nome, dados, autor=f'painel:{getattr(u, "id", "?")}')
+    except ev.ErroEvento as e:
+        raise _erro_evento(e)
+    _registrar(u, 'evento_' + nome, _evento_resumo(nome, dados))
+    return r if isinstance(r, dict) else {'ok': True}
+
+
 def tratar(G, cfg, wb, rota, d, u):
     """Chamado pelo webapp para /api/admin/*. Só admins chegam aqui."""
     r = rota[len('/api/admin/'):]
@@ -1136,4 +1192,8 @@ def tratar(G, cfg, wb, rota, d, u):
         return _canal_estado(G)
     if r == 'canal/definir':
         return _canal_definir(G, u, d)
+    if r == 'eventos/estado':
+        return _eventos_estado()
+    if r == 'eventos/acao':
+        return _eventos_acao(u, d)
     raise ErroAdmin('Rota inexistente.', 404)

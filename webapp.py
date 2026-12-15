@@ -2054,7 +2054,8 @@ class _H(BaseHTTPRequestHandler):
             n = int(self.headers.get('Content-Length') or 0)
             rota = self.path.split('?')[0]
             if n > (750_000 if rota == '/api/admin/imagens/definir' else 450_000 if rota == '/api/perfil/foto'
-                    else 3_000_000 if rota == '/api/botpai/filho-sync' else 20000):
+                    else 3_000_000 if rota == '/api/botpai/filho-sync'
+                    else 300_000 if rota in ('/api/admin/eventos/acao', '/api/botpai/comando') else 20000):
                 raise Erro('Pedido grande demais.', 413)
             d = json.loads(self.rfile.read(n) or b'{}')
             ip = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()

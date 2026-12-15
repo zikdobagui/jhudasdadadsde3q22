@@ -271,7 +271,8 @@ class WorkerTests(unittest.TestCase):
         self.sinc = filho_sync.Sincronizador(self.bot, {'api_url': 'https://site.test/', 'bot_id': 'BF-1',
                                                         'segredo': 's' * 40, 'runner_id': 'r' * 20},
                                              database=db, api=self.api, post=self.post,
-                                             pasta_usuarios=str(self.pasta), dormir=lambda s: None)
+                                             pasta_usuarios=str(self.pasta), dormir=lambda s: None,
+                                             eventos=False)  # Natal/SAC: test_botpai_eventos.py
         self.db = db
 
     def resposta(self, comandos=(), status=200):

@@ -21,9 +21,10 @@ Rotas (POST JSON, atendidas pelo webapp.py):
   /api/botpai/runner     {runner_key, estados, apagados}      (gerenciador)
   /api/botpai/licenca    {bot_id, segredo}                    (bot filho)
   /api/botpai/clientes   {bot_id, chave, busca?, pagina?}     (painel: clientes do filho)
-  /api/botpai/comando    {bot_id, chave, tipo, ...}           (painel: mensagem/saldo/banir/desbanir/sincronizar)
+  /api/botpai/comando    {bot_id, chave, tipo, ...}           (painel: mensagem/saldo/banir/desbanir/sincronizar/evento)
   /api/botpai/comandos   {bot_id, chave}                      (painel: ultimos 30 comandos)
-  /api/botpai/filho-sync {bot_id, segredo, runner_id, resumo?, clientes?, resultados?}  (bot filho)
+  /api/botpai/eventos    {bot_id, chave}                      (painel: Natal, caixa surpresa e SAC do filho)
+  /api/botpai/filho-sync {bot_id, segredo, runner_id, resumo?, clientes?, eventos?, resultados?}  (bot filho)
 As rotas do painel aceitam a chave do link ou a sessao da loja principal do dono verificado.
 """
 import hashlib
@@ -114,6 +115,11 @@ def _con():
             feito_em REAL
         );
         CREATE INDEX IF NOT EXISTS idx_filho_comandos_bot ON filho_comandos (bot_id, status);
+        CREATE TABLE IF NOT EXISTS filho_eventos (
+            bot_id TEXT PRIMARY KEY,
+            atualizado_em REAL NOT NULL,
+            eventos_json TEXT NOT NULL
+        );
     ''')
     colunas = {r['name'] for r in con.execute('PRAGMA table_info(bots)')}
     for nome, tipo in {'config_json': "TEXT DEFAULT '{}'", 'runner_id': "TEXT DEFAULT ''",
@@ -1293,7 +1299,14 @@ SYNC_INTERVALO = 15
 BROADCASTS_DIA = 20
 _RESUMO_CAMPOS = ('clientes', 'clientes_7d', 'saldo_total', 'vendas_qtd', 'vendas_valor', 'vendas_hoje_qtd',
                   'vendas_hoje_valor', 'vendas_7d_valor', 'banidos')
-_TIPOS_COMANDO = ('mensagem', 'saldo', 'banir', 'desbanir', 'sincronizar')
+_TIPOS_COMANDO = ('mensagem', 'saldo', 'banir', 'desbanir', 'sincronizar', 'evento')
+# Comando 'evento': o filho roda eventos_loja.acao(acao, dados) (Natal, caixa surpresa e SAC).
+_EVENTO_ACOES = ('config', 'natal_anunciar', 'natal_responder', 'natal_remover', 'premio_salvar',
+                 'premio_remover', 'caixa_enviar', 'sac_responder', 'sac_status')
+_EVENTO_ENVIOS = ('natal_anunciar', 'caixa_enviar')   # um de cada por vez
+EVENTO_DADOS_MAX = 120_000          # bytes do JSON de dados (prêmio "produto" leva uma linha por unidade)
+EVENTOS_ENVIOS_DIA = 10             # anúncios de Natal + caixas em massa em 24 h (limite próprio)
+EVENTOS_SNAPSHOT_MAX = 1_000_000    # retrato do eventos_loja.estado() guardado por bot
 _TAGS_HTML = ('b', 'i', 'u', 's', 'code', 'pre', 'a', 'blockquote')
 
 
@@ -1398,7 +1411,70 @@ def _brl(valor):
     return f'{abs(valor):,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
 
 
+_PREMIO_NOMES = {'saldo': 'saldo', 'gift': 'gift card', 'cupom': 'cupom', 'desconto': 'desconto',
+                 'produto': 'produto'}
+
+
+def _premio_texto(p):
+    if not isinstance(p, dict) or not p.get('tipo'):
+        return ''
+    tipo = str(p.get('tipo'))
+    nome = _PREMIO_NOMES.get(tipo, tipo)
+    try:
+        valor = float(p.get('valor'))
+    except (TypeError, ValueError):
+        valor = None
+    if tipo in ('saldo', 'gift') and valor:
+        return f'{nome} R$ {_brl(valor)}'
+    if tipo == 'desconto' and valor:
+        return f'{nome} de {valor:g}%'
+    titulo = _texto_curto(p.get('titulo'), 40)
+    return f'{nome} "{titulo}"' if titulo else nome
+
+
+def _resumo_evento(dados):
+    acao, d = dados.get('acao'), dados.get('dados') or {}
+    ref = f' #{_texto_curto(d.get("id"), 20)}' if d.get('id') not in (None, '') else ''
+    if acao == 'config':
+        partes = []
+        for campo, nome in (('natal_ativo', 'Natal'), ('natal_botao_menu', 'botão de Natal no menu'),
+                            ('sac_ativo', 'SAC')):
+            if campo in d:
+                partes.append(f'{nome} {"ligado" if d[campo] else "desligado"}')
+        if 'natal_texto' in d or 'caixa_texto' in d:
+            partes.append('textos atualizados')
+        return 'Eventos: ' + (', '.join(partes) if partes else 'configurações')
+    if acao == 'natal_anunciar':
+        return 'Natal: anúncio para todos os clientes'
+    if acao == 'natal_responder':
+        premio = _premio_texto(d.get('premio')) if d.get('decisao') == 'aprovar' else ''
+        verbo = 'aprovar' if d.get('decisao') == 'aprovar' else 'recusar'
+        return f'Natal: {verbo} pedido{ref}' + (f' com {premio}' if premio else '')
+    if acao == 'natal_remover':
+        return f'Natal: remover pedido{ref}'
+    if acao == 'premio_salvar':
+        premio = _premio_texto(d)
+        return (f'Caixa surpresa: editar prêmio{ref}' if ref else 'Caixa surpresa: novo prêmio') + \
+            (f' ({premio})' if premio else '')
+    if acao == 'premio_remover':
+        return f'Caixa surpresa: remover prêmio{ref}'
+    if acao == 'caixa_enviar':
+        alvo = d.get('alvo')
+        if alvo == 'cliente':
+            return f'Caixa surpresa para {_texto_curto(d.get("user_id"), 20)}'
+        if alvo == 'aleatorio':
+            return f'Caixa surpresa para {d.get("quantidade")} clientes aleatórios'
+        return 'Caixa surpresa para todos os clientes'
+    if acao == 'sac_responder':
+        return f'SAC: responder{ref}'
+    if acao == 'sac_status':
+        return f'SAC: {"reabrir" if d.get("status") == "aberto" else "arquivar"}{ref}'
+    return 'Evento'
+
+
 def _resumo_comando(tipo, dados):
+    if tipo == 'evento':
+        return _resumo_evento(dados)[:160]
     uid = dados.get('user_id', '')
     if tipo == 'mensagem':
         return 'Mensagem para todos os clientes' if dados.get('alvo') == 'todos' else f'Mensagem para {uid}'
@@ -1418,12 +1494,62 @@ def _user_id(valor):
     return uid
 
 
+def _validar_evento(d):
+    """Checagem de forma; a validação completa (valores, textos, HTML) é do eventos_loja no filho."""
+    acao = str(d.get('acao') or '').strip()
+    if acao not in _EVENTO_ACOES:
+        raise ErroBotPai('Ação de evento inválida.')
+    dados = d.get('dados')
+    if dados is None:
+        dados = {}
+    if not isinstance(dados, dict):
+        raise ErroBotPai('Os dados da ação devem ser um objeto.')
+    try:
+        tamanho = len(json.dumps(dados, ensure_ascii=False).encode('utf-8'))
+    except (TypeError, ValueError):
+        raise ErroBotPai('Dados da ação inválidos.')
+    if tamanho > EVENTO_DADOS_MAX:
+        raise ErroBotPai(f'Dados grandes demais (máximo {EVENTO_DADOS_MAX // 1000} KB).', 413)
+    if acao in ('natal_responder', 'natal_remover', 'premio_remover', 'sac_responder', 'sac_status'):
+        if dados.get('id') in (None, '') or isinstance(dados.get('id'), (dict, list, bool)) \
+                or len(str(dados['id'])) > 40:
+            raise ErroBotPai('Informe o item da ação.')
+    if acao == 'natal_responder' and dados.get('decisao') not in ('aprovar', 'recusar'):
+        raise ErroBotPai('Escolha aprovar ou recusar o pedido.')
+    if acao == 'sac_status' and dados.get('status') not in ('aberto', 'arquivado'):
+        raise ErroBotPai('Status do SAC inválido.')
+    if acao == 'sac_responder' and not 1 <= len(str(dados.get('mensagem') or '').strip()) <= 2000:
+        raise ErroBotPai('A resposta deve ter entre 1 e 2000 caracteres.')
+    if acao == 'caixa_enviar':
+        alvo = dados.get('alvo')
+        if alvo not in ('todos', 'aleatorio', 'cliente'):
+            raise ErroBotPai('Escolha para quem enviar as caixas.')
+        if alvo == 'cliente':
+            dados['user_id'] = int(_user_id(dados.get('user_id')))
+        if alvo == 'aleatorio':
+            try:
+                qtd = int(dados.get('quantidade'))
+            except (TypeError, ValueError):
+                qtd = 0
+            if not 1 <= qtd <= 5000:
+                raise ErroBotPai('A quantidade de clientes aleatórios deve ser de 1 a 5000.')
+            dados['quantidade'] = qtd
+    return {'acao': acao, 'dados': dados}
+
+
+def _evento_em_massa(dados):
+    return dados.get('acao') == 'natal_anunciar' or (
+        dados.get('acao') == 'caixa_enviar' and (dados.get('dados') or {}).get('alvo') != 'cliente')
+
+
 def _validar_comando(d):
     tipo = str(d.get('tipo') or '').strip()
     if tipo not in _TIPOS_COMANDO:
         raise ErroBotPai('Tipo de comando inválido.')
     if tipo == 'sincronizar':
         return tipo, {}
+    if tipo == 'evento':
+        return tipo, _validar_evento(d)
     if tipo == 'mensagem':
         alvo = str(d.get('alvo') or '').strip()
         if alvo not in ('todos', 'cliente'):
@@ -1558,6 +1684,17 @@ def comando(d, ip, usuario_id=None):
                              if json.loads(r['dados_json']).get('alvo') == 'todos')
                 if feitos >= BROADCASTS_DIA:
                     raise ErroBotPai(f'Limite de {BROADCASTS_DIA} envios para todos em 24 horas atingido.', 429)
+            if tipo == 'evento' and dados['acao'] in _EVENTO_ENVIOS:
+                if any(a['tipo'] == 'evento' and json.loads(a['dados_json']).get('acao') == dados['acao']
+                       for a in abertos):
+                    raise ErroBotPai('Já existe um envio deste tipo aguardando o bot.', 409)
+                if _evento_em_massa(dados):
+                    feitos = sum(1 for r in con.execute("SELECT dados_json FROM filho_comandos WHERE bot_id=? AND "
+                                                        "tipo='evento' AND criado_em>?", (row['id'], agora - 86400))
+                                 if _evento_em_massa(json.loads(r['dados_json'])))
+                    if feitos >= EVENTOS_ENVIOS_DIA:
+                        raise ErroBotPai(f'Limite de {EVENTOS_ENVIOS_DIA} anúncios e caixas em massa em 24 horas '
+                                         'atingido.', 429)
             cur = con.execute('INSERT INTO filho_comandos (bot_id, tipo, dados_json, status, resumo, criado_em) '
                               'VALUES (?,?,?,?,?,?)', (row['id'], tipo, json.dumps(dados, ensure_ascii=False),
                                                        'pendente', _resumo_comando(tipo, dados), agora))
@@ -1582,6 +1719,40 @@ def comandos(d, ip, usuario_id=None):
             con.close()
 
 
+def eventos(d, ip, usuario_id=None):
+    """Painel: retrato do Natal / caixa surpresa / SAC enviado pelo filho + os últimos comandos 'evento'."""
+    with _lock:
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
+            agora = time.time()
+            _expirar_comandos(con, row['id'], agora)
+            con.commit()
+            snap = con.execute('SELECT * FROM filho_eventos WHERE bot_id=?', (row['id'],)).fetchone()
+            linhas = con.execute("SELECT * FROM filho_comandos WHERE bot_id=? AND tipo='evento' "
+                                 "ORDER BY id DESC LIMIT 20", (row['id'],)).fetchall()
+            online = esta_online(row, agora)
+        finally:
+            con.close()
+    try:
+        retrato = json.loads(snap['eventos_json']) if snap else None
+    except ValueError:
+        retrato = None
+    return {'eventos': retrato, 'atualizado_em': snap['atualizado_em'] if snap and retrato is not None else None,
+            'online': online, 'comandos': [_comando_publico(r, completo=True) for r in linhas]}
+
+
+def _eventos_json(eventos):
+    """Retrato do eventos_loja.estado(): objeto JSON de até EVENTOS_SNAPSHOT_MAX bytes, senão é ignorado."""
+    if not isinstance(eventos, dict):
+        return None
+    try:
+        texto = json.dumps(eventos, ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError):
+        return None
+    return texto if len(texto.encode('utf-8')) <= EVENTOS_SNAPSHOT_MAX else None
+
+
 def filho_sync(d):
     """O bot filho manda o retrato dos clientes e os resultados; recebe os comandos pendentes."""
     if not isinstance(d, dict):
@@ -1595,10 +1766,15 @@ def filho_sync(d):
     if isinstance(d.get('clientes'), list):
         lista = [c for c in (_limpar_cliente(x) for x in d['clientes'][:CLIENTES_MAX]) if c]
     resultados = d.get('resultados') if isinstance(d.get('resultados'), list) else []
+    eventos_json = _eventos_json(d.get('eventos')) if 'eventos' in d else None
     agora = time.time()
     with _lock:
         con = _con()
         try:
+            if eventos_json is not None:
+                con.execute('INSERT INTO filho_eventos (bot_id, atualizado_em, eventos_json) VALUES (?,?,?) '
+                            'ON CONFLICT(bot_id) DO UPDATE SET atualizado_em=excluded.atualizado_em, '
+                            'eventos_json=excluded.eventos_json', (bot_id, agora, eventos_json))
             if resumo is not None or lista is not None:
                 atual = con.execute('SELECT * FROM filho_snapshot WHERE bot_id=?', (bot_id,)).fetchone()
                 resumo_json = json.dumps(resumo) if resumo is not None else (atual['resumo_json'] if atual else None)
@@ -1646,7 +1822,7 @@ def tratar(rota, d, ip, url_site, usuario_id=None):
         return vincular_dono(d, ip, usuario_id)
     painel_rotas = {'vincular-codigo': vincular_codigo, 'vincular-confirmar': vincular_confirmar,
                     'painel': painel, 'acao': acao, 'editar': editar, 'renovar': renovar,
-                    'clientes': clientes, 'comando': comando, 'comandos': comandos}
+                    'clientes': clientes, 'comando': comando, 'comandos': comandos, 'eventos': eventos}
     if acao_rota in painel_rotas:
         return painel_rotas[acao_rota](d, ip, usuario_id=usuario_id)
     if acao_rota == 'runner':

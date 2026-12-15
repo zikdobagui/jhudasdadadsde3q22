@@ -32,6 +32,7 @@ import shutil
 import urllib.parse
 import hashlib
 import lembrete_carrinho
+import eventos_loja
 import central as api
 import pytz
 from io import BytesIO
@@ -3672,7 +3673,7 @@ def entregar_premio_servico(call, servico, valor_cobrado, origem):
         return
     nome, _valor_original, email, senha, descricao, duracao = resultado
     api.InfoUser.tirar_saldo(user_id, valor_cobrado)
-    api.InfoUser.add_compra(user_id, nome, valor_cobrado, email, senha, duracao=duracao)
+    api.MudancaHistorico.add_compra(user_id, nome, valor_cobrado, email, senha, duracao=duracao)
     aplicar_cashback_vip(user_id, valor_cobrado)
     texto = (
         f"🎁 <b>{html.escape(origem)}</b>\n\n"
@@ -6216,6 +6217,11 @@ def gerar_menu_principal(user_id=None):
             web_app=types.WebAppInfo(url=miniapp_url_for_user(user_id))))
     markup.row(bt_comprar, bt_addsaldo)
     markup.row(bt_carrinho, bt_perfil)
+    try:
+        if eventos_loja.mostrar_botao_natal():
+            markup.row(InlineKeyboardButton('🎄 PEDIR PRESENTE', callback_data='ev_natal_pedir'))
+    except Exception as error:
+        print(f'[EVENTOS] Falha ao montar botao de Natal: {error}', flush=True)
     markup.row(bt_mais, bt_suporte)
 
     return markup
@@ -6238,6 +6244,11 @@ def gerar_menu_mais_opcoes(user_id=None):
         markup.row(bt_codigo, InlineKeyboardButton('🎰 ROLETA', callback_data='roleta_sorte'))
     else:
         markup.row(bt_codigo)
+    try:
+        if eventos_loja.sac_ativo():
+            markup.row(InlineKeyboardButton('💬 SAC', callback_data='ev_sac'))
+    except Exception as error:
+        print(f'[EVENTOS] Falha ao montar botao do SAC: {error}', flush=True)
     markup.row(bt_voltar)
     return markup
 
@@ -6258,6 +6269,36 @@ def alternar_menu_principal(call):
         bot.answer_callback_query(call.id)
     except Exception:
         pass
+
+
+def _eventos_admins():
+    ids = {int(api.CredentialsChange.id_dono())}
+    admins_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'database', 'admins.json')
+    if os.path.exists(admins_path):
+        with open(admins_path, 'r', encoding='utf-8') as arquivo:
+            ids.update(int(admin['id']) for admin in json.load(arquivo).get('admins', []) if admin.get('id'))
+    return sorted(ids)
+
+
+def _eventos_pode_usar(user_id, chat_id):
+    """Mesmas checagens do handler generico de callbacks: ban, manutencao e grupo reserva."""
+    if api.InfoUser.verificar_ban(user_id) == True:
+        bot.send_message(chat_id, 'Você está banido neste bot e não pode utilizá-lo!')
+        return False
+    if is_owner_or_admin(user_id):
+        return True
+    if api.CredentialsChange.status_manutencao() == True:
+        bot.send_message(chat_id, 'O bot está em manutenção, voltaremos em breve!')
+        return False
+    return ensure_reserve_access(user_id, chat_id)
+
+
+# Natal, Caixa Surpresa e SAC: registrado ANTES do handler generico de callbacks (callback_query).
+try:
+    eventos_loja.configurar(bot, api, admins_fn=_eventos_admins, loja_fn=nome_da_loja)
+    eventos_loja.instalar_handlers(bot, pode_usar=_eventos_pode_usar)
+except Exception as error:
+    print(f'[EVENTOS] Falha ao iniciar eventos da loja: {error}', flush=True)
 
 
 @bot.callback_query_handler(func=lambda c: bool(c.data) and c.data.startswith('receber_codigos:'))

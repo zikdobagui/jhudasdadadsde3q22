@@ -15,10 +15,11 @@ class PremiosTests(TestCase):
         tree = ast.parse(Path('bot.py').read_text(encoding='utf-8-sig'))
         nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
         self.bot = Mock()
-        self.info = SimpleNamespace(saldo=Mock(return_value=20), tirar_saldo=Mock(), add_compra=Mock())
+        self.info = SimpleNamespace(saldo=Mock(return_value=20), tirar_saldo=Mock())
+        self.hist = SimpleNamespace(add_compra=Mock())
         self.stock = Mock(return_value=('Produto', 10, 'login', 'senha', 'Descrição', 30))
         self.env = dict(bot=self.bot, html=html,
-                        api=SimpleNamespace(InfoUser=self.info, ControleLogins=SimpleNamespace(pegar_primeiro_disponivel=self.stock)),
+                        api=SimpleNamespace(InfoUser=self.info, MudancaHistorico=self.hist, ControleLogins=SimpleNamespace(pegar_primeiro_disponivel=self.stock)),
                         database=SimpleNamespace(load_user_data=Mock(return_value={'saldo': 20})),
                         aplicar_cashback_vip=Mock(), InlineKeyboardMarkup=Mock(), InlineKeyboardButton=Mock(),
                         botao_personalizado=lambda key, default: default,
@@ -42,7 +43,7 @@ class PremiosTests(TestCase):
     def test_purchase_records_access_and_sends_credentials(self):
         self.env['entregar_premio_servico'](self.call, 'Produto', 5, 'Caixa')
         self.info.tirar_saldo.assert_called_once_with(1, 5)
-        self.info.add_compra.assert_called_once_with(1, 'Produto', 5, 'login', 'senha', duracao=30)
+        self.hist.add_compra.assert_called_once_with(1, 'Produto', 5, 'login', 'senha', duracao=30)
         self.bot.send_message.assert_called_once()
         self.assertIn('<code>login</code>', self.bot.send_message.call_args.args[1])
         self.assertIn('<code>senha</code>', self.bot.send_message.call_args.args[1])
@@ -58,7 +59,7 @@ class PremiosTests(TestCase):
         self.stock.return_value = None
         self.env['entregar_premio_servico'](self.call, 'Produto', 5, 'Caixa')
         self.info.tirar_saldo.assert_not_called()
-        self.info.add_compra.assert_not_called()
+        self.hist.add_compra.assert_not_called()
 
 
 if __name__ == '__main__':

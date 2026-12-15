@@ -5,8 +5,11 @@ Roda só no bot filho (BOTPAI_FILHO=1). A cada `intervalo` segundos manda para
 <api_url>/api/botpai/filho-sync os resultados dos comandos já executados e, no máximo
 a cada 60 s (ou logo depois de um pedido de "sincronizar"), o resumo e a lista de clientes.
 A resposta traz os comandos que o dono mandou pelo painel: mensagem, saldo, banir,
-desbanir e sincronizar.
+desbanir, sincronizar e evento (Natal, caixa surpresa e SAC, via eventos_loja).
+O retrato do eventos_loja.estado() sobe como `eventos` quando muda, a cada 60 s e logo
+depois de um comando `evento`.
 """
+import hashlib
 import json
 import os
 import threading
@@ -18,6 +21,8 @@ import pytz
 ROTA = '/api/botpai/filho-sync'
 INTERVALO_PADRAO = 15
 SNAPSHOT_SEG = 60
+EVENTOS_SEG = 60
+EVENTOS_MAX_BYTES = 900_000  # o servidor ignora retratos acima de 1 MB
 MAX_CLIENTES = 5000
 MSGS_POR_SEGUNDO = 20
 FUSO = pytz.timezone('America/Sao_Paulo')
@@ -143,7 +148,9 @@ def montar_snapshot(cache, agora=None):
 
 
 class Sincronizador:
-    def __init__(self, bot, lic, database=None, api=None, post=None, pasta_usuarios=None, dormir=time.sleep):
+    def __init__(self, bot, lic, database=None, api=None, post=None, pasta_usuarios=None, dormir=time.sleep,
+                 eventos=None):
+        """eventos: módulo eventos_loja (None = importa na hora de usar; False = desativado)."""
         if database is None:
             import database
         if api is None:
@@ -160,6 +167,62 @@ class Sincronizador:
         self.forcar_snapshot = True
         self.intervalo = INTERVALO_PADRAO
         self.falhas = 0
+        self._eventos = eventos
+        self.eventos_hash = None
+        self.ultimo_eventos = 0.0
+        self.forcar_eventos = False
+
+    # ---------------------------------------------------------------- eventos (Natal, caixa, SAC)
+    def _modulo_eventos(self):
+        if self._eventos is None:
+            try:
+                import eventos_loja
+                self._eventos = eventos_loja
+            except Exception as erro:
+                _log(f'eventos_loja indisponível ({type(erro).__name__}); Natal/SAC fora do painel.')
+                self._eventos = False
+        return self._eventos or None
+
+    def _retrato_eventos(self, agora):
+        """(json, hash) do eventos_loja.estado() quando é hora de mandar; senão None."""
+        mod = self._modulo_eventos()
+        if mod is None:
+            return None
+        try:
+            texto = json.dumps(mod.estado(), ensure_ascii=False, sort_keys=True, default=str)
+            if len(texto.encode('utf-8')) > EVENTOS_MAX_BYTES:
+                texto = json.dumps(mod.estado(limite=50), ensure_ascii=False, sort_keys=True, default=str)
+                if len(texto.encode('utf-8')) > EVENTOS_MAX_BYTES:
+                    return None
+        except Exception as erro:
+            _log(f'falha ao ler os eventos ({type(erro).__name__}).')
+            return None
+        marca = hashlib.sha1(texto.encode('utf-8')).hexdigest()
+        if self.forcar_eventos or marca != self.eventos_hash or agora - self.ultimo_eventos >= EVENTOS_SEG:
+            return texto, marca
+        return None
+
+    def _evento(self, cid, dados):
+        mod = self._modulo_eventos()
+        if mod is None:
+            return self._resultado(cid, 'erro', {'erro': 'Este bot ainda não tem Natal/SAC. Atualize o bot.'})
+        acao = str(dados.get('acao') or '')
+        params = dados.get('dados') if isinstance(dados.get('dados'), dict) else {}
+        erro_evento = getattr(mod, 'ErroEvento', None)
+        try:
+            resultado = mod.acao(acao, params, autor='painel')
+        except Exception as erro:
+            if erro_evento is not None and isinstance(erro, erro_evento):
+                msg = str(getattr(erro, 'msg', '') or erro or 'Ação recusada.')
+                return self._resultado(cid, 'erro', {'erro': msg[:300]})
+            _log(f'falha no evento {acao[:30]} ({type(erro).__name__}: {str(erro)[:120]}).')
+            return self._resultado(cid, 'erro', {'erro': 'Falha ao executar no bot. Tente de novo.'})
+        finally:
+            self.forcar_eventos = True  # o painel recebe o estado novo junto com o resultado
+        # Só valores simples sobem no resultado; o estado completo vai no retrato `eventos`.
+        extra = {k: v for k, v in (resultado or {}).items()
+                 if isinstance(v, (str, int, float, bool)) or v is None} if isinstance(resultado, dict) else {}
+        self._resultado(cid, 'feito', {'ok': True, **extra})
 
     # ---------------------------------------------------------------- rede
     def ciclo(self):
@@ -173,6 +236,9 @@ class Sincronizador:
         snapshot = self.forcar_snapshot or agora - self.ultimo_snapshot >= SNAPSHOT_SEG
         if snapshot:
             corpo['resumo'], corpo['clientes'] = montar_snapshot(self.cache, agora)
+        retrato = self._retrato_eventos(agora)
+        if retrato:
+            corpo['eventos'] = json.loads(retrato[0])
         try:
             r = self.post(str(self.lic['api_url']).rstrip('/') + ROTA, json=corpo, timeout=(5, 30))
             if r.status_code != 200:
@@ -190,6 +256,8 @@ class Sincronizador:
             self.resultados = [r for r in self.resultados if r not in enviando]
         if snapshot:
             self.ultimo_snapshot, self.forcar_snapshot = agora, False
+        if retrato:
+            self.eventos_hash, self.ultimo_eventos, self.forcar_eventos = retrato[1], agora, False
         try:
             self.intervalo = max(5, min(int(dados.get('intervalo') or INTERVALO_PADRAO), 300))
         except (TypeError, ValueError):
@@ -197,7 +265,7 @@ class Sincronizador:
         for cmd in dados.get('comandos') or []:
             if isinstance(cmd, dict):
                 self.executar(cmd)
-        return 1 if self.forcar_snapshot else self.intervalo
+        return 1 if self.forcar_snapshot or self.forcar_eventos else self.intervalo
 
     def rodar(self):
         self.dormir(5)  # deixa o bot terminar de subir
@@ -233,6 +301,8 @@ class Sincronizador:
                 self._saldo(cid, dados)
             elif tipo in ('banir', 'desbanir'):
                 self._ban(cid, tipo, dados)
+            elif tipo == 'evento':
+                self._evento(cid, dados)
             else:
                 self._resultado(cid, 'erro', {'erro': 'Comando desconhecido.'})
         except Exception as erro:
