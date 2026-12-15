@@ -7629,15 +7629,16 @@ def perfil(call):
             reply_markup=markup
         )
 
-def enviar_menu_inicial(message):
+def enviar_menu_inicial(message, user_id=None):
     texto = decorate_start_text(message)   
-    markup = gerar_menu_principal(message.from_user.id)
-    
+    # Em botões, message.from_user é o próprio bot: use o ID de quem clicou.
+    markup = gerar_menu_principal(user_id or message.from_user.id)
+    # Sem disable_web_page_preview: a imagem do topo do /start é a prévia do link
+    # invisível no começo do texto; desligar a prévia fazia a imagem sumir ao voltar.
     send_html_or_plain(
         chat_id=message.chat.id,
         text=texto,
-        reply_markup=markup,
-        disable_web_page_preview=True
+        reply_markup=markup
     )
 
 @bot.message_handler(commands=['api_minimo'])
@@ -7673,13 +7674,18 @@ def admin_revogar_api_publica(message):
     bot.reply_to(message, f"Chave API do usuário <code>{html.escape(user_id)}</code> revogada.", parse_mode='HTML')
 
 
-@bot.callback_query_handler(func=lambda c: c.data == 'menu_start')
+@bot.callback_query_handler(func=lambda c: c.data in ('menu_start', 'voltar_menu'))
 def callback_menu_start(call):
+    # 'voltar_menu' (botões "Voltar"/"Menu Principal") não tinha tratamento e não fazia nada.
+    try:
+        bot.answer_callback_query(call.id)
+    except Exception:
+        pass
     try:
         bot.delete_message(call.message.chat.id, call.message.message_id)
     except ApiTelegramException:
         pass
-    enviar_menu_inicial(call.message)
+    enviar_menu_inicial(call.message, call.from_user.id)
 
 
 def menu_categorias_servicos(message):
@@ -9534,7 +9540,7 @@ def callback_query(call):
             )
         except Exception:
             pass
-        enviar_menu_inicial(call.message)
+        enviar_menu_inicial(call.message, call.from_user.id)
         return
 
     if call.data == 'api_publica':
@@ -10921,8 +10927,7 @@ def callback_query(call):
             message_id=call.message.message_id,
             text=texto,
             parse_mode='HTML',
-            reply_markup=markup,
-            disable_web_page_preview=True
+            reply_markup=markup
         )
         return
 
