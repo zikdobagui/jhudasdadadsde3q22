@@ -1303,6 +1303,8 @@ class ControleLogins():
             'Content-Type': 'application/json'
         }
 
+    _modelo_central = ''
+
     @classmethod
     def _remote_get_stock(cls):
         config = cls._remote_config()
@@ -1314,7 +1316,12 @@ class ControleLogins():
             timeout=cls._remote_timeout
         )
         response.raise_for_status()
-        return response.json().get('stock', [])
+        dados = response.json()
+        # Modelo da tela do produto do bot principal (já sem a imagem da logo).
+        modelo = dados.get('modelo_produto') if isinstance(dados, dict) else None
+        if isinstance(modelo, str) and '{nome_servico}' in modelo:
+            ControleLogins._modelo_central = modelo
+        return dados.get('stock', [])
 
     @classmethod
     def _remote_reserve(cls, servico):
@@ -2145,6 +2152,18 @@ class Textos():
         estoque = ControleLogins.pegar_estoque(nome)
         with open_utf8('textos/exibir_servico.txt', 'r') as f:
             texto = f.read()
+        # Loja no estoque central usa o mesmo modelo de tela do bot principal,
+        # a não ser que o dono tenha personalizado o texto do produto na loja dele.
+        if ControleLogins._modelo_central and ControleLogins.usando_estoque_central():
+            # (json com outro nome: mais abaixo a função faz "import json", que o torna local)
+            import json as _json
+            try:
+                with open_utf8('settings/credenciais.json', 'r') as f:
+                    proprio = _json.load(f).get('modelo_produto_proprio')
+            except Exception:
+                proprio = False
+            if not proprio:
+                texto = ControleLogins._modelo_central
         
         # Verificar se existe descrição personalizada (por nome exato do produto)
         try:
@@ -2158,8 +2177,17 @@ class Textos():
             # Se não conseguir carregar, usa a descrição padrão
             pass
         
-        texto = texto.replace('{nome_servico}', f'{nome_servico}').replace('{valor}', f'{float(valor):.2f}').replace('{descricao}', f'{descricao}').replace('{saldo}', f'{float(saldo):.2f}').replace('{estoque}', f'{estoque}').replace('{duracao}', f'{duracao}')
+        texto = texto.replace('{descricao}', Textos._descricao_citada(texto, descricao))
+        texto = texto.replace('{nome_servico}', f'{nome_servico}').replace('{valor}', f'{float(valor):.2f}').replace('{saldo}', f'{float(saldo):.2f}').replace('{estoque}', f'{estoque}').replace('{duracao}', f'{duracao}')
         return texto, email
+
+    @staticmethod
+    def _descricao_citada(modelo, descricao):
+        """Descrição do produto em citação (<blockquote>), se o modelo ainda não tiver citação."""
+        descricao = str(descricao or '').replace('\\n', '\n').strip()
+        if not descricao or '<blockquote' in str(modelo).lower() or '<blockquote' in descricao.lower():
+            return descricao
+        return f'<blockquote>{descricao}</blockquote>'
     def mensagem_comprou(message, nome, valor, email, senha, descricao, duracao):
         saldo = InfoUser.saldo(message.chat.id)
         with open_utf8('textos/mensagem_comprou.txt', 'r') as f:
@@ -2218,6 +2246,15 @@ class MudarTexto():
     def exibir_servico(texto):
         with open_utf8('textos/exibir_servico.txt', 'w') as f:
             f.write(texto)
+        # Dono editou o texto do produto: a loja passa a usar o dele, não o modelo do principal.
+        try:
+            with open_utf8('settings/credenciais.json', 'r') as f:
+                cred = json.load(f)
+            cred['modelo_produto_proprio'] = True
+            with open_utf8('settings/credenciais.json', 'w') as f:
+                json.dump(cred, f, indent=4, ensure_ascii=False)
+        except Exception:
+            pass
     def mensagem_comprou(texto):
         with open_utf8('textos/mensagem_comprou.txt', 'w') as f:
             f.write(texto)

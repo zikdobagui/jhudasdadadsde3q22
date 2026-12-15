@@ -15,6 +15,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 from collections import defaultdict, deque
 import hmac
+import re
 import json
 import os
 import sys
@@ -352,6 +353,43 @@ def gerar_catalogo():
     return catalogo
 
 
+def _descricoes_personalizadas():
+    """Descrições editadas no bot principal (database/custom_descriptions.json), por nome do produto."""
+    try:
+        with open(os.path.join(BASE_DIR, 'database', 'custom_descriptions.json'), 'r', encoding='utf-8-sig') as f:
+            dados = json.load(f).get('descriptions', {})
+        return dados if isinstance(dados, dict) else {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def modelo_produto():
+    """Modelo da tela do produto do bot principal, para as lojas filhas usarem igual.
+
+    Sai sem a imagem de topo (link invisível com a logo da loja principal) e sem a linha
+    'Prévia atual:' que às vezes fica salva por engano no texto."""
+    try:
+        with open(os.path.join(BASE_DIR, 'textos', 'exibir_servico.txt'), 'r', encoding='utf-8-sig') as f:
+            texto = f.read()
+    except OSError:
+        return ''
+    texto = re.sub(r'^\s*Pr[ée]via atual:\s*\n', '', texto, flags=re.IGNORECASE)
+    texto = re.sub(r'<a\s+href=["\'][^"\']*["\']\s*>\s*(?:&#8203;|\u200b)?\s*</a>', '', texto, flags=re.IGNORECASE)
+    return texto.strip()
+
+
+def estoque_para_filhos():
+    """Resposta de /api/stock: produtos com a mesma descrição do bot principal e o modelo da tela."""
+    personalizadas = _descricoes_personalizadas()
+    itens = []
+    for item in gerar_catalogo():
+        item = dict(item)
+        if personalizadas.get(item['name']):
+            item['descricao'] = personalizadas[item['name']]
+        itens.append(item)
+    return {'stock': itens, 'modelo_produto': modelo_produto()}
+
+
 def reservar_primeiro_acesso(servico, child_bot_id='', buyer_id='', sale_id='', reseller_admin_id=''):
     servico = _clean_text(servico)
     child_bot_id = _clean_text(child_bot_id)
@@ -521,7 +559,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not self._autorizado():
                 self._responder_json(401, {'error': 'unauthorized'})
                 return
-            self._responder_json(200, {'stock': gerar_catalogo()})
+            self._responder_json(200, estoque_para_filhos())
             return
 
         if path == '/api/user':
