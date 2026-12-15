@@ -11,7 +11,8 @@ class ReserveAccessTests(unittest.TestCase):
     def setUp(self):
         tree = ast.parse(Path(__file__).with_name('bot.py').read_text(encoding='utf-8-sig'))
         functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
-                     and node.name in ('reserve_group_username', 'is_user_in_reserve_group')]
+                     and node.name in ('reserve_group_username', 'is_user_in_reserve_group',
+                                       'reserve_link_ok', 'reserve_group_configured')]
         self.bot = Mock()
         self.url = 'https://t.me/current_channel'
         self.env = {'re': re, 'bot': self.bot,
@@ -44,6 +45,12 @@ class ReserveAccessTests(unittest.TestCase):
             self.url = url
             self.assertTrue(self.check('member'))
             self.bot.get_chat_member.assert_called_with(-1001234567890, 42)
+
+    def test_sem_grupo_configurado_nao_bloqueia(self):
+        for url in ('', 'https://t.me/SEU_GRUPO_RESERVA'):
+            self.url = url
+            self.assertTrue(self.check('left'))
+        self.bot.get_chat_member.assert_not_called()
 
     def test_public_link_formats(self):
         for url in ('@current_channel', 'https://t.me/current_channel',

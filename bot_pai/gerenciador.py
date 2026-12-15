@@ -288,6 +288,22 @@ def _aplicar_pagamentos(cred, config):
             cred[chave] = int(valor) if chave in ('expiracao_pix', 'bonus_pix') else valor
 
 
+def _aplicar_entrada(cred, config):
+    """Entrada obrigatória do painel -> chaves que o bot.py já usa (grupo/bot reserva)."""
+    if 'entrada_obrigatoria' not in config:
+        return  # painel nunca mexeu: mantém o que o bot tiver
+    destino = config.get('entrada_destino') or 'outro'
+    grupo_link = '' if destino == 'nenhum' else str(config.get('entrada_link') or '')
+    grupo_id = config.get('canal_vendas') if destino == 'referencia' else config.get('entrada_id')
+    try:
+        grupo_id = int(grupo_id or 0) if grupo_link else 0
+    except (TypeError, ValueError):
+        grupo_id = 0
+    cred.update(bot_reserva_verificacao='on' if config.get('entrada_obrigatoria') else 'off',
+                grupo_reserva_url=grupo_link, grupo_reserva_id=grupo_id,
+                bot_reserva_url=str(config.get('entrada_bot') or ''))
+
+
 def preparar(bot, api_url, runner_id):
     path = caminho_bot(bot['id'])
     novo = not path.exists()
@@ -323,6 +339,7 @@ def preparar(bot, api_url, runner_id):
     # Canais definidos no painel (vazio = mensagens vão para o dono no privado).
     cred['botpai_canal_vendas'] = str(config.get('canal_vendas') or '')
     cred['destino_log'] = str(config.get('canal_log') or bot['dono_id'])
+    _aplicar_entrada(cred, config)
     salvar(arquivo, cred)
     salvar(path / 'licenca.json', {'api_url': api_url, 'bot_id': bot['id'],
                                   'segredo': bot['segredo'], 'runner_id': runner_id})

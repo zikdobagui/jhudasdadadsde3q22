@@ -678,7 +678,27 @@ def mark_reserve_verified(user_id: int):
     with open(RESERVE_VERIFICATION_FILE, 'w', encoding='utf-8') as f:
         json.dump({"users": sorted(users)}, f, indent=4)
 
+def reserve_link_ok(url) -> bool:
+    """Link utilizável num botão (os modelos antigos traziam https://t.me/SEU_BOT_RESERVA)."""
+    url = str(url or '').strip()
+    if 'SEU_' in url.upper():
+        return False
+    return bool(re.fullmatch(r'@[A-Za-z0-9_]{4,32}', url)
+                or re.match(r'(?:https?://)?(?:t\.me|telegram\.me)/', url, re.IGNORECASE))
+
+def reserve_button_url(url) -> str:
+    """Botões do Telegram só aceitam URL: @canal vira https://t.me/canal."""
+    url = str(url or '').strip()
+    if url.startswith('@'):
+        return 'https://t.me/' + url[1:]
+    return url if url.lower().startswith('http') else 'https://' + url
+
+def reserve_group_configured() -> bool:
+    return reserve_link_ok(reserve_group_url())
+
 def is_user_in_reserve_group(user_id: int) -> bool:
+    if not reserve_group_configured():
+        return True  # loja que obriga só o bot reserva
     # Public links identify the destination shown to the customer. A saved ID
     # may still refer to an old group and must not override that destination.
     # Private invite links cannot be queried; those require the configured ID.
@@ -692,6 +712,8 @@ def is_user_in_reserve_group(user_id: int) -> bool:
 def reserve_access_ok(user_id: int) -> bool:
     if not reserve_verification_enabled():
         return True
+    if not reserve_group_configured() and not reserve_link_ok(reserve_bot_url()):
+        return True  # ligado sem destino nenhum: não trava os clientes
     try:
         in_reserve_group = is_user_in_reserve_group(user_id)
     except Exception as error:
@@ -700,8 +722,6 @@ def reserve_access_ok(user_id: int) -> bool:
     return is_reserve_verified(user_id) and in_reserve_group
 
 def ensure_reserve_access(user_id: int, chat_id: int) -> bool:
-    if BOTPAI_FILHO:
-        return True
     if reserve_access_ok(user_id):
         return True
     send_reserve_verification(chat_id)
@@ -713,23 +733,33 @@ def is_owner_or_admin(user_id: int) -> bool:
     except Exception:
         return False
 
+def reserve_steps_text():
+    passos = []
+    if reserve_group_configured():
+        passos.append('entre no nosso grupo ou canal')
+    if reserve_link_ok(reserve_bot_url()):
+        passos.append('dê /start no nosso bot reserva')
+    return ' e '.join(passos) or 'siga as instruções'
+
 def reserve_verification_text():
-    shield = custom_emoji("5447644880824181073", "âš ï¸")
-    check = custom_emoji("5350486389806868244", "âœ…")
-    globe = custom_emoji("5447410659077661506", "ðŸŒ")
+    shield = custom_emoji("5447644880824181073", "⚠️")
+    check = custom_emoji("5350486389806868244", "✅")
+    globe = custom_emoji("5447410659077661506", "🌐")
     return (
-        f"{shield} <b>VerificaÃ§Ã£o de identidade</b>\n\n"
-        "Para liberar seu acesso, entre no grupo ou canal reserva e dÃª /start no nosso bot reserva.\n"
+        f"{shield} <b>Verificação de identidade</b>\n\n"
+        f"Para liberar seu acesso, {reserve_steps_text()}.\n"
         "Isso ajuda a proteger sua conta caso este bot principal saia do ar.\n\n"
-        "Depois de concluir os dois passos, volte aqui e clique em "
-        f"<b>JÃ¡ verifiquei, continuar</b>.\n\n"
+        "Depois disso, volte aqui e clique em "
+        f"<b>Já verifiquei, continuar</b>.\n\n"
         f"{globe} <i>Sua loja fica mais protegida e seus dados continuam salvos.</i> {check}"
     )
 
 def send_reserve_verification(chat_id):
     markup = InlineKeyboardMarkup()
-    markup.row(InlineKeyboardButton('👥 Entrar no Grupo/Canal Reserva', url=reserve_group_url()))
-    markup.row(InlineKeyboardButton('🛡️ Iniciar Bot Reserva', url=reserve_bot_url()))
+    if reserve_group_configured():
+        markup.row(InlineKeyboardButton('👥 Entrar no Grupo/Canal', url=reserve_button_url(reserve_group_url())))
+    if reserve_link_ok(reserve_bot_url()):
+        markup.row(InlineKeyboardButton('🛡️ Iniciar Bot Reserva', url=reserve_button_url(reserve_bot_url())))
     markup.row(InlineKeyboardButton('✅ Já verifiquei, continuar', callback_data='reserve_verified_continue'))
     try:
         bot.send_message(chat_id, reserve_verification_text(), parse_mode='HTML', reply_markup=markup)
@@ -6247,13 +6277,15 @@ def receber_codigo_compra(call):
 
 def gerar_menu_grupos():
     markup = InlineKeyboardMarkup(row_width=1)
-    bt_bot_reserva = InlineKeyboardButton('🛡️ BOT RESERVA', url=reserve_bot_url())
-    bt_grupo_telegram = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('grupo_telegram', 'GRUPO TELEGRAM'), url=JOIN_GROUP_LINK), 'telegram')
+    # Só mostra os botões que têm link (no bot filho o grupo vem do painel do Bot Pai).
+    grupo = JOIN_GROUP_LINK or reserve_group_url()
+    if reserve_link_ok(reserve_bot_url()):
+        markup.add(InlineKeyboardButton('🛡️ BOT RESERVA', url=reserve_button_url(reserve_bot_url())))
+    if reserve_link_ok(grupo):
+        markup.add(set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('grupo_telegram', 'GRUPO TELEGRAM'), url=reserve_button_url(grupo)), 'telegram'))
     bt_grupo_whatsapp = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('grupo_whatsapp', 'GRUPO WHATSAPP'), url=api.CredentialsChange.SuporteInfo.link_suporte()), 'whatsapp')
     bt_voltar = InlineKeyboardButton(f'{api.Botoes.voltar()}', callback_data='menu_start')
 
-    markup.add(bt_bot_reserva)
-    markup.add(bt_grupo_telegram)
     markup.add(bt_grupo_whatsapp)
     markup.add(bt_voltar)
     return markup
@@ -9585,7 +9617,7 @@ def callback_query(call):
             bot.edit_message_text(
                 chat_id=call.message.chat.id,
                 message_id=call.message.message_id,
-                text=f'{custom_emoji("5350486389806868244", "âœ…")} <b>VerificaÃ§Ã£o concluÃ­da!</b>',
+                text=f'{custom_emoji("5350486389806868244", "✅")} <b>Verificação concluída!</b>',
                 parse_mode='HTML'
             )
         except Exception:

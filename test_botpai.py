@@ -191,6 +191,27 @@ class ServidorTests(unittest.TestCase):
         servidor.salvar_pagador_padrao(None, None)
         self.assertIsNone(servidor._pagador_padrao())
 
+    def test_entrada_obrigatoria_valida_destinos(self):
+        bot = self.criar()
+        def salvar(**campos):
+            return servidor.editar({**self.auth(bot), 'config': campos}, 'teste')['config']
+        with self.assertRaises(servidor.ErroBotPai):  # canal de referências ainda não salvo
+            salvar(entrada_obrigatoria=True, entrada_destino='referencia', entrada_link='@meucanal')
+        with self.assertRaises(servidor.ErroBotPai):  # convite privado sem ID
+            salvar(entrada_obrigatoria=True, entrada_destino='outro', entrada_link='https://t.me/+abcdefgh123')
+        with self.assertRaises(servidor.ErroBotPai):  # não é link do Telegram
+            salvar(entrada_obrigatoria=True, entrada_destino='outro', entrada_link='https://exemplo.com/x')
+        with self.assertRaises(servidor.ErroBotPai):  # bot reserva precisa ser um bot
+            salvar(entrada_obrigatoria=True, entrada_destino='nenhum', entrada_bot='@meucanal')
+        cfg = salvar(entrada_obrigatoria=True, entrada_destino='outro', entrada_link='@meucanal')
+        self.assertEqual(cfg['entrada_link'], 'https://t.me/meucanal')
+        servidor.editar({**self.auth(bot), 'config': {'canal_vendas': '-1001234567890'}}, 'teste')
+        cfg = salvar(entrada_obrigatoria=True, entrada_destino='referencia', entrada_link='https://t.me/+abcdefgh123',
+                     entrada_bot='@loja_reserva_bot')
+        self.assertTrue(cfg['entrada_obrigatoria'])
+        self.assertEqual(cfg['entrada_bot'], 'https://t.me/loja_reserva_bot')
+        self.assertFalse(salvar(entrada_obrigatoria=False)['entrada_obrigatoria'])
+
     def test_pagador_pelo_comando_do_filho(self):
         bot = self.criar()
         servidor.editar({**self.auth(bot), 'config': {'admins': '555555555'}}, 'teste')
@@ -487,6 +508,21 @@ class GerenciadorTests(unittest.TestCase):
         self.assertEqual(cred['min_pix'], 5)
         self.assertEqual(json.loads((path/'database/admins.json').read_text()),
                          {'admins': [{'id': 222222222}]})
+
+    def test_entrada_obrigatoria_chega_ao_runtime(self):
+        config = {'canal_vendas': '-1009876543210', 'entrada_obrigatoria': True, 'entrada_destino': 'referencia',
+                  'entrada_link': 'https://t.me/+convite12345', 'entrada_bot': 'https://t.me/reserva_bot'}
+        path = gerenciador.preparar({**self.bot, 'config': config}, 'https://site.test', 'runner-A-123456789')
+        cred = json.loads((path/'settings/credenciais.json').read_text(encoding='utf-8'))
+        self.assertEqual(cred['bot_reserva_verificacao'], 'on')
+        self.assertEqual(cred['grupo_reserva_id'], -1009876543210)
+        self.assertEqual(cred['grupo_reserva_url'], 'https://t.me/+convite12345')
+        self.assertEqual(cred['bot_reserva_url'], 'https://t.me/reserva_bot')
+        config = {'entrada_obrigatoria': False, 'entrada_destino': 'nenhum', 'entrada_bot': 'https://t.me/reserva_bot'}
+        path = gerenciador.preparar({**self.bot, 'config': config}, 'https://site.test', 'runner-A-123456789')
+        cred = json.loads((path/'settings/credenciais.json').read_text(encoding='utf-8'))
+        self.assertEqual(cred['bot_reserva_verificacao'], 'off')
+        self.assertEqual(cred['grupo_reserva_url'], '')
 
     def test_pagador_fixo_chega_ao_runtime(self):
         config = {'pagador': {'nome': 'Fulana Teste', 'cpf': '52998224725'}}

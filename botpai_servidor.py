@@ -615,6 +615,61 @@ def _id_chat(valor, nome):
     return valor
 
 
+def _link_telegram(valor, nome):
+    """Link t.me (público ou convite) ou @usuario; devolve sempre https://t.me/..."""
+    valor = str(valor or '').strip()
+    if not valor:
+        return ''
+    if re.fullmatch(r'@[A-Za-z0-9_]{4,32}', valor):
+        return 'https://t.me/' + valor[1:]
+    m = re.fullmatch(r'(?:https?://)?(?:t\.me|telegram\.me)/(\+[A-Za-z0-9_-]{8,64}|joinchat/[A-Za-z0-9_-]{8,64}'
+                     r'|[A-Za-z0-9_]{4,32})/?', valor, re.IGNORECASE)
+    if not m:
+        raise ErroBotPai(f'{nome}: use um link do Telegram (https://t.me/...) ou @usuario.')
+    return 'https://t.me/' + m.group(1)
+
+
+def _link_privado(link):
+    return '/+' in link or '/joinchat/' in link
+
+
+DESTINOS_ENTRADA = ('referencia', 'outro', 'nenhum')
+
+
+def _aplicar_entrada(config, entrada):
+    """Entrada obrigatória: o cliente precisa entrar num canal/grupo e/ou iniciar o bot reserva."""
+    campos = ('entrada_obrigatoria', 'entrada_destino', 'entrada_link', 'entrada_id', 'entrada_bot')
+    if not any(c in entrada for c in campos):
+        return
+    destino = str(entrada.get('entrada_destino', config.get('entrada_destino')) or 'outro')
+    if destino not in DESTINOS_ENTRADA:
+        raise ErroBotPai('Entrada obrigatória: destino inválido.')
+    if 'entrada_link' in entrada:
+        config['entrada_link'] = _link_telegram(entrada['entrada_link'], 'Link do canal/grupo')
+    if 'entrada_id' in entrada:
+        config['entrada_id'] = _id_chat(entrada['entrada_id'], 'ID do canal/grupo')
+    if 'entrada_bot' in entrada:
+        bot_link = _link_telegram(entrada['entrada_bot'], 'Bot reserva')
+        if bot_link and (_link_privado(bot_link) or not bot_link.lower().endswith('bot')):
+            raise ErroBotPai('Bot reserva: informe o @ de um bot (o usuário termina com "bot").')
+        config['entrada_bot'] = bot_link
+    config['entrada_destino'] = destino
+    if 'entrada_obrigatoria' in entrada:
+        config['entrada_obrigatoria'] = bool(entrada['entrada_obrigatoria'])
+    if not config.get('entrada_obrigatoria'):
+        return
+    if destino == 'nenhum':
+        if not config.get('entrada_bot'):
+            raise ErroBotPai('Entrada obrigatória: informe o bot reserva ou um canal/grupo.')
+        return
+    if not config.get('entrada_link'):
+        raise ErroBotPai('Entrada obrigatória: informe o link do canal/grupo (é o botão que o cliente toca).')
+    if destino == 'referencia' and not config.get('canal_vendas'):
+        raise ErroBotPai('Entrada obrigatória: salve antes o ID do canal de vendas/referências em Equipe e canais.')
+    if destino == 'outro' and _link_privado(config['entrada_link']) and not config.get('entrada_id'):
+        raise ErroBotPai('Link de convite privado: informe também o ID do canal/grupo (ex.: -1001234567890).')
+
+
 def _numero(valor, nome, minimo, maximo):
     try:
         numero = float(str(valor).replace(',', '.'))
@@ -649,6 +704,7 @@ def _aplicar_config_avancada(config, entrada):
     for chave, nome in (('canal_log', 'Canal de logs'), ('canal_vendas', 'Canal de vendas')):
         if chave in entrada:
             config[chave] = _id_chat(entrada[chave], nome)
+    _aplicar_entrada(config, entrada)
     for chave in ('pix_automatico', 'pix_manual'):
         if chave in entrada:
             config[chave] = bool(entrada[chave])
