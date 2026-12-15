@@ -2438,18 +2438,39 @@ class MudarTextoInline():
 class CriarPixMisticPay():
     BASE_URL = 'https://api.misticpay.com'
 
+    def _headers():
+        """Autenticação atual da MisticPay: Authorization Basic base64(client_id:client_secret).
+
+        O par antigo nos cabeçalhos ci/cs foi desligado pela MisticPay em 30/09/2026;
+        use a chave de acesso pk_… / sk_… com o escopo TRANSACTION_CREATE.
+        """
+        import base64
+        client_id = CredentialsChange.InfoPix.misticpay_client_id().strip()
+        client_secret = CredentialsChange.InfoPix.misticpay_client_secret().strip()
+        if not client_id or not client_secret:
+            raise Exception('Credenciais da MisticPay não configuradas.')
+        basic = base64.b64encode(f'{client_id}:{client_secret}'.encode()).decode()
+        return {'Authorization': f'Basic {basic}', 'Content-Type': 'application/json'}
+
+    def _resposta(resp):
+        """Erro legível com o motivo enviado pela MisticPay (sem as credenciais)."""
+        if resp.status_code >= 400:
+            motivo = resp.text[:300]
+            if resp.status_code == 401:
+                motivo += ' — confira se usou a chave de acesso pk_/sk_ (as chaves antigas ci_/cs_ foram desligadas).'
+            elif resp.status_code == 403:
+                motivo += ' — a chave precisa do escopo TRANSACTION_CREATE.'
+            raise Exception(f'MisticPay respondeu HTTP {resp.status_code}: {motivo}')
+        return resp.json()
+
     def gerar(valor, user_id):
         import requests
         import uuid
-        client_id = CredentialsChange.InfoPix.misticpay_client_id()
-        client_secret = CredentialsChange.InfoPix.misticpay_client_secret()
-        headers = {
-            'ci': client_id,
-            'cs': client_secret,
-            'Content-Type': 'application/json',
-        }
-        dataus = datauser()
-        cpf, nome, email = next(dataus)
+        headers = CriarPixMisticPay._headers()
+        try:
+            cpf, nome, email = next(datauser())
+        except StopIteration:
+            raise Exception('Sem dados de pagador: o arquivo pessoas.json deste bot está vazio.')
         payload = {
             'amount': float(valor),
             'payerName': nome,
@@ -2457,32 +2478,22 @@ class CriarPixMisticPay():
             'transactionId': str(uuid.uuid4()),
             'description': f'Recarga de {valor} para {user_id}',
         }
-        resp = requests.post(f'{CriarPixMisticPay.BASE_URL}/api/transactions/create', headers=headers, json=payload)
-        resp.raise_for_status()
-        return resp.json()
+        resp = requests.post(f'{CriarPixMisticPay.BASE_URL}/api/transactions/create',
+                             headers=headers, json=payload, timeout=30)
+        return CriarPixMisticPay._resposta(resp)
 
     def consultar_saldo():
         import requests
-        client_id = CredentialsChange.InfoPix.misticpay_client_id()
-        client_secret = CredentialsChange.InfoPix.misticpay_client_secret()
-        headers = {'ci': client_id, 'cs': client_secret}
-        resp = requests.get(f'{CriarPixMisticPay.BASE_URL}/api/balance', headers=headers)
-        resp.raise_for_status()
-        return resp.json()
+        resp = requests.get(f'{CriarPixMisticPay.BASE_URL}/api/balance',
+                            headers=CriarPixMisticPay._headers(), timeout=30)
+        return CriarPixMisticPay._resposta(resp)
 
     def verificar_transacao(transaction_id):
         import requests
-        client_id = CredentialsChange.InfoPix.misticpay_client_id()
-        client_secret = CredentialsChange.InfoPix.misticpay_client_secret()
-        headers = {
-            'ci': client_id, 
-            'cs': client_secret,
-            'Content-Type': 'application/json'
-        }
         payload = {'transactionId': transaction_id}
-        resp = requests.post(f'{CriarPixMisticPay.BASE_URL}/api/transactions/check', headers=headers, json=payload)
-        resp.raise_for_status()
-        return resp.json()
+        resp = requests.post(f'{CriarPixMisticPay.BASE_URL}/api/transactions/check',
+                             headers=CriarPixMisticPay._headers(), json=payload, timeout=30)
+        return CriarPixMisticPay._resposta(resp)
 
 
 class CriarPix():    

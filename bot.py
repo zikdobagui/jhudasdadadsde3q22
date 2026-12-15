@@ -8790,8 +8790,16 @@ def pix_auto(message):
                 daemon=True
             ).start()
         except Exception as e:
-            print(f"[pix_auto] Erro ao gerar PIX MisticPay: {e}")
+            motivo = str(e) or type(e).__name__
+            print(f"[pix_auto] Erro ao gerar PIX MisticPay: {motivo}")
             bot.reply_to(message, "Ocorreu um erro ao gerar seu Pix MisticPay. Tente novamente mais tarde.")
+            # O cliente vê a mensagem genérica; o dono recebe o motivo real para corrigir.
+            try:
+                bot.send_message(api.CredentialsChange.id_dono(),
+                                 f"⚠️ <b>Falha ao gerar PIX MisticPay</b>\n\n<code>{html.escape(motivo)}</code>",
+                                 parse_mode='HTML')
+            except Exception:
+                pass
     else:
         print(f"[pix_auto] Gateway desconhecido: {gateway}")
         bot.reply_to(message, "MÃ©todo de pagamento indisponÃ©vel no momento.")
