@@ -1,0 +1,336 @@
+# -*- coding: utf-8 -*-
+"""Bot filho <-> painel do Bot Pai: clientes e comandos remotos.
+
+Roda só no bot filho (BOTPAI_FILHO=1). A cada `intervalo` segundos manda para
+<api_url>/api/botpai/filho-sync os resultados dos comandos já executados e, no máximo
+a cada 60 s (ou logo depois de um pedido de "sincronizar"), o resumo e a lista de clientes.
+A resposta traz os comandos que o dono mandou pelo painel: mensagem, saldo, banir,
+desbanir e sincronizar.
+"""
+import json
+import os
+import threading
+import time
+from datetime import datetime, timedelta
+
+import pytz
+
+ROTA = '/api/botpai/filho-sync'
+INTERVALO_PADRAO = 15
+SNAPSHOT_SEG = 60
+MAX_CLIENTES = 5000
+MSGS_POR_SEGUNDO = 20
+FUSO = pytz.timezone('America/Sao_Paulo')
+
+
+def _log(texto):
+    print(f'[BOTPAI SYNC] {texto}', flush=True)
+
+
+def _licenca(caminho='licenca.json'):
+    try:
+        with open(caminho, encoding='utf-8-sig') as f:
+            d = json.load(f)
+        return d if all(d.get(k) for k in ('api_url', 'bot_id', 'segredo', 'runner_id')) else None
+    except Exception:
+        return None
+
+
+def _valor(v):
+    try:
+        numero = float(str(v).replace('R$', '').replace(',', '.').strip())
+        return numero if numero == numero and abs(numero) < 1e9 else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _data_compra(texto):
+    """'16/08/2026 às 21:34:54' (hora local da máquina, igual ao central.ViewTime) -> timestamp."""
+    texto = str(texto or '').replace('às', ' ').replace(' as ', ' ')
+    try:
+        return time.mktime(datetime.strptime(' '.join(texto.split()), '%d/%m/%Y %H:%M:%S').timetuple())
+    except (ValueError, OverflowError):
+        return None
+
+
+class _Cache:
+    """Lê database/users/*.json só quando o arquivo mudou (lojas com milhares de clientes)."""
+
+    def __init__(self, pasta):
+        self.pasta, self.itens = pasta, {}
+        self.trava = threading.Lock()
+
+    def ler(self):
+        with self.trava:  # o envio em massa roda em outra thread
+            return self._ler()
+
+    def _ler(self):
+        try:
+            nomes = [n for n in os.listdir(self.pasta) if n.endswith('.json')]
+        except OSError:
+            return []
+        vistos = set(nomes)
+        for nome in list(self.itens):
+            if nome not in vistos:
+                self.itens.pop(nome, None)
+        saida = []
+        for nome in nomes:
+            caminho = os.path.join(self.pasta, nome)
+            try:
+                st = os.stat(caminho)
+                marca = (st.st_mtime_ns, st.st_size)
+                item = self.itens.get(nome)
+                if not item or item[0] != marca:
+                    with open(caminho, encoding='utf-8') as f:
+                        item = (marca, self._resumir(json.load(f), nome[:-5]))
+                    self.itens[nome] = item
+                if item[1]:
+                    saida.append(item[1])
+            except (OSError, ValueError):
+                continue
+        return saida
+
+    @staticmethod
+    def _resumir(u, uid):
+        if not isinstance(u, dict):
+            return None
+        uid = str(u.get('id') or uid)
+        if not uid.lstrip('-').isdigit():
+            return None
+        username = str(u.get('username') or '').strip().lstrip('@')
+        if username == f'User{uid}':
+            username = ''
+        nome = ' '.join(filter(None, (str(u.get('first_name') or '').strip(), str(u.get('last_name') or '').strip())))
+        vendas = []
+        for c in u.get('compras') or []:
+            if isinstance(c, dict):
+                vendas.append((_data_compra(c.get('data')), _valor(c.get('valor'))))
+        datas = [t for t, _ in vendas if t]
+        return {'id': uid, 'nome': nome[:80], 'username': username[:40], 'saldo': round(_valor(u.get('saldo')), 2),
+                'compras': len(vendas), 'gasto': round(sum(v for _, v in vendas), 2),
+                'banido': str(u.get('banned')) == 'True', 'ultima_compra': max(datas) if datas else None,
+                '_vendas': vendas}
+
+
+def montar_snapshot(cache, agora=None):
+    agora = agora or time.time()
+    hoje = datetime.fromtimestamp(agora, FUSO).replace(hour=0, minute=0, second=0, microsecond=0)
+    inicio_hoje = hoje.timestamp()
+    inicio_7d = (hoje - timedelta(days=6)).timestamp()
+    resumo = {'clientes': 0, 'clientes_7d': 0, 'saldo_total': 0.0, 'vendas_qtd': 0, 'vendas_valor': 0.0,
+              'vendas_hoje_qtd': 0, 'vendas_hoje_valor': 0.0, 'vendas_7d_valor': 0.0, 'banidos': 0}
+    clientes = []
+    for c in cache.ler():
+        resumo['clientes'] += 1
+        resumo['saldo_total'] += c['saldo']
+        resumo['banidos'] += int(c['banido'])
+        ativo_7d = False
+        for ts, valor in c['_vendas']:
+            resumo['vendas_qtd'] += 1
+            resumo['vendas_valor'] += valor
+            if ts and ts >= inicio_7d:
+                resumo['vendas_7d_valor'] += valor
+                ativo_7d = True
+            if ts and ts >= inicio_hoje:
+                resumo['vendas_hoje_qtd'] += 1
+                resumo['vendas_hoje_valor'] += valor
+        resumo['clientes_7d'] += int(ativo_7d)  # clientes que compraram nos últimos 7 dias
+        clientes.append({k: v for k, v in c.items() if k != '_vendas'})
+    for k in ('saldo_total', 'vendas_valor', 'vendas_hoje_valor', 'vendas_7d_valor'):
+        resumo[k] = round(resumo[k], 2)
+    clientes.sort(key=lambda c: c['gasto'], reverse=True)
+    return resumo, clientes[:MAX_CLIENTES]
+
+
+class Sincronizador:
+    def __init__(self, bot, lic, database=None, api=None, post=None, pasta_usuarios=None, dormir=time.sleep):
+        if database is None:
+            import database
+        if api is None:
+            import central as api
+        if post is None:
+            import requests
+            post = requests.post
+        self.bot, self.lic, self.db, self.api, self.post, self.dormir = bot, lic, database, api, post, dormir
+        self.cache = _Cache(pasta_usuarios or getattr(database, 'USER_DATA_DIR', 'database/users'))
+        self.lock = threading.Lock()
+        self.resultados = []
+        self.executados = set()
+        self.ultimo_snapshot = 0.0
+        self.forcar_snapshot = True
+        self.intervalo = INTERVALO_PADRAO
+        self.falhas = 0
+
+    # ---------------------------------------------------------------- rede
+    def ciclo(self):
+        """Uma ida e volta ao site. Devolve quantos segundos esperar até a próxima."""
+        corpo = {k: self.lic[k] for k in ('bot_id', 'segredo', 'runner_id')}
+        with self.lock:
+            enviando = list(self.resultados)
+        if enviando:
+            corpo['resultados'] = enviando
+        agora = time.time()
+        snapshot = self.forcar_snapshot or agora - self.ultimo_snapshot >= SNAPSHOT_SEG
+        if snapshot:
+            corpo['resumo'], corpo['clientes'] = montar_snapshot(self.cache, agora)
+        try:
+            r = self.post(str(self.lic['api_url']).rstrip('/') + ROTA, json=corpo, timeout=(5, 30))
+            if r.status_code != 200:
+                raise RuntimeError(f'HTTP {r.status_code}')
+            dados = r.json() or {}
+            if not dados.get('ok'):
+                raise RuntimeError('resposta recusada')
+        except Exception as erro:
+            self.falhas += 1
+            espera = min(self.intervalo * (2 ** min(self.falhas, 5)), 300)
+            _log(f'falha ao sincronizar ({type(erro).__name__}: {str(erro)[:60]}). Nova tentativa em {espera:.0f}s.')
+            return espera
+        self.falhas = 0
+        with self.lock:
+            self.resultados = [r for r in self.resultados if r not in enviando]
+        if snapshot:
+            self.ultimo_snapshot, self.forcar_snapshot = agora, False
+        try:
+            self.intervalo = max(5, min(int(dados.get('intervalo') or INTERVALO_PADRAO), 300))
+        except (TypeError, ValueError):
+            self.intervalo = INTERVALO_PADRAO
+        for cmd in dados.get('comandos') or []:
+            if isinstance(cmd, dict):
+                self.executar(cmd)
+        return 1 if self.forcar_snapshot else self.intervalo
+
+    def rodar(self):
+        self.dormir(5)  # deixa o bot terminar de subir
+        while True:
+            try:
+                espera = self.ciclo()
+            except Exception as erro:  # nunca derruba a thread
+                _log(f'erro inesperado ({type(erro).__name__}).')
+                espera = 60
+            self.dormir(espera)
+
+    # ---------------------------------------------------------------- comandos
+    def _resultado(self, cid, status, resultado):
+        with self.lock:
+            self.resultados.append({'id': cid, 'status': status, 'resultado': resultado})
+
+    def executar(self, cmd):
+        cid, tipo = cmd.get('id'), cmd.get('tipo')
+        dados = cmd.get('dados') if isinstance(cmd.get('dados'), dict) else {}
+        if cid in self.executados:
+            return
+        self.executados.add(cid)
+        try:
+            if tipo == 'sincronizar':
+                self.forcar_snapshot = True
+                self._resultado(cid, 'feito', {})
+            elif tipo == 'mensagem':
+                if dados.get('alvo') == 'todos':
+                    threading.Thread(target=self._broadcast, args=(cid, dados), daemon=True).start()
+                else:
+                    self._mensagem_cliente(cid, dados)
+            elif tipo == 'saldo':
+                self._saldo(cid, dados)
+            elif tipo in ('banir', 'desbanir'):
+                self._ban(cid, tipo, dados)
+            else:
+                self._resultado(cid, 'erro', {'erro': 'Comando desconhecido.'})
+        except Exception as erro:
+            self._resultado(cid, 'erro', {'erro': f'Falha ao executar ({type(erro).__name__}).'})
+
+    def _usuario(self, uid):
+        uid = str(uid or '').strip()
+        return (uid, self.db.load_user_data(uid)) if uid.isdigit() else (uid, None)
+
+    def _saldo(self, cid, dados):
+        uid, user = self._usuario(dados.get('user_id'))
+        if not user:
+            return self._resultado(cid, 'erro', {'erro': 'Cliente não encontrado.'})
+        valor = float(dados.get('valor') or 0)
+        if not 0 < abs(valor) <= 100000:
+            return self._resultado(cid, 'erro', {'erro': 'Valor inválido.'})
+        if not self.db.update_user_balance(uid, valor):
+            return self._resultado(cid, 'erro', {'erro': 'Cliente não encontrado.'})
+        self.forcar_snapshot = True
+        self._resultado(cid, 'feito', {'saldo': round(float(self.api.InfoUser.saldo(uid)), 2)})
+
+    def _ban(self, cid, tipo, dados):
+        uid, user = self._usuario(dados.get('user_id'))
+        if not user:
+            return self._resultado(cid, 'erro', {'erro': 'Cliente não encontrado.'})
+        trava = getattr(self.db, '_virtualpay_lock', None) or threading.Lock()
+        with trava:  # mesma trava das gravações de saldo do database.py
+            if tipo == 'banir':
+                self.api.InfoUser.dar_ban(uid)
+            else:
+                self.api.InfoUser.tirar_ban(uid)
+        self.forcar_snapshot = True
+        self._resultado(cid, 'feito', {'banido': tipo == 'banir'})
+
+    def _markup(self, dados):
+        if not dados.get('botao_texto') or not dados.get('botao_url'):
+            return None
+        from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
+        markup = InlineKeyboardMarkup()
+        markup.add(InlineKeyboardButton(dados['botao_texto'], url=dados['botao_url']))
+        return markup
+
+    def _enviar(self, uid, texto, markup):
+        for tentativa in range(2):
+            try:
+                self.bot.send_message(int(uid), texto, parse_mode='HTML', reply_markup=markup)
+                return True
+            except Exception as erro:
+                espera = (getattr(erro, 'result_json', None) or {}).get('parameters', {}).get('retry_after')
+                if tentativa == 0 and getattr(erro, 'error_code', None) == 429 and espera:
+                    self.dormir(min(float(espera), 60))
+                    continue
+                return False
+        return False
+
+    def _mensagem_cliente(self, cid, dados):
+        uid, user = self._usuario(dados.get('user_id'))
+        if not user:
+            return self._resultado(cid, 'erro', {'erro': 'Cliente não encontrado.'})
+        if str(user.get('banned')) == 'True':
+            return self._resultado(cid, 'erro', {'erro': 'Cliente está banido.'})
+        ok = self._enviar(uid, dados.get('texto') or '', self._markup(dados))
+        self._resultado(cid, 'feito' if ok else 'erro',
+                        {'enviados': int(ok), 'falhas': int(not ok), 'total': 1,
+                         **({} if ok else {'erro': 'O Telegram recusou (o cliente pode ter bloqueado o bot).'})})
+
+    def _broadcast(self, cid, dados):
+        try:
+            alvos = [c['id'] for c in self.cache.ler() if not c['banido']]
+            markup, texto = self._markup(dados), dados.get('texto') or ''
+            enviados = falhas = 0
+            for uid in alvos:
+                inicio = time.time()
+                if self._enviar(uid, texto, markup):
+                    enviados += 1
+                else:
+                    falhas += 1
+                resto = 1 / MSGS_POR_SEGUNDO - (time.time() - inicio)
+                if resto > 0:
+                    self.dormir(resto)
+            self._resultado(cid, 'feito', {'enviados': enviados, 'falhas': falhas, 'total': len(alvos)})
+        except Exception as erro:
+            self._resultado(cid, 'erro', {'erro': f'Falha no envio ({type(erro).__name__}).'})
+
+
+_iniciado = False
+
+
+def iniciar(bot):
+    """Chamado pelo bot.py quando BOTPAI_FILHO=1. Sem licenca.json, não faz nada."""
+    global _iniciado
+    if _iniciado:
+        return None
+    lic = _licenca()
+    if not lic:
+        _log('licenca.json ausente; sincronização com o painel desativada.')
+        return None
+    _iniciado = True
+    sinc = Sincronizador(bot, lic)
+    threading.Thread(target=sinc.rodar, name='botpai-filho-sync', daemon=True).start()
+    return sinc

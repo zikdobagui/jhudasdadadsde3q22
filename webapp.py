@@ -2050,7 +2050,8 @@ class _H(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get('Content-Length') or 0)
             rota = self.path.split('?')[0]
-            if n > (750_000 if rota == '/api/admin/imagens/definir' else 450_000 if rota == '/api/perfil/foto' else 20000):
+            if n > (750_000 if rota == '/api/admin/imagens/definir' else 450_000 if rota == '/api/perfil/foto'
+                    else 3_000_000 if rota == '/api/botpai/filho-sync' else 20000):
                 raise Erro('Pedido grande demais.', 413)
             d = json.loads(self.rfile.read(n) or b'{}')
             ip = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
@@ -2061,7 +2062,8 @@ class _H(BaseHTTPRequestHandler):
                 usuario_id = None
                 if rota == '/api/botpai/vincular-dono':
                     usuario_id = _auth(d.get('initData'), d.get('sessao')).id
-                elif rota == '/api/botpai/resgatar' and (d.get('initData') or d.get('sessao')):
+                elif d.get('initData') or d.get('sessao'):
+                    # Conta logada na loja: o dono verificado abre o painel sem a chave do link.
                     try:
                         usuario_id = _auth(d.get('initData'), d.get('sessao')).id
                     except Erro as e:

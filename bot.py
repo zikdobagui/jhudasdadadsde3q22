@@ -12655,6 +12655,10 @@ nexget.retomar(globals())
 
 lembrete_carrinho.iniciar(globals())
 
+if BOTPAI_FILHO:
+    import botpai_filho_sync  # clientes e comandos do painel do Bot Pai
+    botpai_filho_sync.iniciar(bot)
+
 
 def iniciar_polling_resiliente():
     """Mantem o bot conectado mesmo com falhas temporarias da API do Telegram (502, 504, timeouts)."""

@@ -50,21 +50,30 @@ def _bots(uid):
     if arquivo.exists():
         with arquivo.open(encoding='utf-8-sig') as f:
             bots = json.load(f)
-    saida = [{k: bot.get(k, '') for k in ('id', 'name', 'username', 'status', 'expires_at')}
+    saida = [{**{k: bot.get(k, '') for k in ('id', 'name', 'username', 'status', 'expires_at')},
+              'expira_em': None, 'dias_restantes': None, 'online': None, 'painel_url': ''}
              for bot in bots if str(bot.get('owner_id')) == str(uid)]
     banco = BASE / 'database' / 'botpai.db'
     if banco.exists():
-        from botpai_servidor import _data
+        from botpai_servidor import _data, esta_online
         con = sqlite3.connect(banco.as_uri() + '?mode=ro', uri=True)
         con.row_factory = sqlite3.Row
         try:
             colunas = {c['name'] for c in con.execute('PRAGMA table_info(bots)')}
             filtro = ' AND dono_verificado=1' if 'dono_verificado' in colunas else ''
-            for row in con.execute('SELECT id,nome_loja,username,expira_em FROM bots '
-                                   'WHERE dono_id=? AND apagado_em IS NULL' + filtro, (str(uid),)):
+            agora = time.time()
+            for row in con.execute('SELECT * FROM bots WHERE dono_id=? AND apagado_em IS NULL' + filtro, (str(uid),)):
+                try:
+                    online = esta_online(row, agora)
+                except (KeyError, IndexError, TypeError, ValueError):
+                    online = None
                 saida.append({'id': row['id'], 'name': row['nome_loja'], 'username': row['username'],
-                              'status': 'Licença ativa' if row['expira_em'] > time.time() else 'Licença vencida',
-                              'expires_at': _data(row['expira_em'])})
+                              'status': 'Licença ativa' if row['expira_em'] > agora else 'Licença vencida',
+                              'expires_at': _data(row['expira_em']),
+                              'expira_em': row['expira_em'],
+                              'dias_restantes': round(max(0, row['expira_em'] - agora) / 86400, 1),
+                              'online': online,
+                              'painel_url': f'/botpai#id={row["id"]}&dono=1'})
         finally:
             con.close()
     return saida

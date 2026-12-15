@@ -20,6 +20,11 @@ Rotas (POST JSON, atendidas pelo webapp.py):
   /api/botpai/renovar    {bot_id, chave, key}
   /api/botpai/runner     {runner_key, estados, apagados}      (gerenciador)
   /api/botpai/licenca    {bot_id, segredo}                    (bot filho)
+  /api/botpai/clientes   {bot_id, chave, busca?, pagina?}     (painel: clientes do filho)
+  /api/botpai/comando    {bot_id, chave, tipo, ...}           (painel: mensagem/saldo/banir/desbanir/sincronizar)
+  /api/botpai/comandos   {bot_id, chave}                      (painel: ultimos 30 comandos)
+  /api/botpai/filho-sync {bot_id, segredo, runner_id, resumo?, clientes?, resultados?}  (bot filho)
+As rotas do painel aceitam a chave do link ou a sessao da loja principal do dono verificado.
 """
 import hashlib
 import hmac
@@ -31,6 +36,7 @@ import sqlite3
 import threading
 import time
 from html import escape
+from html.parser import HTMLParser
 from datetime import datetime
 
 import requests
@@ -89,6 +95,25 @@ def _con():
             visto_em REAL DEFAULT 0,
             apagado_em REAL
         );
+        CREATE TABLE IF NOT EXISTS filho_snapshot (
+            bot_id TEXT PRIMARY KEY,
+            atualizado_em REAL NOT NULL,
+            resumo_json TEXT,
+            clientes_json TEXT
+        );
+        CREATE TABLE IF NOT EXISTS filho_comandos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            bot_id TEXT NOT NULL,
+            tipo TEXT NOT NULL,
+            dados_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL DEFAULT 'pendente',
+            resumo TEXT NOT NULL DEFAULT '',
+            resultado_json TEXT,
+            criado_em REAL NOT NULL,
+            enviado_em REAL,
+            feito_em REAL
+        );
+        CREATE INDEX IF NOT EXISTS idx_filho_comandos_bot ON filho_comandos (bot_id, status);
     ''')
     colunas = {r['name'] for r in con.execute('PRAGMA table_info(bots)')}
     for nome, tipo in {'config_json': "TEXT DEFAULT '{}'", 'runner_id': "TEXT DEFAULT ''",
@@ -245,15 +270,39 @@ def _usar_key(con, key, bot_id):
     return int(row['duracao_seg'])
 
 
-def _info(row):
+def esta_online(row, agora=None):
+    """True quando o processo do filho confirmou polling no Telegram há pouco tempo."""
+    agora = agora or time.time()
+    estado = json.loads(row['estado_json'] or '{}')
+    recente = 0 <= agora - (row['visto_em'] or 0) < ONLINE_SEGUNDOS
+    online = (bool(estado.get('rodando')) and recente and bool(estado.get('pronto'))
+              and estado.get('fase') == 'conectado')
+    return bool(online and _status(row, agora) == 'ativo' and row['desejado'] == 'ligado'
+                and (row['lease_ate'] or 0) > agora)
+
+
+def _resumo_clientes(con, bot_id):
+    if con is None:
+        con = _con()
+        try:
+            return _resumo_clientes(con, bot_id)
+        finally:
+            con.close()
+    snap = con.execute('SELECT resumo_json FROM filho_snapshot WHERE bot_id=?', (bot_id,)).fetchone()
+    try:
+        return json.loads(snap['resumo_json']) if snap and snap['resumo_json'] else None
+    except ValueError:
+        return None
+
+
+def _info(row, con=None):
     agora = time.time()
     estado = json.loads(row['estado_json'] or '{}')
     recente = 0 <= agora - (row['visto_em'] or 0) < ONLINE_SEGUNDOS
     processo_ativo = bool(estado.get('rodando')) and recente
-    online = processo_ativo and bool(estado.get('pronto')) and estado.get('fase') == 'conectado'
     status = _status(row, agora)
     restante = max(0, row['expira_em'] - agora)
-    online = online and status == 'ativo' and row['desejado'] == 'ligado' and row['lease_ate'] > agora
+    online = esta_online(row, agora)
     fase = ('conectado' if online else estado.get('fase', 'iniciando') if processo_ativo else
             'falha_inicializacao' if recente and estado.get('erro') else 'aguardando_gerenciador')
     if row['desejado'] != 'ligado':
@@ -294,6 +343,10 @@ def _info(row):
         'dias_restantes': round(restante / 86400, 1),
         'apagar_em_texto': _data(row['expira_em'] + DIAS_GUARDAR_DADOS * 86400) if status == 'vencido' else '',
         'criado_texto': _data(row['criado_em']),
+        'criado_em': row['criado_em'],
+        'servidor_em': agora,
+        'suporte_url': str(_cred().get('link_suporte') or '').strip(),
+        'clientes_resumo': _resumo_clientes(con, row['id']),
         'config': {k: v for k, v in config.items() if k not in _SEGREDOS},
         'credenciais_configuradas': {k: bool(config.get(k)) for k in ('token_mp', 'pushinpay_token')},
         # Só diz se cada gateway tem credencial salva; as chaves nunca voltam ao navegador.
@@ -364,7 +417,7 @@ def revogar_key(key):
 def listar_bots():
     con = _con()
     try:
-        return [_info(r) for r in con.execute('SELECT * FROM bots WHERE apagado_em IS NULL ORDER BY criado_em DESC')]
+        return [_info(r, con) for r in con.execute('SELECT * FROM bots WHERE apagado_em IS NULL ORDER BY criado_em DESC')]
     finally:
         con.close()
 
@@ -445,11 +498,15 @@ def resgatar(d, ip, url_site, usuario_id=None):
             'expira_texto': _data(time.time() + segundos)}
 
 
-def _bot_autenticado(con, d, ip, permitir_apagado=False):
+def _bot_autenticado(con, d, ip, permitir_apagado=False, usuario_id=None):
+    """Painel: link com a chave do bot OU sessão da loja principal do dono já verificado."""
     _limitar(f'painel:{ip}:{str(d.get("bot_id"))[:20]}', 120, 600)
     bot_id = str(d.get('bot_id') or '').strip().upper()
     row = con.execute('SELECT * FROM bots WHERE id=?', (bot_id,)).fetchone()
-    if not row or not _iguais(row['painel_hash'], _sha(d.get('chave') or '')):
+    ok = bool(row) and _iguais(row['painel_hash'], _sha(d.get('chave') or ''))
+    if row and not ok and usuario_id is not None:
+        ok = bool(row['dono_verificado']) and _iguais(str(row['dono_id']), str(usuario_id))
+    if not ok:
         _limitar(f'painel_erro:{ip}', 15, 600)
         raise ErroBotPai('Link do painel invalido. Use o link que voce recebeu ao ativar o bot.', 401)
     if row['apagado_em'] and not permitir_apagado:
@@ -457,22 +514,22 @@ def _bot_autenticado(con, d, ip, permitir_apagado=False):
     return row
 
 
-def painel(d, ip):
+def painel(d, ip, usuario_id=None):
     con = _con()
     try:
-        return _info(_bot_autenticado(con, d, ip))
+        return _info(_bot_autenticado(con, d, ip, usuario_id=usuario_id), con)
     finally:
         con.close()
 
 
-def acao(d, ip):
+def acao(d, ip, usuario_id=None):
     acao_nome = str(d.get('acao') or '')
     if acao_nome not in ('ligar', 'desligar', 'reiniciar'):
         raise ErroBotPai('Acao invalida.')
     with _lock:
         con = _con()
         try:
-            row = _bot_autenticado(con, d, ip)
+            row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
             if acao_nome != 'desligar' and _status(row) != 'ativo':
                 raise ErroBotPai('A licenca deste bot venceu. Renove com uma key nova.', 402)
             if acao_nome == 'desligar':
@@ -482,17 +539,17 @@ def acao(d, ip):
             else:
                 con.execute("UPDATE bots SET desejado='ligado', reiniciar_em=? WHERE id=?", (time.time(), row['id']))
             con.commit()
-            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone())
+            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone(), con)
         finally:
             con.close()
 
 
-def editar(d, ip):
+def editar(d, ip, usuario_id=None):
     token_validado = None
     if str(d.get('token') or '').strip():
         con = _con()
         try:
-            row = _bot_autenticado(con, d, ip)
+            row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
             if not _iguais(str(d['token']).strip(), row['token']):
                 token_validado = _validar_token(d['token'], con, ignorar_bot_id=row['id'])
         finally:
@@ -500,7 +557,7 @@ def editar(d, ip):
     with _lock:
         con = _con()
         try:
-            row = _bot_autenticado(con, d, ip)
+            row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
             campos = {}
             if d.get('nome_loja') is not None:
                 campos['nome_loja'] = _validar_nome(d.get('nome_loja'))
@@ -778,12 +835,12 @@ def _enviar_telegram(token, chat_id, texto):
         return False
 
 
-def vincular_codigo(d, ip):
+def vincular_codigo(d, ip, usuario_id=None):
     """Manda um código de 6 dígitos para o Telegram do dono (pelo bot principal ou pelo bot filho)."""
     _limitar(f'vincular_codigo:{ip}', 6, 600)
     con = _con()
     try:
-        row = _bot_autenticado(con, d, ip)
+        row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
     finally:
         con.close()
     _limitar(f'vincular_codigo_bot:{row["id"]}', 4, 600)
@@ -802,7 +859,7 @@ def vincular_codigo(d, ip):
     with _lock:
         con = _con()
         try:
-            atual = _bot_autenticado(con, d, ip)
+            atual = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
             if atual['dono_id'] != row['dono_id'] or atual['config_versao'] != row['config_versao']:
                 raise ErroBotPai('O cadastro mudou durante o envio. Peça um novo código.', 409)
         finally:
@@ -811,12 +868,12 @@ def vincular_codigo(d, ip):
     return {'enviado': True, 'dono_id': row['dono_id']}
 
 
-def vincular_confirmar(d, ip):
+def vincular_confirmar(d, ip, usuario_id=None):
     codigo = re.sub(r'\D', '', str(d.get('codigo') or ''))
     with _lock:
         con = _con()
         try:
-            row = _bot_autenticado(con, d, ip)
+            row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
             pedido = _codigos_dono.get(row['id'])
             if not pedido or pedido['exp'] < time.time():
                 raise ErroBotPai('Código expirado. Toque em "Enviar código" de novo.', 410)
@@ -829,22 +886,22 @@ def vincular_confirmar(d, ip):
             _codigos_dono.pop(row['id'], None)
             con.execute('UPDATE bots SET dono_verificado=1,config_versao=config_versao+1 WHERE id=?', (row['id'],))
             con.commit()
-            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone())
+            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone(), con)
         finally:
             con.close()
 
 
-def renovar(d, ip):
+def renovar(d, ip, usuario_id=None):
     with _lock:
         con = _con()
         try:
-            row = _bot_autenticado(con, d, ip)
+            row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
             segundos = _usar_key(con, d.get('key'), row['id'])
             nova = max(time.time(), row['expira_em']) + segundos
             con.execute("UPDATE bots SET expira_em=?, desejado='ligado', config_versao=config_versao+1 WHERE id=?",
                         (nova, row['id']))
             con.commit()
-            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone())
+            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone(), con)
         finally:
             con.close()
 
@@ -1041,7 +1098,7 @@ def vincular_dono(d, ip, usuario_id):
                 raise ErroBotPai('Entre na loja principal com o Telegram do dono informado para vincular o saldo central.', 403)
             con.execute('UPDATE bots SET dono_verificado=1,config_versao=config_versao+1 WHERE id=?', (row['id'],))
             con.commit()
-            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone())
+            return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone(), con)
         finally:
             con.close()
 
@@ -1076,25 +1133,370 @@ def pagador_filho(d):
     return {'ok': True}
 
 
+# ------------------------------------------------------------------ clientes do filho e comandos remotos
+CLIENTES_POR_PAGINA = 50
+CLIENTES_MAX = 5000
+SNAPSHOT_VELHO_SEG = 60
+SYNC_INTERVALO = 15
+BROADCASTS_DIA = 20
+_RESUMO_CAMPOS = ('clientes', 'clientes_7d', 'saldo_total', 'vendas_qtd', 'vendas_valor', 'vendas_hoje_qtd',
+                  'vendas_hoje_valor', 'vendas_7d_valor', 'banidos')
+_TIPOS_COMANDO = ('mensagem', 'saldo', 'banir', 'desbanir', 'sincronizar')
+_TAGS_HTML = ('b', 'i', 'u', 's', 'code', 'pre', 'a', 'blockquote')
+
+
+def _num(valor, inteiro=False):
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError):
+        return 0
+    if numero != numero or numero in (float('inf'), float('-inf')):
+        return 0
+    return int(numero) if inteiro else round(numero, 2)
+
+
+def _texto_curto(valor, limite):
+    return re.sub(r'[\x00-\x1f\x7f]', '', str(valor or '')).strip()[:limite]
+
+
+def _limpar_resumo(resumo):
+    if not isinstance(resumo, dict):
+        return None
+    return {k: _num(resumo.get(k), inteiro=k in ('clientes', 'clientes_7d', 'vendas_qtd', 'vendas_hoje_qtd', 'banidos'))
+            for k in _RESUMO_CAMPOS}
+
+
+def _limpar_cliente(c):
+    if not isinstance(c, dict):
+        return None
+    uid = str(c.get('id') or '').strip()
+    if not re.fullmatch(r'-?\d{1,20}', uid):
+        return None
+    ultima = c.get('ultima_compra')
+    ultima = _num(ultima) if isinstance(ultima, (int, float)) and not isinstance(ultima, bool) and ultima > 0 else None
+    return {'id': uid, 'nome': _texto_curto(c.get('nome'), 80), 'username': _texto_curto(c.get('username'), 40).lstrip('@'),
+            'saldo': _num(c.get('saldo')), 'compras': max(0, _num(c.get('compras'), inteiro=True)),
+            'gasto': max(0, _num(c.get('gasto'))), 'banido': bool(c.get('banido')), 'ultima_compra': ultima}
+
+
+def _limpar_resultado(resultado):
+    if not isinstance(resultado, dict):
+        return {}
+    limpo = {}
+    for k, v in list(resultado.items())[:10]:
+        k = _texto_curto(k, 30)
+        if isinstance(v, bool) or v is None:
+            limpo[k] = v
+        elif isinstance(v, (int, float)):
+            limpo[k] = _num(v) if isinstance(v, float) else int(v)
+        else:
+            limpo[k] = _texto_curto(v, 200)
+    return limpo
+
+
+class _SanitizadorHTML(HTMLParser):
+    """Só as tags que o Telegram aceita; o resto vira texto escapado e tudo fecha certinho."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.saida, self.abertas = [], []
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in _TAGS_HTML or (tag == 'a' and 'a' in self.abertas):
+            self.saida.append(escape(self.get_starttag_text() or '', quote=False))
+            return
+        if tag == 'a':
+            href = str(dict(attrs).get('href') or '').strip()
+            if not re.match(r'(https|tg)://', href, re.IGNORECASE):
+                self.saida.append(escape(self.get_starttag_text() or '', quote=False))
+                return
+            self.saida.append(f'<a href="{escape(href, quote=True)}">')
+        else:
+            self.saida.append(f'<{tag}>')
+        self.abertas.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        self.saida.append(escape(self.get_starttag_text() or '', quote=False))
+
+    def handle_endtag(self, tag):
+        if tag not in self.abertas:
+            self.saida.append(escape(f'</{tag}>', quote=False))
+            return
+        while self.abertas:
+            aberta = self.abertas.pop()
+            self.saida.append(f'</{aberta}>')
+            if aberta == tag:
+                break
+
+    def handle_data(self, data):
+        self.saida.append(escape(data, quote=False))
+
+    def resultado(self):
+        self.close()
+        return ''.join(self.saida) + ''.join(f'</{t}>' for t in reversed(self.abertas))
+
+
+def sanitizar_html(texto):
+    parser = _SanitizadorHTML()
+    parser.feed(str(texto or ''))
+    return parser.resultado()
+
+
+def _brl(valor):
+    return f'{abs(valor):,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
+def _resumo_comando(tipo, dados):
+    uid = dados.get('user_id', '')
+    if tipo == 'mensagem':
+        return 'Mensagem para todos os clientes' if dados.get('alvo') == 'todos' else f'Mensagem para {uid}'
+    if tipo == 'saldo':
+        return f'Saldo {"+" if dados["valor"] > 0 else "-"}R$ {_brl(dados["valor"])} para {uid}'
+    if tipo == 'banir':
+        return f'Banir {uid}'
+    if tipo == 'desbanir':
+        return f'Desbanir {uid}'
+    return 'Sincronizar clientes'
+
+
+def _user_id(valor):
+    uid = str(valor or '').strip()
+    if not re.fullmatch(r'\d{3,20}', uid):
+        raise ErroBotPai('Informe o ID numérico do cliente.')
+    return uid
+
+
+def _validar_comando(d):
+    tipo = str(d.get('tipo') or '').strip()
+    if tipo not in _TIPOS_COMANDO:
+        raise ErroBotPai('Tipo de comando inválido.')
+    if tipo == 'sincronizar':
+        return tipo, {}
+    if tipo == 'mensagem':
+        alvo = str(d.get('alvo') or '').strip()
+        if alvo not in ('todos', 'cliente'):
+            raise ErroBotPai('Escolha enviar para todos ou para um cliente.')
+        texto = str(d.get('texto') or '').strip()
+        if not 1 <= len(texto) <= 3500:
+            raise ErroBotPai('A mensagem deve ter entre 1 e 3500 caracteres.')
+        dados = {'alvo': alvo, 'texto': sanitizar_html(texto)}
+        if alvo == 'cliente':
+            dados['user_id'] = _user_id(d.get('user_id'))
+        botao_texto = re.sub(r'\s+', ' ', str(d.get('botao_texto') or '')).strip()
+        botao_url = str(d.get('botao_url') or '').strip()
+        if botao_texto or botao_url:
+            if not 1 <= len(botao_texto) <= 40:
+                raise ErroBotPai('O texto do botão deve ter entre 1 e 40 caracteres.')
+            if (not re.match(r'(https|tg)://\S+$', botao_url, re.IGNORECASE) or len(botao_url) > 500):
+                raise ErroBotPai('O link do botão deve começar com https:// ou tg://')
+            dados.update(botao_texto=botao_texto, botao_url=botao_url)
+        return tipo, dados
+    dados = {'user_id': _user_id(d.get('user_id'))}
+    if tipo == 'saldo':
+        try:
+            valor = round(float(str(d.get('valor')).replace(',', '.')), 2)
+        except (TypeError, ValueError):
+            raise ErroBotPai('Valor de saldo inválido.')
+        if valor != valor or not 0 < abs(valor) <= 100000:
+            raise ErroBotPai('O ajuste de saldo deve ser diferente de zero e no máximo R$ 100.000,00.')
+        dados['valor'] = valor
+    return tipo, dados
+
+
+def _expirar_comandos(con, bot_id, agora):
+    """Comandos sem resposta não travam o painel para sempre."""
+    con.execute("UPDATE filho_comandos SET status='erro', feito_em=?, resultado_json=? "
+                "WHERE bot_id=? AND status='pendente' AND criado_em<?",
+                (agora, json.dumps({'erro': 'O bot não sincronizou a tempo.'}), bot_id, agora - 86400))
+    con.execute("UPDATE filho_comandos SET status='erro', feito_em=?, resultado_json=? "
+                "WHERE bot_id=? AND status='enviado' AND enviado_em<? AND (tipo!='mensagem' OR enviado_em<?)",
+                (agora, json.dumps({'erro': 'O bot não respondeu.'}), bot_id, agora - 900, agora - 7200))
+    con.execute("DELETE FROM filho_comandos WHERE bot_id=? AND (criado_em<? OR (tipo='sincronizar' "
+                "AND dados_json LIKE '%\"auto\"%' AND status IN ('feito','erro') AND criado_em<?))",
+                (bot_id, agora - 30 * 86400, agora - 3600))
+
+
+def _enfileirar_sync(con, bot_id, auto):
+    existe = con.execute("SELECT * FROM filho_comandos WHERE bot_id=? AND tipo='sincronizar' "
+                         "AND status IN ('pendente','enviado') ORDER BY id DESC", (bot_id,)).fetchone()
+    if existe:
+        return existe['id']
+    cur = con.execute('INSERT INTO filho_comandos (bot_id, tipo, dados_json, status, resumo, criado_em) '
+                      'VALUES (?,?,?,?,?,?)', (bot_id, 'sincronizar', json.dumps({'auto': True} if auto else {}),
+                                               'pendente', _resumo_comando('sincronizar', {}), time.time()))
+    return cur.lastrowid
+
+
+def _comando_publico(row, completo=False):
+    item = {'id': row['id'], 'tipo': row['tipo'], 'status': row['status'], 'resumo': row['resumo'],
+            'criado_em': row['criado_em']}
+    if completo:
+        try:
+            item['resultado'] = json.loads(row['resultado_json']) if row['resultado_json'] else None
+        except ValueError:
+            item['resultado'] = None
+        item['feito_em'] = row['feito_em']
+    return item
+
+
+def clientes(d, ip, usuario_id=None):
+    busca = str(d.get('busca') or '').strip().lower()[:80]
+    try:
+        pagina = max(1, int(d.get('pagina') or 1))
+    except (TypeError, ValueError):
+        pagina = 1
+    with _lock:
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
+            agora = time.time()
+            snap = con.execute('SELECT * FROM filho_snapshot WHERE bot_id=?', (row['id'],)).fetchone()
+            atualizado = snap['atualizado_em'] if snap else None
+            if (atualizado is None or agora - atualizado > SNAPSHOT_VELHO_SEG) and _status(row, agora) == 'ativo' \
+                    and row['desejado'] == 'ligado':
+                _enfileirar_sync(con, row['id'], auto=True)
+                con.commit()
+            online = esta_online(row, agora)
+        finally:
+            con.close()
+    try:
+        resumo = json.loads(snap['resumo_json']) if snap and snap['resumo_json'] else None
+        lista = json.loads(snap['clientes_json']) if snap and snap['clientes_json'] else []
+    except ValueError:
+        resumo, lista = None, []
+    if busca:
+        lista = [c for c in lista if busca in c['id'].lower() or busca in c['nome'].lower()
+                 or busca in c['username'].lower()]
+    lista.sort(key=lambda c: c['gasto'], reverse=True)
+    total = len(lista)
+    paginas = max(1, -(-total // CLIENTES_POR_PAGINA))
+    pagina = min(pagina, paginas)
+    inicio = (pagina - 1) * CLIENTES_POR_PAGINA
+    return {'atualizado_em': atualizado, 'online': online,
+            'resumo': resumo or {k: 0 for k in _RESUMO_CAMPOS},
+            'clientes': lista[inicio:inicio + CLIENTES_POR_PAGINA],
+            'total': total, 'pagina': pagina, 'paginas': paginas}
+
+
+def comando(d, ip, usuario_id=None):
+    tipo, dados = _validar_comando(d)
+    with _lock:
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
+            _limitar(f'comando:{row["id"]}', 60, 600)
+            if _status(row) != 'ativo':
+                raise ErroBotPai('A licença deste bot venceu. Renove com uma key nova.', 402)
+            agora = time.time()
+            _expirar_comandos(con, row['id'], agora)
+            if tipo == 'sincronizar':
+                cid = _enfileirar_sync(con, row['id'], auto=False)
+                con.commit()
+                return {'ok': True, 'comando': _comando_publico(
+                    con.execute('SELECT * FROM filho_comandos WHERE id=?', (cid,)).fetchone())}
+            abertos = con.execute("SELECT tipo, dados_json FROM filho_comandos WHERE bot_id=? "
+                                  "AND status IN ('pendente','enviado')", (row['id'],)).fetchall()
+            if len(abertos) >= 50:
+                raise ErroBotPai('Muitos comandos aguardando o bot. Aguarde alguns minutos.', 429)
+            if tipo == 'mensagem' and dados['alvo'] == 'todos':
+                if any(a['tipo'] == 'mensagem' and json.loads(a['dados_json']).get('alvo') == 'todos' for a in abertos):
+                    raise ErroBotPai('Já existe um envio em andamento.', 409)
+                feitos = sum(1 for r in con.execute("SELECT dados_json FROM filho_comandos WHERE bot_id=? AND "
+                                                    "tipo='mensagem' AND criado_em>?", (row['id'], agora - 86400))
+                             if json.loads(r['dados_json']).get('alvo') == 'todos')
+                if feitos >= BROADCASTS_DIA:
+                    raise ErroBotPai(f'Limite de {BROADCASTS_DIA} envios para todos em 24 horas atingido.', 429)
+            cur = con.execute('INSERT INTO filho_comandos (bot_id, tipo, dados_json, status, resumo, criado_em) '
+                              'VALUES (?,?,?,?,?,?)', (row['id'], tipo, json.dumps(dados, ensure_ascii=False),
+                                                       'pendente', _resumo_comando(tipo, dados), agora))
+            con.commit()
+            return {'ok': True, 'comando': _comando_publico(
+                con.execute('SELECT * FROM filho_comandos WHERE id=?', (cur.lastrowid,)).fetchone())}
+        finally:
+            con.close()
+
+
+def comandos(d, ip, usuario_id=None):
+    with _lock:
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
+            _expirar_comandos(con, row['id'], time.time())
+            con.commit()
+            linhas = con.execute("SELECT * FROM filho_comandos WHERE bot_id=? AND NOT (tipo='sincronizar' AND "
+                                 "dados_json LIKE '%\"auto\"%') ORDER BY id DESC LIMIT 30", (row['id'],)).fetchall()
+            return {'comandos': [_comando_publico(r, completo=True) for r in linhas]}
+        finally:
+            con.close()
+
+
+def filho_sync(d):
+    """O bot filho manda o retrato dos clientes e os resultados; recebe os comandos pendentes."""
+    if not isinstance(d, dict):
+        raise ErroBotPai('Envie um objeto JSON.')
+    bot_id = str(d.get('bot_id') or '').strip().upper()
+    _limitar(f'filho_sync:{bot_id[:20]}', 30, 60)
+    if not licenca(d).get('valido'):
+        raise ErroBotPai('Bot sem licença ativa.', 403)
+    resumo = _limpar_resumo(d.get('resumo')) if 'resumo' in d else None
+    lista = None
+    if isinstance(d.get('clientes'), list):
+        lista = [c for c in (_limpar_cliente(x) for x in d['clientes'][:CLIENTES_MAX]) if c]
+    resultados = d.get('resultados') if isinstance(d.get('resultados'), list) else []
+    agora = time.time()
+    with _lock:
+        con = _con()
+        try:
+            if resumo is not None or lista is not None:
+                atual = con.execute('SELECT * FROM filho_snapshot WHERE bot_id=?', (bot_id,)).fetchone()
+                resumo_json = json.dumps(resumo) if resumo is not None else (atual['resumo_json'] if atual else None)
+                clientes_json = (json.dumps(lista, ensure_ascii=False) if lista is not None
+                                 else (atual['clientes_json'] if atual else None))
+                con.execute('INSERT INTO filho_snapshot (bot_id, atualizado_em, resumo_json, clientes_json) '
+                            'VALUES (?,?,?,?) ON CONFLICT(bot_id) DO UPDATE SET atualizado_em=excluded.atualizado_em, '
+                            'resumo_json=excluded.resumo_json, clientes_json=excluded.clientes_json',
+                            (bot_id, agora, resumo_json, clientes_json))
+                if lista is not None:  # retrato novo atende os pedidos de sincronizar em aberto
+                    con.execute("UPDATE filho_comandos SET status='feito', feito_em=? WHERE bot_id=? "
+                                "AND tipo='sincronizar' AND status IN ('pendente','enviado')", (agora, bot_id))
+            for r in resultados[:100]:
+                if not isinstance(r, dict) or r.get('status') not in ('feito', 'erro'):
+                    continue
+                try:
+                    cid = int(r.get('id'))
+                except (TypeError, ValueError):
+                    continue
+                con.execute("UPDATE filho_comandos SET status=?, resultado_json=?, feito_em=? WHERE id=? "
+                            "AND bot_id=? AND status IN ('pendente','enviado')",
+                            (r['status'], json.dumps(_limpar_resultado(r.get('resultado'))), agora, cid, bot_id))
+            _expirar_comandos(con, bot_id, agora)
+            pendentes = con.execute("SELECT * FROM filho_comandos WHERE bot_id=? AND status='pendente' "
+                                    "ORDER BY id LIMIT 20", (bot_id,)).fetchall()
+            for p in pendentes:
+                con.execute("UPDATE filho_comandos SET status='enviado', enviado_em=? WHERE id=?", (agora, p['id']))
+            con.commit()
+        finally:
+            con.close()
+    return {'ok': True, 'intervalo': SYNC_INTERVALO,
+            'comandos': [{'id': p['id'], 'tipo': p['tipo'], 'dados': json.loads(p['dados_json'] or '{}')}
+                         for p in pendentes]}
+
+
 def tratar(rota, d, ip, url_site, usuario_id=None):
-    """Ponto de entrada das rotas /api/botpai/* (chamado pelo webapp.py)."""
+    """Ponto de entrada das rotas /api/botpai/* (chamado pelo webapp.py).
+
+    usuario_id = conta logada na loja principal (initData/sessão), ou None. As rotas do painel
+    aceitam a chave do link OU essa sessão quando ela é do dono já verificado do bot."""
     acao_rota = rota.rsplit('/', 1)[-1]
     if acao_rota == 'resgatar':
         return resgatar(d, ip, url_site, usuario_id)
     if acao_rota == 'vincular-dono':
         return vincular_dono(d, ip, usuario_id)
-    if acao_rota == 'vincular-codigo':
-        return vincular_codigo(d, ip)
-    if acao_rota == 'vincular-confirmar':
-        return vincular_confirmar(d, ip)
-    if acao_rota == 'painel':
-        return painel(d, ip)
-    if acao_rota == 'acao':
-        return acao(d, ip)
-    if acao_rota == 'editar':
-        return editar(d, ip)
-    if acao_rota == 'renovar':
-        return renovar(d, ip)
+    painel_rotas = {'vincular-codigo': vincular_codigo, 'vincular-confirmar': vincular_confirmar,
+                    'painel': painel, 'acao': acao, 'editar': editar, 'renovar': renovar,
+                    'clientes': clientes, 'comando': comando, 'comandos': comandos}
+    if acao_rota in painel_rotas:
+        return painel_rotas[acao_rota](d, ip, usuario_id=usuario_id)
     if acao_rota == 'runner':
         _limitar(f'runner:{ip}', 30, 60)
         return runner_sync(d, url_site)
@@ -1106,6 +1508,8 @@ def tratar(rota, d, ip, url_site, usuario_id=None):
     if acao_rota == 'pagador-filho':
         _limitar(f'pagador:{ip}:{str(d.get("bot_id"))[:20]}', 10, 60)
         return pagador_filho(d)
+    if acao_rota == 'filho-sync':
+        return filho_sync(d)
     raise ErroBotPai('Rota inexistente.', 404)
 
 
