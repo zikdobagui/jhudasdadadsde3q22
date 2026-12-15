@@ -1995,9 +1995,12 @@ class _H(BaseHTTPRequestHandler):
                 return self._resp(500, {'erro': 'index.html não encontrado'})
         if p == '/versao.json':
             return self._resp(200, {'v': _versao_site()})
+        if p == '/favicon.ico':
+            p = '/pwa/favicon.ico'
         if p in ('/manifest.webmanifest', '/sw.js') or p.startswith('/pwa/'):
             _tipos = {'.webmanifest': 'application/manifest+json; charset=utf-8',
-                      '.js': 'application/javascript; charset=utf-8', '.png': 'image/png'}
+                      '.js': 'application/javascript; charset=utf-8', '.png': 'image/png',
+                      '.ico': 'image/x-icon'}
             nome = os.path.basename(p)
             ext = os.path.splitext(nome)[1]
             if ext not in _tipos or not re.match(r'^[A-Za-z0-9._-]+$', nome):
@@ -2005,7 +2008,7 @@ class _H(BaseHTTPRequestHandler):
             try:
                 with open(os.path.join(_PASTA, 'pwa', nome), 'rb') as f:
                     return self._resp(200, f.read(), _tipos[ext],
-                                      cache='no-cache' if ext != '.png' else 'public, max-age=86400')
+                                      cache='no-cache' if ext not in ('.png', '.ico') else 'public, max-age=86400')
             except Exception:
                 return self._resp(404, {'erro': 'não encontrado'})
         if p == '/img':

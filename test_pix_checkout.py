@@ -286,6 +286,17 @@ class RouteTests(Base):
                 if path.startswith('/pagar/') and code == 200:
                     self.assertIn(b'Copiar codigo Pix', body)
 
+    def test_favicon_da_loja(self):
+        do_get = self.handler('do_GET', dict(os=os, re=__import__('re'), _PASTA='webapp_static', _rota_antiga_get=lambda p: False))
+        with patch.dict('sys.modules', whatsapp_api=SimpleNamespace(handle=lambda *a: False)):
+            for path, tipo in (('/favicon.ico', 'image/x-icon'), ('/pwa/favicon-32.png', 'image/png')):
+                h = SimpleNamespace(path=path, _resp=Mock())
+                do_get(h)
+                self.assertEqual(h._resp.call_args.args[0], 200, path)
+                self.assertEqual(h._resp.call_args.args[2], tipo)
+        for pagina in ('index', 'admin', 'botpai', 'checkout', 'revenda'):
+            self.assertIn('/pwa/favicon-32.png', Path(f'webapp_static/{pagina}.html').read_text(encoding='utf-8'))
+
     def test_child_post_route(self):
         do_post = self.handler('do_POST', dict(_api_antiga=None, json=json))
         corpo = json.dumps({'bot_id': 'X', 'segredo': 'bad', 'runner_id': 'r', 'acao': 'registrar', 'token': 'd' * 43}).encode()
