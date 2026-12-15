@@ -3737,32 +3737,23 @@ def botao_area_revenda():
 
 
 def mostrar_indique_ganhe(call):
-    if not api.AfiliadosInfo.status_afiliado():
-        markup = InlineKeyboardMarkup()
-        markup.row(botao_area_revenda())
-        markup.row(InlineKeyboardButton('↩️ VOLTAR', callback_data='menu_start'))
-        exibir_texto_no_callback(
-            call,
-            (
-                "👥 <b>INDIQUE E GANHE</b>\n\n"
-                "O sistema de indicações está desativado no momento.\n"
-                "Um administrador pode ativar em /admin."
-            ),
-            parse_mode='HTML',
-            markup=markup
-        )
-        return
-
+    # O link de indicação aparece sempre: as indicações são registradas no /start
+    # mesmo com a comissão desligada (bot filho começa assim), e o cliente não perde o link.
     user_id = call.from_user.id
     link = f"https://t.me/{api.CredentialsChange.user_bot()}?start={user_id}"
-    comissao_descricao = api.AfiliadosInfo.descricao_comissao()
     quantidade = api.InfoUser.quantidade_afiliados(user_id)
     total_ganho = total_comissao_indicacao(user_id)
+    ativo = api.AfiliadosInfo.status_afiliado() and api.AfiliadosInfo.calcular_comissao(100) > 0
 
+    if ativo:
+        chamada = (f"Compartilhe seu link e ganhe <b>{api.AfiliadosInfo.descricao_comissao()}</b> dos seus indicados — "
+                   "direto no seu saldo, automático! 💰")
+    else:
+        chamada = ("Compartilhe seu link com os amigos. Seus indicados ficam registrados na sua conta; "
+                   "a comissão em saldo vale quando a loja ativar.")
     texto = (
         "👥 <b>INDIQUE E GANHE</b>\n\n"
-        f"Compartilhe seu link e ganhe <b>{comissao_descricao}</b> dos seus indicados — "
-        "direto no seu saldo, automático! 💰\n\n"
+        f"{chamada}\n\n"
         "🔗 <b>Seu link de indicação:</b>\n"
         f"<code>{html.escape(link)}</code>\n\n"
         f"👤 <b>Seus indicados:</b> {quantidade}\n"
@@ -3776,7 +3767,8 @@ def mostrar_indique_ganhe(call):
     )
     markup = InlineKeyboardMarkup()
     markup.row(InlineKeyboardButton('📤 Compartilhar meu link', url=share_url))
-    markup.row(botao_area_revenda())
+    if not BOTPAI_FILHO:  # a área de revenda é da loja principal
+        markup.row(botao_area_revenda())
     markup.row(InlineKeyboardButton('↩️ VOLTAR', callback_data='menu_start'))
 
     exibir_texto_no_callback(
