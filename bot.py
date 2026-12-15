@@ -1044,6 +1044,32 @@ def botao_personalizado(nome_arquivo: str, padrao: str) -> str:
     except Exception:
         return padrao
 
+_RAMOS_ARVORE = ('├', '└', '┣', '┗', '┠', '┖', '╠', '╚', '╰', '│', '┃', '╟', '╙')
+
+
+def citar_dados_perfil(texto: str) -> str:
+    """Coloca em citação (<blockquote>) cada bloco de linhas seguidas em formato de árvore
+    (├ … └ …), como os dados do perfil no /start. O título acima do bloco fica fora.
+    Vale para qualquer texto de start (bot principal e filhos, personalizado ou não)."""
+    if not isinstance(texto, str) or '<blockquote' in texto.lower():
+        return texto                       # o dono já usou citação no próprio texto
+    linhas, saida, bloco = texto.split('\n'), [], []
+
+    def fechar():
+        if bloco:
+            saida.append('<blockquote>' + '\n'.join(bloco) + '</blockquote>')
+            bloco.clear()
+
+    for linha in linhas:
+        if linha.lstrip().startswith(_RAMOS_ARVORE):
+            bloco.append(linha.strip())
+        else:
+            fechar()
+            saida.append(linha)
+    fechar()
+    return '\n'.join(saida)
+
+
 def decorate_start_text(message):
     eye = custom_emoji("5210956306952758910", chr(0x1F440))
     bag = custom_emoji("5229064374403998351", chr(0x1F6CD))
@@ -1055,6 +1081,7 @@ def decorate_start_text(message):
     # Remove espacos vazios demais: no maximo 1 linha em branco entre blocos.
     base_text = re.sub(r'[ \t]+\n', '\n', str(base_text or ''))
     base_text = re.sub(r'\n{3,}', '\n\n', base_text).strip()
+    base_text = citar_dados_perfil(base_text)   # dados do usuário em citação (todas as lojas)
     if BOTPAI_FILHO:
         with open('settings/credenciais.json', encoding='utf-8-sig') as f:
             config_filho = json.load(f)

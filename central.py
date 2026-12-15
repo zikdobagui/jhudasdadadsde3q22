@@ -2033,7 +2033,8 @@ class Textos():
         with open_utf8('textos/start.txt', 'r') as f:
             texto = f.read()
 
-        texto = texto.replace('{first_name}', f'{first_name}').replace('{username}', f'@{username}') \
+        # Nome e usuário vêm do Telegram: escapar para não quebrar o HTML (ex.: "Ana <3").
+        texto = texto.replace('{first_name}', html.escape(str(first_name or ''))).replace('{username}', html.escape(f'@{username}' if username else 'sem usuário')) \
                     .replace('{id}', f'{id}').replace('{link_afiliado}', f'{link_afiliado}') \
                     .replace('{saldo}', f'{saldo:.2f}').replace('{pontos_indicacao}', f'{pontos_indicacao}') \
                     .replace('{quantidade_afiliados}', f'{quantidade_afiliados}') \
