@@ -252,6 +252,36 @@ def _emojis_principais():
     return {k: principal[k] for k in CHAVES_EMOJI if principal.get(k)}
 
 
+def _aplicar_pagamentos(cred, config):
+    """Gateways, PIX automático/manual e limites configurados no painel do Bot Pai."""
+    gw_cred = cred.setdefault('gateway_pagamento', {})
+    gateways = dict(config.get('gateways') or {})
+    if config.get('token_mp') and not gateways.get('mercado_pago'):
+        gateways['mercado_pago'] = {'token': config['token_mp']}
+    if config.get('pushinpay_token') and not gateways.get('pushinpay'):
+        gateways['pushinpay'] = {'token': config['pushinpay_token']}
+    for nome in ('mercado_pago', 'pushinpay', 'misticpay', 'virtualpay', 'nexget'):
+        if gateways.get(nome):
+            gw_cred[nome] = dict(gateways[nome])
+        else:
+            gw_cred.pop(nome, None)
+    cred['token_mp'] = (gateways.get('mercado_pago') or {}).get('token', '')
+    ativo = config.get('gateway_ativo')
+    if 'gateway_ativo' not in config:
+        # Painéis antigos não escolhiam gateway: usa o primeiro que tiver credencial.
+        ativo = next((n for n in ('mercado_pago', 'pushinpay') if gateways.get(n)), 'mercado_pago')
+    gw_cred['selecionada'] = ativo
+    if 'pix_automatico' in config:
+        cred['status_pix_auto'] = 'on' if config['pix_automatico'] else 'off'
+    else:
+        cred['status_pix_auto'] = 'on' if gateways.get(ativo) else 'off'
+    cred['status_pix_manu'] = 'on' if config.get('pix_manual') else 'off'
+    for chave in ('min_pix', 'max_pix', 'expiracao_pix', 'bonus_pix', 'bonus_pix_min'):
+        if chave in config:
+            valor = config[chave]
+            cred[chave] = int(valor) if chave in ('expiracao_pix', 'bonus_pix') else valor
+
+
 def preparar(bot, api_url, runner_id):
     path = caminho_bot(bot['id'])
     novo = not path.exists()
@@ -283,9 +313,10 @@ def preparar(bot, api_url, runner_id):
                  'central_stock_api_url': api_url if bot['estoque_modo'] == 'central' else '',
                  'central_stock_api_key': bot['segredo'] if bot['estoque_modo'] == 'central' else '',
                  'sale_price_markup_percent': config.get('markup_percentual', 0)})
-    cred.setdefault('gateway_pagamento', {})['pushinpay'] = {'token': config.get('pushinpay_token', '')}
-    cred['status_pix_auto'] = 'on' if (cred['token_mp'] or config.get('pushinpay_token')) else 'off'
-    cred['status_pix_manu'] = 'off'
+    _aplicar_pagamentos(cred, config)
+    # Canais definidos no painel (vazio = mensagens vão para o dono no privado).
+    cred['botpai_canal_vendas'] = str(config.get('canal_vendas') or '')
+    cred['destino_log'] = str(config.get('canal_log') or bot['dono_id'])
     salvar(arquivo, cred)
     salvar(path / 'licenca.json', {'api_url': api_url, 'bot_id': bot['id'],
                                   'segredo': bot['segredo'], 'runner_id': runner_id})
@@ -295,6 +326,10 @@ def preparar(bot, api_url, runner_id):
         salvar(path / 'pessoas.json', {'pessoa': []})
         salvar(path / 'settings' / 'notify.json', {'tipo_texto': 0, 'status_notify': 'off', 'id_grupo': int(bot['dono_id'])})
         salvar(path / 'backup_config.json', {'auto_backup_enabled': False})
+    if 'admins' in config:
+        # A lista do painel é a oficial (o dono é admin sempre, mesmo fora da lista).
+        salvar(path / 'database' / 'admins.json',
+               {'admins': [{'id': int(i)} for i in config['admins'] if str(i).isdigit()]})
     # Novos e antigos: coloca emojis em botões/textos que o dono não personalizou.
     _aplicar_visual(path)
     salvar(path / '.instancia.json', {'versao': bot['versao'], 'reiniciar_em': bot.get('reiniciar_em', 0)})

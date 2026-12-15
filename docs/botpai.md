@@ -77,17 +77,22 @@ renovação. O banco de licenças é `database/botpai.db`: faça backup privado 
    estoque próprio ou central. O servidor valida o token pelo `getMe`.
 4. Guardar o link privado e o ID `BF-XXXXXXXX`. O fragmento do link contém a
    chave do painel; não aparece na URL recebida pelo servidor em um GET.
-5. Configurar nome, suporte, imagem opcional, credenciais próprias de Mercado
-   Pago/PushinPay e margem do estoque central. Campos de pagamento vazios no
+5. Configurar nome, suporte, imagem opcional, admins, canais de logs/vendas,
+   pagamentos e margem do estoque central. O painel aceita Mercado Pago,
+   PushinPay, MisticPay, VirtualPay e NexGet, com seleção do gateway ativo,
+   PIX automático/manual, limites e bônus. Campos de pagamento vazios no
    formulário mantêm a configuração existente; os segredos não voltam ao navegador.
 6. Usar ligar/desligar/reiniciar. São comandos para o gerenciador, não confirmação
    instantânea de conectividade com o Telegram. O painel mostra o estado do processo.
 7. Renovar com outra key no mesmo painel. Os dados locais são mantidos.
 
-O ID do dono não pode ser trocado pelo painel. Cadastrar sem login não autoriza
-débitos na loja principal. Para usar o estoque central, o dono entra na loja
-principal com sua conta do Telegram e usa **Vincular meu saldo central** no painel.
-A API exige que a conta autenticada corresponda ao ID informado. No estoque
+O ID do dono pode ser corrigido pelo painel; a troca desfaz o vínculo anterior
+e invalida códigos pendentes. Cadastrar sem login não autoriza débitos na loja
+principal. Para usar o estoque central, use **Enviar código no Telegram** e
+confirme o código recebido pelo dono. O código vale por 10 minutos e permite
+até cinco tentativas. O dono precisa ter iniciado uma conversa com o bot filho
+ou principal para receber a mensagem. Também é possível vincular pela sessão
+da loja principal: a conta autenticada deve corresponder ao ID informado. No estoque
 próprio, esse vínculo é opcional. Contas só de e-mail não verificam posse de um
 Telegram. Cadastros anteriores já verificados são preservados na migração.
 Isso impede configurar o saldo de outra pessoa como fonte de compras centrais.

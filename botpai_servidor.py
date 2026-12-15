@@ -265,6 +265,16 @@ def _info(row):
              'ReadTimeout': 'O Telegram nao respondeu dentro do prazo.',
              'ConnectionError': 'Falha de conexao com o Telegram.'}
     erro = erros.get(str(estado.get('codigo')), 'Falha ao iniciar o bot. Confira execucao.log ou os logs da Square Cloud.') if estado.get('erro') else ''
+    config = json.loads(row['config_json'] or '{}')
+    gateways = dict(config.get('gateways') or {})
+    # Bots antigos só tinham token_mp / pushinpay_token soltos na config.
+    if config.get('token_mp') and not gateways.get('mercado_pago'):
+        gateways['mercado_pago'] = {'token': config['token_mp']}
+    if config.get('pushinpay_token') and not gateways.get('pushinpay'):
+        gateways['pushinpay'] = {'token': config['pushinpay_token']}
+    # Sem escolha salva, vale o mesmo padrão do gerenciador: primeira gateway antiga configurada.
+    gw_ativo = config.get('gateway_ativo', next(
+        (g for g in ('mercado_pago', 'pushinpay') if _gateway_completo(gateways, g)), ''))
     return {
         'id': row['id'],
         'nome_loja': row['nome_loja'],
@@ -284,10 +294,13 @@ def _info(row):
         'dias_restantes': round(restante / 86400, 1),
         'apagar_em_texto': _data(row['expira_em'] + DIAS_GUARDAR_DADOS * 86400) if status == 'vencido' else '',
         'criado_texto': _data(row['criado_em']),
-        'config': {k: v for k, v in json.loads(row['config_json'] or '{}').items()
-                   if k not in ('token_mp', 'pushinpay_token')},
-        'credenciais_configuradas': {k: bool(json.loads(row['config_json'] or '{}').get(k))
-                                    for k in ('token_mp', 'pushinpay_token')},
+        'config': {k: v for k, v in config.items() if k not in _SEGREDOS},
+        'credenciais_configuradas': {k: bool(config.get(k)) for k in ('token_mp', 'pushinpay_token')},
+        # Só diz se cada gateway tem credencial salva; as chaves nunca voltam ao navegador.
+        'gateways': [{'id': gw, 'nome': nome, 'campos': list(campos),
+                      'configurado': _gateway_completo(gateways, gw),
+                      'ativo': gw_ativo == gw}
+                     for gw, (nome, campos) in GATEWAYS.items()],
     }
 
 
@@ -485,9 +498,16 @@ def editar(d, ip):
             campos = {}
             if d.get('nome_loja') is not None:
                 campos['nome_loja'] = _validar_nome(d.get('nome_loja'))
+            novo_dono = None
             if d.get('dono_id') is not None:
-                if _validar_dono(d.get('dono_id')) != row['dono_id']:
-                    raise ErroBotPai('O dono fica vinculado ao cadastro autenticado e nao pode ser trocado pelo painel.', 403)
+                novo_dono = _validar_dono(d.get('dono_id'))
+                if novo_dono != row['dono_id']:
+                    # Trocar o dono desfaz a vinculação: o novo ID precisa confirmar o código
+                    # no Telegram antes de usar o saldo central ou aparecer na revenda.
+                    campos['dono_id'] = novo_dono
+                    campos['dono_verificado'] = 0
+                else:
+                    novo_dono = None
             if d.get('estoque_modo') is not None:
                 campos['estoque_modo'] = _validar_modo(d.get('estoque_modo'))
             if 'hospedagem' in d:
@@ -512,6 +532,7 @@ def editar(d, ip):
                     except (ValueError, TypeError):
                         raise ErroBotPai('Margem invalida (0 a 10000%).')
                     config['markup_percentual'] = valor
+                _aplicar_config_avancada(config, d['config'])
                 campos['config_json'] = json.dumps(config)
             if token_validado:
                 campos['token'] = _token_disponivel(token_validado[0], con, ignorar_bot_id=row['id'])
@@ -521,6 +542,197 @@ def editar(d, ip):
                 con.execute(f'UPDATE bots SET {sets}, config_versao=config_versao+1 WHERE id=?',
                             (*campos.values(), row['id']))
                 con.commit()
+                if novo_dono:
+                    _codigos_dono.pop(row['id'], None)
+            atual = con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone()
+        finally:
+            con.close()
+    if novo_dono:
+        _avisar(atual['token'], novo_dono,
+                f'👑 Você agora é o dono do bot <b>{escape(atual["nome_loja"])}</b> no Bot Pai.\n\n'
+                'Para vincular à loja principal, abra o painel do bot e toque em <b>Enviar código</b>.')
+    return _info(atual)
+
+
+# ------------------------------------------------------------------ configurações avançadas do filho
+# Gateways que o bot filho sabe usar (mesmos nomes de settings/credenciais.json do bot).
+GATEWAYS = {
+    'mercado_pago': ('Mercado Pago', ('token',)),
+    'pushinpay': ('PushinPay', ('token',)),
+    'misticpay': ('MisticPay', ('client_id', 'client_secret')),
+    'virtualpay': ('VirtualPay', ('client_id', 'client_secret')),
+    'nexget': ('NexGet', ('authorization', 'api_secret')),
+}
+_SEGREDOS = ('token_mp', 'pushinpay_token', 'gateways')
+
+
+def _id_chat(valor, nome):
+    """ID de usuário, grupo ou canal do Telegram (canais costumam começar com -100)."""
+    valor = str(valor or '').strip()
+    if not valor:
+        return ''
+    if not re.fullmatch(r'-?\d{5,16}', valor):
+        raise ErroBotPai(f'{nome}: use o ID numérico (ex.: -1001234567890 para canal ou grupo).')
+    return valor
+
+
+def _numero(valor, nome, minimo, maximo):
+    try:
+        numero = float(str(valor).replace(',', '.'))
+    except (TypeError, ValueError):
+        raise ErroBotPai(f'{nome}: informe um número.')
+    if not minimo <= numero <= maximo:
+        raise ErroBotPai(f'{nome}: use um valor entre {minimo:g} e {maximo:g}.')
+    return numero
+
+
+def _aplicar_config_avancada(config, entrada):
+    """Valida e grava admins, canais, PIX e gateways vindos do painel."""
+    if 'admins' in entrada:
+        brutos = entrada['admins']
+        if isinstance(brutos, str):
+            brutos = re.split(r'[\s,;]+', brutos)
+        if not isinstance(brutos, list):
+            raise ErroBotPai('Admins: envie uma lista de IDs.')
+        admins = []
+        for item in brutos:
+            item = str(item or '').strip()
+            if not item:
+                continue
+            if not re.fullmatch(r'\d{5,15}', item):
+                raise ErroBotPai(f'Admin inválido: {item[:20]}. Use o ID numérico do Telegram.')
+            if item not in admins:
+                admins.append(item)
+        if len(admins) > 30:
+            raise ErroBotPai('No máximo 30 admins.')
+        config['admins'] = admins
+    for chave, nome in (('canal_log', 'Canal de logs'), ('canal_vendas', 'Canal de vendas')):
+        if chave in entrada:
+            config[chave] = _id_chat(entrada[chave], nome)
+    for chave in ('pix_automatico', 'pix_manual'):
+        if chave in entrada:
+            config[chave] = bool(entrada[chave])
+    limites = {'min_pix': ('Depósito mínimo', 0.01, 100000), 'max_pix': ('Depósito máximo', 0.01, 1000000),
+               'expiracao_pix': ('Expiração do PIX', 1, 1440), 'bonus_pix': ('Bônus do PIX (%)', 0, 500),
+               'bonus_pix_min': ('Valor mínimo para bônus', 0, 100000)}
+    for chave, (nome, minimo, maximo) in limites.items():
+        if chave in entrada and str(entrada[chave]).strip() != '':
+            config[chave] = _numero(entrada[chave], nome, minimo, maximo)
+    if float(config.get('min_pix', 0) or 0) > float(config.get('max_pix', 10**9) or 10**9):
+        raise ErroBotPai('O depósito mínimo não pode ser maior que o máximo.')
+    gateways = config.setdefault('gateways', {})
+    # Compatibilidade com os campos antigos do painel (token_mp / pushinpay_token).
+    for antigo, gw in (('token_mp', 'mercado_pago'), ('pushinpay_token', 'pushinpay')):
+        if config.get(antigo) and (str(entrada.get(antigo) or '').strip()
+                                   or not gateways.get(gw, {}).get('token')):
+            gateways.setdefault(gw, {})['token'] = config[antigo]
+    novos = entrada.get('gateways')
+    if 'gateway_ativo' not in config:
+        config['gateway_ativo'] = next(
+            (gw for gw in ('mercado_pago', 'pushinpay') if _gateway_completo(gateways, gw)), '')
+    if isinstance(novos, dict):
+        for gw, campos in novos.items():
+            if gw not in GATEWAYS or not isinstance(campos, dict):
+                continue
+            atual = gateways.setdefault(gw, {})
+            if campos.get('remover'):
+                gateways.pop(gw, None)
+                if config.get('gateway_ativo') == gw:
+                    config['gateway_ativo'] = ''
+                    config['pix_automatico'] = False  # sem gateway, não há PIX automático
+                continue
+            for campo in GATEWAYS[gw][1]:
+                valor = str(campos.get(campo) or '').strip()
+                if valor:  # campo vazio = manter o que já estava salvo
+                    if len(valor) > 1000:
+                        raise ErroBotPai('Credencial muito longa.')
+                    atual[campo] = valor
+            if not atual:
+                gateways.pop(gw, None)
+    config['token_mp'] = gateways.get('mercado_pago', {}).get('token', '')
+    config['pushinpay_token'] = gateways.get('pushinpay', {}).get('token', '')
+    if 'gateway_ativo' in entrada:
+        gw = str(entrada['gateway_ativo'] or '').strip()
+        if gw and gw not in GATEWAYS:
+            raise ErroBotPai('Gateway inválido.')
+        if gw and not _gateway_completo(gateways, gw):
+            raise ErroBotPai(f'Salve as credenciais do {GATEWAYS[gw][0]} antes de ativá-lo.')
+        config['gateway_ativo'] = gw
+    if config.get('pix_automatico') and not _gateway_completo(gateways, config.get('gateway_ativo', '')):
+        raise ErroBotPai('Para ligar o PIX automático, escolha um gateway ativo com credenciais salvas.')
+
+
+def _gateway_completo(gateways, gw):
+    if gw not in GATEWAYS:
+        return False
+    dados = gateways.get(gw) or {}
+    return all(dados.get(campo) for campo in GATEWAYS[gw][1])
+
+
+# ------------------------------------------------------------------ vincular dono por código no Telegram
+_codigos_dono = {}
+
+
+def _enviar_telegram(token, chat_id, texto):
+    try:
+        resposta = requests.post(f'https://api.telegram.org/bot{token}/sendMessage', timeout=10, json={
+            'chat_id': chat_id, 'text': texto, 'parse_mode': 'HTML'})
+        return resposta.status_code == 200
+    except requests.RequestException:
+        return False
+
+
+def vincular_codigo(d, ip):
+    """Manda um código de 6 dígitos para o Telegram do dono (pelo bot principal ou pelo bot filho)."""
+    _limitar(f'vincular_codigo:{ip}', 6, 600)
+    con = _con()
+    try:
+        row = _bot_autenticado(con, d, ip)
+    finally:
+        con.close()
+    _limitar(f'vincular_codigo_bot:{row["id"]}', 4, 600)
+    codigo = f'{secrets.randbelow(10**6):06d}'
+    texto = (f'🔐 Código para vincular o bot <b>{escape(row["nome_loja"])}</b> à loja principal: '
+             f'<code>{codigo}</code>\n\nVale por 10 minutos. Se não foi você, ignore esta mensagem.')
+    enviado = False
+    for token in (str(_cred().get('api-bot') or '').strip(), row['token']):
+        if token and _enviar_telegram(token, row['dono_id'], texto):
+            enviado = True
+            break
+    if not enviado:
+        raise ErroBotPai(f'Não consegui enviar mensagem para o ID {row["dono_id"]}. Abra o seu bot '
+                         f'(@{row["username"]}) ou a loja principal no Telegram, toque em Iniciar e tente de novo. '
+                         'Se o ID estiver errado, corrija o campo "ID do dono" e salve.', 409)
+    with _lock:
+        con = _con()
+        try:
+            atual = _bot_autenticado(con, d, ip)
+            if atual['dono_id'] != row['dono_id'] or atual['config_versao'] != row['config_versao']:
+                raise ErroBotPai('O cadastro mudou durante o envio. Peça um novo código.', 409)
+        finally:
+            con.close()
+        _codigos_dono[row['id']] = {'h': _sha(codigo + row['dono_id']), 'exp': time.time() + 600, 'tent': 0}
+    return {'enviado': True, 'dono_id': row['dono_id']}
+
+
+def vincular_confirmar(d, ip):
+    codigo = re.sub(r'\D', '', str(d.get('codigo') or ''))
+    with _lock:
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip)
+            pedido = _codigos_dono.get(row['id'])
+            if not pedido or pedido['exp'] < time.time():
+                raise ErroBotPai('Código expirado. Toque em "Enviar código" de novo.', 410)
+            pedido['tent'] += 1
+            if pedido['tent'] > 5:
+                _codigos_dono.pop(row['id'], None)
+                raise ErroBotPai('Muitas tentativas. Peça um novo código.', 429)
+            if len(codigo) != 6 or not _iguais(pedido['h'], _sha(codigo + row['dono_id'])):
+                raise ErroBotPai('Código incorreto. Confira a mensagem no Telegram.', 403)
+            _codigos_dono.pop(row['id'], None)
+            con.execute('UPDATE bots SET dono_verificado=1,config_versao=config_versao+1 WHERE id=?', (row['id'],))
+            con.commit()
             return _info(con.execute('SELECT * FROM bots WHERE id=?', (row['id'],)).fetchone())
         finally:
             con.close()
@@ -706,6 +918,10 @@ def tratar(rota, d, ip, url_site, usuario_id=None):
         return resgatar(d, ip, url_site, usuario_id)
     if acao_rota == 'vincular-dono':
         return vincular_dono(d, ip, usuario_id)
+    if acao_rota == 'vincular-codigo':
+        return vincular_codigo(d, ip)
+    if acao_rota == 'vincular-confirmar':
+        return vincular_confirmar(d, ip)
     if acao_rota == 'painel':
         return painel(d, ip)
     if acao_rota == 'acao':

@@ -23,7 +23,7 @@ class ServidorTests(unittest.TestCase):
         cred.write_text(json.dumps({'api-bot': '111111111:' + 'a'*35,
                                     'botpai_runner_key': 'master-teste'}), encoding='utf-8')
         for name, value in [('DB_PATH', str(Path(self.tmp.name)/'botpai.db')),
-                            ('CRED_PATH', str(cred)), ('_tentativas', {})]:
+                            ('CRED_PATH', str(cred)), ('_tentativas', {}), ('_codigos_dono', {})]:
             p = patch.object(servidor, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -98,14 +98,66 @@ class ServidorTests(unittest.TestCase):
         dados = servidor.runner_sync({**self.runner, 'capacidade': 1}, 'https://site.test')
         self.assertEqual(len(dados['bots']), 1)
 
-    def test_painel_nao_pode_mudar_dono_ou_vazar_pagamentos(self):
+    def test_trocar_dono_desfaz_vinculo_e_pagamentos_nao_vazam(self):
         bot = self.criar()
-        with self.assertRaises(servidor.ErroBotPai):
-            servidor.editar({**self.auth(bot), 'dono_id': '987654321'}, 'teste')
+        servidor.vincular_dono(self.auth(bot), 'teste', 123456789)
+        info = servidor.editar({**self.auth(bot), 'dono_id': '987654321'}, 'teste')
+        self.assertEqual(info['dono_id'], '987654321')
+        self.assertFalse(info['dono_verificado'])
         servidor.editar({**self.auth(bot), 'config': {'token_mp': 'segredo-pagamento'}}, 'teste')
         publico = servidor.painel(self.auth(bot), 'teste')
         self.assertNotIn('segredo-pagamento', json.dumps(publico))
         self.assertTrue(publico['credenciais_configuradas']['token_mp'])
+        self.assertTrue(next(g for g in publico['gateways'] if g['id'] == 'mercado_pago')['configurado'])
+
+    def test_vincular_dono_por_codigo_no_telegram(self):
+        bot = self.criar()
+        enviados = []
+        with patch.object(servidor, '_enviar_telegram',
+                          side_effect=lambda token, chat, texto: enviados.append(texto) or True):
+            servidor.vincular_codigo(self.auth(bot), 'teste')
+        codigo = enviados[0].split('<code>')[1].split('</code>')[0]
+        with self.assertRaises(servidor.ErroBotPai):
+            servidor.vincular_confirmar({**self.auth(bot), 'codigo': '000000' if codigo != '000000' else '111111'}, 'teste')
+        info = servidor.vincular_confirmar({**self.auth(bot), 'codigo': codigo}, 'teste')
+        self.assertTrue(info['dono_verificado'])
+
+    def test_config_admins_canais_e_gateways(self):
+        bot = self.criar()
+        info = servidor.editar({**self.auth(bot), 'config': {
+            'admins': '111111111\n222222222, 111111111', 'canal_log': '-1001234567890', 'canal_vendas': '',
+            'gateways': {'misticpay': {'client_id': 'cid-secreto', 'client_secret': 'cs-secreto'}},
+            'gateway_ativo': 'misticpay', 'pix_automatico': True, 'pix_manual': True, 'min_pix': '5'}}, 'teste')
+        self.assertEqual(info['config']['admins'], ['111111111', '222222222'])
+        self.assertEqual(info['config']['canal_log'], '-1001234567890')
+        self.assertNotIn('cs-secreto', json.dumps(info))
+        self.assertTrue(next(g for g in info['gateways'] if g['id'] == 'misticpay')['ativo'])
+        with self.assertRaises(servidor.ErroBotPai):
+            servidor.editar({**self.auth(bot), 'config': {'gateway_ativo': 'nexget'}}, 'teste')
+        with self.assertRaises(servidor.ErroBotPai):
+            servidor.editar({**self.auth(bot), 'config': {'canal_log': '@meucanal'}}, 'teste')
+        info = servidor.editar({**self.auth(bot), 'config': {'gateways': {'misticpay': {'remover': True}}}}, 'teste')
+        self.assertFalse(info['config']['pix_automatico'])
+
+    def test_gateway_legado_preserva_selecao_e_remocao(self):
+        bot = self.criar()
+        self.sql('UPDATE bots SET config_json=? WHERE id=?',
+                 (json.dumps({'pushinpay_token': 'token-antigo'}), bot['bot_id']))
+        info = servidor.editar({**self.auth(bot), 'config': {'pix_automatico': True}}, 'teste')
+        self.assertEqual(info['config']['gateway_ativo'], 'pushinpay')
+        info = servidor.editar({**self.auth(bot), 'config': {
+            'gateways': {'pushinpay': {'remover': True}}}}, 'teste')
+        self.assertFalse(info['config']['pix_automatico'])
+        self.assertFalse(any(g['configurado'] or g['ativo'] for g in info['gateways']))
+
+    def test_troca_de_dono_invalida_codigo_mesmo_ao_voltar(self):
+        bot = self.criar()
+        with patch.object(servidor, '_enviar_telegram', return_value=True):
+            servidor.vincular_codigo(self.auth(bot), 'teste')
+        self.assertIn(bot['bot_id'], servidor._codigos_dono)
+        servidor.editar({**self.auth(bot), 'dono_id': '987654321'}, 'teste')
+        servidor.editar({**self.auth(bot), 'dono_id': '123456789'}, 'teste')
+        self.assertNotIn(bot['bot_id'], servidor._codigos_dono)
 
     def test_revenda_lista_apenas_licencas_do_proprio_dono(self):
         import revenda
@@ -367,6 +419,24 @@ class GerenciadorTests(unittest.TestCase):
         self.bot = {'id': 'BF-AABBCCDD', 'token': '222222222:'+ 'b'*35, 'username': 'loja_teste_bot',
                     'dono_id': '123456789', 'nome_loja': 'Minha loja', 'estoque_modo': 'proprio',
                     'segredo': 'segredo-filho', 'versao': 1, 'config': {}}
+
+    def test_configuracoes_do_painel_chegam_ao_runtime(self):
+        config = {'admins': ['222222222'], 'canal_log': '-1001234567890',
+                  'canal_vendas': '-1009876543210', 'gateway_ativo': 'nexget',
+                  'gateways': {'nexget': {'authorization': 'auth-teste', 'api_secret': 'secret-teste'}},
+                  'pix_automatico': True, 'pix_manual': True, 'min_pix': 5,
+                  'max_pix': 100, 'expiracao_pix': 15, 'bonus_pix': 10, 'bonus_pix_min': 20}
+        path = gerenciador.preparar({**self.bot, 'config': config}, 'https://site.test', 'runner-A-123456789')
+        cred = json.loads((path/'settings/credenciais.json').read_text(encoding='utf-8'))
+        self.assertEqual(cred['gateway_pagamento']['selecionada'], 'nexget')
+        self.assertEqual(cred['gateway_pagamento']['nexget'], config['gateways']['nexget'])
+        self.assertEqual(cred['status_pix_auto'], 'on')
+        self.assertEqual(cred['status_pix_manu'], 'on')
+        self.assertEqual(cred['destino_log'], config['canal_log'])
+        self.assertEqual(cred['botpai_canal_vendas'], config['canal_vendas'])
+        self.assertEqual(cred['min_pix'], 5)
+        self.assertEqual(json.loads((path/'database/admins.json').read_text()),
+                         {'admins': [{'id': 222222222}]})
 
     def test_runtime_limpo_e_preserva_clientes_ao_reiniciar(self):
         path = gerenciador.preparar(self.bot, 'https://site.test', 'runner-A-123456789')

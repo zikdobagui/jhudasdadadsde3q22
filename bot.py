@@ -294,11 +294,29 @@ def save_user_data(user_id, user_data):
 
 def get_sales_notification_chat_id():
     if BOTPAI_FILHO:
-        return int(api.CredentialsChange.id_dono())
+        canal = _cred_filho('botpai_canal_vendas')
+        return int(canal) if canal else int(api.CredentialsChange.id_dono())
     try:
         return api.Notificacoes.id_grupo()
     except Exception:
         return SALES_GROUP_ID
+
+def _cred_filho(chave):
+    """Valor de settings/credenciais.json do bot filho, se for um ID numérico."""
+    try:
+        with open('settings/credenciais.json', 'r', encoding='utf-8-sig') as f:
+            valor = str(json.load(f).get(chave) or '').strip()
+    except Exception:
+        return ''
+    return valor if re.fullmatch(r'-?\d{5,16}', valor) else ''
+
+def destino_logs_admin():
+    """Logs de compra: no bot filho vão para o canal de logs do painel; senão, para o dono."""
+    if BOTPAI_FILHO:
+        canal = _cred_filho('destino_log')
+        if canal:
+            return int(canal)
+    return api.CredentialsChange.id_dono()
 
 def set_sales_notification_chat_id(chat_id):
     api.Notificacoes.trocar_id_grupo(int(chat_id))
@@ -8256,7 +8274,7 @@ def entregar_carrinho(message, nome, valor, email, senha, descricao, duracao):
         texto_adm = api.Log.log_compra(message, nome, email, senha, valor, descricao)
         texto_adm = texto_adm.replace('{data_sem_horario}', data_atual_formatada)
         texto_adm = texto_adm.replace('{data_vencimento}', data_vencimento_formatada)
-        bot.send_message(chat_id=api.CredentialsChange.id_dono(), text=texto_adm, parse_mode='HTML')
+        bot.send_message(chat_id=destino_logs_admin(), text=texto_adm, parse_mode='HTML')
     except:
         pass
 
@@ -8579,7 +8597,7 @@ def entregar(message, nome, valor, email, senha, descricao, duracao):
         texto_adm = api.Log.log_compra(message, nome, email, senha, valor, descricao)
         texto_adm = texto_adm.replace('{data_sem_horario}', data_atual_formatada)
         texto_adm = texto_adm.replace('{data_vencimento}', data_vencimento_formatada)
-        bot.send_message(chat_id=api.CredentialsChange.id_dono(), text=texto_adm, parse_mode='HTML')
+        bot.send_message(chat_id=destino_logs_admin(), text=texto_adm, parse_mode='HTML')
     except:
         pass
 
@@ -9337,7 +9355,7 @@ def entregar_inline_mesmo_formato(user_id, nome, valor, email, senha, descricao,
         
         texto_adm = api.Log.log_compra_inline(user_id, nome, email, senha, valor, descricao)
          
-        bot.send_message(api.CredentialsChange.id_dono(), texto_adm, parse_mode='HTML')
+        bot.send_message(destino_logs_admin(), texto_adm, parse_mode='HTML')
     except Exception as e:
         bot.send_message(api.CredentialsChange.id_dono(), f'Falha ao enviar o log!\nMotivo: {e}')
 
