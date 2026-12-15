@@ -1027,12 +1027,6 @@ def botao_personalizado(nome_arquivo: str, padrao: str) -> str:
         return padrao
 
 def decorate_start_text(message):
-    if BOTPAI_FILHO:
-        with open('settings/credenciais.json', encoding='utf-8-sig') as f:
-            config_filho = json.load(f)
-        imagem = config_filho.get('botpai_imagem_url') or ''
-        cabecalho = ('<a href="' + html.escape(imagem, quote=True) + '"> </a>') if imagem.startswith('https://') else ''
-        return cabecalho + '<b>' + html.escape(config_filho.get('botpai_nome_loja', 'Minha loja')) + '</b>\n\n' + api.Textos.start(message)
     eye = custom_emoji("5210956306952758910", chr(0x1F440))
     bag = custom_emoji("5229064374403998351", chr(0x1F6CD))
     warning = custom_emoji("5447644880824181073", chr(0x26A0) + chr(0xFE0F))
@@ -1043,6 +1037,19 @@ def decorate_start_text(message):
     # Remove espacos vazios demais: no maximo 1 linha em branco entre blocos.
     base_text = re.sub(r'[ \t]+\n', '\n', str(base_text or ''))
     base_text = re.sub(r'\n{3,}', '\n\n', base_text).strip()
+    if BOTPAI_FILHO:
+        with open('settings/credenciais.json', encoding='utf-8-sig') as f:
+            config_filho = json.load(f)
+        imagem = config_filho.get('botpai_imagem_url') or ''
+        cabecalho = ('<a href="' + html.escape(imagem, quote=True) + '"> </a>') if imagem.startswith('https://') else ''
+        nome_loja = html.escape(config_filho.get('botpai_nome_loja', 'Minha loja'))
+        # Mesmos emojis premium do bot principal (animados se o dono do bot tiver Premium).
+        return (
+            f"{cabecalho}{star} <b>{nome_loja}</b> {star}\n"
+            f"{bag} <b>Acessos premium disponíveis</b> {eye}\n\n"
+            f"{base_text}\n\n"
+            f"{warning} <i>Confira o catálogo e escolha seu produto abaixo.</i> {check}"
+        )
     return (
         f"{star} <b>RAMON STORE</b> {star}\n"
         f"{bag} <b>Acessos premium disponÃ­veis</b> {eye}\n\n"
