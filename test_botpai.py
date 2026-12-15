@@ -173,6 +173,24 @@ class ServidorTests(unittest.TestCase):
         info = servidor.editar({**self.auth(bot), 'config': {'pagador_remover': True}}, 'teste')
         self.assertIsNone(info['pagador'])
 
+    def test_pagador_padrao_vai_para_filhos_da_equipe_e_nao_para_externos(self):
+        bot = self.criar()
+        servidor.salvar_pagador_padrao('Fulana Teste', '52998224725')
+        con = servidor._con()
+        row = con.execute('SELECT * FROM bots WHERE id=?', (bot['bot_id'],)).fetchone()
+        con.close()
+        self.assertEqual(servidor._config_filho(row)['config']['pagador']['cpf'], '52998224725')
+        info = servidor.painel(self.auth(bot), 'teste')
+        self.assertTrue(info['pagador_padrao'])
+        self.assertNotIn('52998224725', json.dumps(info))
+        servidor.editar({**self.auth(bot), 'hospedagem': 'externa'}, 'teste')
+        con = servidor._con()
+        row = con.execute('SELECT * FROM bots WHERE id=?', (bot['bot_id'],)).fetchone()
+        con.close()
+        self.assertNotIn('pagador', servidor._config_filho(row)['config'])
+        servidor.salvar_pagador_padrao(None, None)
+        self.assertIsNone(servidor._pagador_padrao())
+
     def test_revenda_lista_apenas_licencas_do_proprio_dono(self):
         import revenda
         base = Path(self.tmp.name)

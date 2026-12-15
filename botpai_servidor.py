@@ -301,6 +301,8 @@ def _info(row):
         'pagador': ({'nome': config['pagador']['nome'],
                      'cpf': '***.' + config['pagador']['cpf'][3:6] + '.***-' + config['pagador']['cpf'][-2:]}
                     if config.get('pagador') else None),
+        'pagador_padrao': bool(not config.get('pagador') and row['hospedagem'] != 'externa'
+                               and _pagador_padrao()),
         'gateways': [{'id': gw, 'nome': nome, 'campos': list(campos),
                       'configurado': _gateway_completo(gateways, gw),
                       'ativo': gw_ativo == gw}
@@ -879,10 +881,49 @@ def _reservar_runner(con, row, runner_id, agora):
     return True
 
 
+def _pagador_padrao():
+    """Pagador da loja principal (settings/credenciais.json, fora do git), se válido."""
+    pagador = _cred().get('pagador_fixo') or {}
+    nome, cpf = str(pagador.get('nome') or '').strip(), str(pagador.get('cpf') or '').strip()
+    return {'nome': nome, 'cpf': cpf} if nome and _cpf_valido(cpf) else None
+
+
+def salvar_pagador_padrao(nome, cpf):
+    """Grava (ou remove, com nome=None) o pagador padrão e reinicia os filhos que o herdam."""
+    with _lock:
+        dados = _cred()
+        if nome is None:
+            dados.pop('pagador_fixo', None)
+        else:
+            dados['pagador_fixo'] = {'nome': nome, 'cpf': cpf}
+        temp = CRED_PATH + '.pagador.tmp'
+        with open(temp, 'w', encoding='utf-8') as arquivo:
+            json.dump(dados, arquivo, indent=4, ensure_ascii=False)
+        os.replace(temp, CRED_PATH)
+        if os.path.exists(DB_PATH):
+            con = _con()
+            try:
+                # Só reinicia quem usa o padrão: hospedagem da equipe e sem pagador próprio.
+                for row in con.execute("SELECT id, config_json FROM bots WHERE apagado_em IS NULL "
+                                       "AND hospedagem != 'externa'").fetchall():
+                    if not json.loads(row['config_json'] or '{}').get('pagador'):
+                        con.execute('UPDATE bots SET config_versao=config_versao+1 WHERE id=?', (row['id'],))
+                con.commit()
+            finally:
+                con.close()
+
+
 def _config_filho(row):
+    config = json.loads(row['config_json'] or '{}')
+    # Sem pagador próprio, o filho usa o da loja principal. Nunca vai para máquinas externas
+    # (gerenciador individual de cliente), só para a hospedagem da equipe.
+    if not config.get('pagador') and row['hospedagem'] != 'externa':
+        padrao = _pagador_padrao()
+        if padrao:
+            config['pagador'] = padrao
     return {**{k: row[k] for k in ('id', 'token', 'username', 'dono_id', 'nome_loja',
                                   'estoque_modo', 'segredo', 'expira_em', 'reiniciar_em')},
-            'versao': row['config_versao'], 'config': json.loads(row['config_json'] or '{}')}
+            'versao': row['config_versao'], 'config': config}
 
 
 def instancia(d, ip, url_site):
@@ -1001,6 +1042,40 @@ def instalar_comandos(bot, eh_admin, eh_dono, url_site_fn):
         bot.reply_to(message,
                      f'🔑 <b>{len(keys)} key(s) de {duracao_texto(segundos)}</b>\n\n{lista}\n\n'
                      f'O cliente resgata em: {site}/botpai', parse_mode='HTML', disable_web_page_preview=True)
+
+    @bot.message_handler(commands=['pagador'], func=admin_only)
+    def _pagador(message):
+        texto = (message.text or '').split(maxsplit=1)
+        argumento = texto[1].strip() if len(texto) > 1 else ''
+        if not argumento:
+            atual = _pagador_padrao()
+            estado = (f'<b>{escape(atual["nome"])}</b> · CPF ***.{atual["cpf"][3:6]}.***-{atual["cpf"][-2:]}'
+                      if atual else 'nenhum (usa pessoas.json)')
+            bot.reply_to(message, f'💳 <b>Pagador padrão das cobranças PIX</b>\n\nAtual: {estado}\n\n'
+                                  'Definir: <code>/pagador Nome Completo 12345678909</code>\n'
+                                  'Remover: <code>/pagador remover</code>\n\n'
+                                  'Vale para a loja principal e para as lojas filhas da hospedagem da '
+                                  'equipe que não tiverem pagador próprio no painel.', parse_mode='HTML')
+            return
+        if argumento.lower() == 'remover':
+            salvar_pagador_padrao(None, None)
+            bot.reply_to(message, '✅ Pagador padrão removido.')
+            return
+        partes = argumento.split()
+        cpf = re.sub(r'\D', '', partes[-1]) if partes else ''
+        nome = ' '.join(partes[:-1]).strip()
+        if not _cpf_valido(cpf) or not 3 <= len(nome) <= 80 or not re.fullmatch(r"[A-Za-zÀ-ÿ' .-]+", nome):
+            bot.reply_to(message, '❌ Use: <code>/pagador Nome Completo 12345678909</code> (CPF válido, só números).',
+                         parse_mode='HTML')
+            return
+        salvar_pagador_padrao(nome, cpf)
+        try:
+            bot.delete_message(message.chat.id, message.message_id)  # tira o CPF do histórico do chat
+        except Exception:
+            pass
+        bot.send_message(message.chat.id, f'✅ Pagador padrão salvo: <b>{escape(nome)}</b> · CPF ***.{cpf[3:6]}.***-{cpf[-2:]}\n'
+                                          'As lojas filhas que usam o padrão vão reiniciar para aplicar.',
+                         parse_mode='HTML')
 
     @bot.message_handler(commands=['keys'], func=admin_only)
     def _keys(message):
