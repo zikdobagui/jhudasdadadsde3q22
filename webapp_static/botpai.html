@@ -703,9 +703,9 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
                 <textarea id="bvText" rows="9" maxlength="1500"></textarea>
                 <div class="rowsplit"><span class="help">Use emojis normais: os da lista abaixo saem <b>animados (premium)</b> no Telegram.</span><span class="help" id="bvCount" style="white-space:nowrap">0 / 1.500</span></div>
                 <label class="toggle inline"><input type="checkbox" id="bvFoto" checked><span></span>Enviar com a foto de perfil do cliente</label>
-                <label for="bvEmojis">Emojis premium (um por linha: emoji = ID)</label>
+                <label for="bvEmojis">Emojis premium salvos</label>
                 <textarea id="bvEmojis" rows="5" placeholder="🎉 = 5368324170671202286&#10;🔥 = 5420315771991497307"></textarea>
-                <p class="help">Para descobrir o ID: no seu bot, mande <code>/emojiid</code> seguido dos emojis premium. Ele devolve as linhas prontas para colar aqui. Já vêm prontos: <span id="bvPadrao"></span></p>
+                <p class="help"><b>Jeito fácil:</b> mande os emojis premium no privado do seu bot (sendo dono ou admin). Ele pega os IDs sozinho e eles aparecem aqui depois que você tocar em <b>Atualizar</b>. Já vêm prontos: <span id="bvPadrao"></span></p>
               </div>
               <div>
                 <span class="lbl">Como aparece no canal</span>
@@ -1263,7 +1263,7 @@ $('msgForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{
 });};
 
 /* ---------- navegação extra ---------- */
-$('refresh').onclick=async()=>{const b=$('refresh');b.disabled=true;await refresh(false);if(currentTab==='clients')loadClientes(true);if(currentTab==='clients'||currentTab==='messages')loadComandos();b.disabled=false;};
+$('refresh').onclick=async()=>{const b=$('refresh');b.disabled=true;await refresh(false);if(info&&document.activeElement!==$('bvEmojis')){$('bvEmojis').value=Object.entries(info.config?.boas_vindas_emojis||{}).map(([e,i])=>e+' = '+i).join('\n');bvUi();}if(currentTab==='clients')loadClientes(true);if(currentTab==='clients'||currentTab==='messages')loadComandos();b.disabled=false;};
 $('navNew').onclick=()=>{showActivation();window.scrollTo({top:0});$('key').focus();};
 $('navPanel').onclick=()=>auth?refresh():message('Use o link privado ou informe ID e chave em “Já tenho um bot”.',true);
 

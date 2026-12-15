@@ -48,5 +48,20 @@ class BoasVindasTests(unittest.TestCase):
         self.assertEqual(boas_vindas.ids_da_mensagem(msg), ['🎉 = 111', '🔥 = 222'])
 
 
+    def test_so_emojis_premium_e_salvar_local(self):
+        so = N(text='🎉 🔥', entities=[N(type='custom_emoji', offset=0, length=2, custom_emoji_id='111'),
+                                       N(type='custom_emoji', offset=3, length=2, custom_emoji_id='222')], caption=None, caption_entities=None)
+        misto = N(text='oi 🎉', entities=[N(type='custom_emoji', offset=3, length=2, custom_emoji_id='111')])
+        self.assertTrue(boas_vindas.so_emojis_premium(so))
+        self.assertFalse(boas_vindas.so_emojis_premium(misto))
+        self.assertEqual(boas_vindas.emojis_da_mensagem(so), {'🎉': '111', '🔥': '222'})
+        with tempfile.TemporaryDirectory() as tmp:
+            arq = Path(tmp) / 'c.json'
+            arq.write_text(json.dumps({'api-bot': 'x', 'boas_vindas': {'emojis': {'⭐': '9'}}}), encoding='utf-8')
+            self.assertEqual(boas_vindas.salvar_local({'🎉': '111'}, str(arq)), 2)
+            dados = json.loads(arq.read_text(encoding='utf-8'))
+            self.assertEqual(dados['api-bot'], 'x')
+            self.assertEqual(dados['boas_vindas']['emojis'], {'⭐': '9', '🎉': '111'})
+
 if __name__ == '__main__':
     unittest.main()

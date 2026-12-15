@@ -1257,6 +1257,34 @@ def pagador_filho(d):
     return {'ok': True}
 
 
+def emojis_filho(d):
+    """Emojis premium mandados ao bot filho pelo dono/admin: entram no mapa das boas-vindas."""
+    if not isinstance(d, dict):
+        raise ErroBotPai('Envie um objeto JSON.')
+    if not licenca(d).get('valido'):
+        raise ErroBotPai('Bot sem licença ativa.', 403)
+    novos = _emojis_premium(d.get('emojis') if isinstance(d.get('emojis'), dict) else {})
+    if not novos:
+        raise ErroBotPai('Nenhum emoji premium na mensagem.')
+    usuario = str(d.get('usuario_id') or '').strip()
+    with _lock:
+        con = _con()
+        try:
+            row = con.execute('SELECT * FROM bots WHERE id=?', (str(d.get('bot_id')).strip().upper(),)).fetchone()
+            config = json.loads(row['config_json'] or '{}')
+            admins = [str(a) for a in config.get('admins') or []]
+            if not usuario or (usuario != str(row['dono_id']) and usuario not in admins):
+                raise ErroBotPai('Só o dono ou um admin da loja pode salvar emojis.', 403)
+            config['boas_vindas_emojis'] = _emojis_premium({**(config.get('boas_vindas_emojis') or {}), **novos})
+            config.setdefault('boas_vindas_ativo', False)  # garante que o gerenciador grave o mapa no filho
+            con.execute('UPDATE bots SET config_json=?, config_versao=config_versao+1 WHERE id=?',
+                        (json.dumps(config), row['id']))
+            con.commit()
+        finally:
+            con.close()
+    return {'ok': True, 'total': len(config['boas_vindas_emojis'])}
+
+
 # ------------------------------------------------------------------ clientes do filho e comandos remotos
 CLIENTES_POR_PAGINA = 50
 CLIENTES_MAX = 5000
@@ -1629,6 +1657,9 @@ def tratar(rota, d, ip, url_site, usuario_id=None):
         return licenca(d)
     if acao_rota == 'instancia':
         return instancia(d, ip, url_site)
+    if acao_rota == 'emojis-filho':
+        _limitar(f'emojis:{ip}:{str(d.get("bot_id"))[:20]}', 20, 60)
+        return emojis_filho(d)
     if acao_rota == 'pagador-filho':
         _limitar(f'pagador:{ip}:{str(d.get("bot_id"))[:20]}', 10, 60)
         return pagador_filho(d)

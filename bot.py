@@ -1249,18 +1249,52 @@ if BOTPAI_FILHO:
             raise
 
     bot.get_updates = _receber_updates_filho
-@bot.message_handler(commands=['emojiid'],
+def salvar_emojis_premium(message):
+    """Guarda os emojis premium mandados pelo admin no mapa das boas-vindas."""
+    import boas_vindas
+    emojis = boas_vindas.emojis_da_mensagem(message)
+    if not emojis:
+        bot.reply_to(message, 'Mande os emojis <b>premium</b> (animados) aqui que eu salvo sozinho. '
+                              'Pode mandar vários de uma vez.', parse_mode='HTML')
+        return
+    try:
+        if BOTPAI_FILHO:
+            import requests as _requests
+            with open('licenca.json', encoding='utf-8-sig') as f:
+                lic = json.load(f)
+            r = _requests.post(str(lic['api_url']).rstrip('/') + '/api/botpai/emojis-filho', timeout=(5, 15),
+                               json={'bot_id': lic['bot_id'], 'segredo': lic['segredo'], 'runner_id': lic['runner_id'],
+                                     'usuario_id': message.from_user.id, 'emojis': emojis})
+            resposta = r.json() if r.content else {}
+            if r.status_code != 200 or not resposta.get('ok'):
+                raise ValueError(resposta.get('erro') or f'HTTP {r.status_code}')
+            total = resposta.get('total')
+        else:
+            total = boas_vindas.salvar_local(emojis)
+    except Exception as erro:
+        bot.reply_to(message, f'❌ Não consegui salvar os emojis: {html.escape(str(erro))}')
+        return
+    vistos = ' '.join(f'<tg-emoji emoji-id="{i}">{html.escape(e)}</tg-emoji>' for e, i in emojis.items())
+    bot.reply_to(message, f'✅ {len(emojis)} emoji(s) premium salvo(s): {vistos}\n\n'
+                          'Agora é só usar o emoji normal na mensagem de boas-vindas que ele sai animado. '
+                          f'Total no mapa: {total}.' + ('\nO bot reinicia em instantes para aplicar.' if BOTPAI_FILHO else ''),
+                 parse_mode='HTML')
+
+
+@bot.message_handler(commands=['emojiid', 'emoji', 'emojis'],
                      func=lambda m: m.chat.type == 'private' and eh_admin_ou_dono(m.from_user.id))
 def comando_emojiid(message):
-    """/emojiid + emojis premium: devolve 'emoji = id' para colar no painel web."""
-    import boas_vindas
-    linhas = boas_vindas.ids_da_mensagem(message)
-    if not linhas:
-        bot.reply_to(message, 'Envie <code>/emojiid</code> seguido dos emojis <b>premium</b> (animados) na mesma mensagem. '
-                              'Eu devolvo as linhas prontas para colar no painel web.', parse_mode='HTML')
-        return
-    bot.reply_to(message, '<b>Cole no painel (Boas-vindas → Emojis premium):</b>\n<pre>' +
-                 html.escape('\n'.join(linhas)) + '</pre>', parse_mode='HTML')
+    """/emojiid + emojis premium: salva o ID de cada um automaticamente."""
+    salvar_emojis_premium(message)
+
+
+@bot.message_handler(func=lambda m: m.chat.type == 'private' and m.content_type == 'text'
+                     and any(e.type == 'custom_emoji' for e in (m.entities or []))
+                     and eh_admin_ou_dono(m.from_user.id)
+                     and __import__('boas_vindas').so_emojis_premium(m))
+def emojis_premium_soltos(message):
+    """Admin mandou só emojis premium (sem comando): salva também."""
+    salvar_emojis_premium(message)
 
 if not BOTPAI_FILHO:
     import botpai_servidor

@@ -122,6 +122,47 @@ def notificar(bot, usuario, loja):
     return True
 
 
+def emojis_da_mensagem(message):
+    """{emoji: id} dos emojis premium de uma mensagem, na ordem em que aparecem."""
+    texto = message.text or message.caption or ''
+    entidades = message.entities or message.caption_entities or []
+    utf16 = texto.encode('utf-16-le')
+    emojis = {}
+    for ent in entidades:
+        if ent.type == 'custom_emoji' and getattr(ent, 'custom_emoji_id', None):
+            emoji = utf16[ent.offset * 2:(ent.offset + ent.length) * 2].decode('utf-16-le', errors='ignore')
+            if emoji:
+                emojis[emoji] = str(ent.custom_emoji_id)
+    return emojis
+
+
+def so_emojis_premium(message):
+    """True se a mensagem tem só emojis premium (sem outro texto)."""
+    texto = message.text or ''
+    entidades = [e for e in (message.entities or []) if e.type == 'custom_emoji']
+    if not entidades or texto.startswith('/'):
+        return False
+    utf16 = bytearray(texto.encode('utf-16-le'))
+    for ent in entidades:
+        utf16[ent.offset * 2:(ent.offset + ent.length) * 2] = b' \x00' * ent.length
+    return not utf16.decode('utf-16-le', errors='ignore').strip()
+
+
+def salvar_local(emojis, caminho='settings/credenciais.json'):
+    """Bot principal: grava o mapa direto em settings/credenciais.json."""
+    with open(caminho, encoding='utf-8-sig') as f:
+        dados = json.load(f)
+    cfg = dados.get('boas_vindas') if isinstance(dados.get('boas_vindas'), dict) else {}
+    cfg['emojis'] = {**(cfg.get('emojis') or {}), **emojis}
+    dados['boas_vindas'] = cfg
+    temp = caminho + '.tmp'
+    with open(temp, 'w', encoding='utf-8') as f:
+        json.dump(dados, f, indent=4, ensure_ascii=False)
+    import os
+    os.replace(temp, caminho)
+    return len(cfg['emojis'])
+
+
 def ids_da_mensagem(message):
     """Linhas 'emoji = id' dos emojis premium de uma mensagem (comando /emojiid)."""
     texto = message.text or message.caption or ''

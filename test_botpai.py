@@ -262,6 +262,19 @@ class ServidorTests(unittest.TestCase):
         self.assertEqual(cfg['boas_vindas_emojis'], {'🎉': '5368324170671202286', '🔥': '5420315771991497307'})
         self.assertFalse(cfg['boas_vindas_foto'])
 
+    def test_emojis_premium_mandados_ao_bot_filho(self):
+        bot = self.criar()
+        lic = next(b for b in servidor.runner_sync(self.runner, 'https://site.test')['bots'] if b['id'] == bot['bot_id'])
+        base = {'bot_id': bot['bot_id'], 'segredo': lic['segredo'], 'runner_id': self.runner['runner_id']}
+        with self.assertRaises(servidor.ErroBotPai):  # cliente comum
+            servidor.emojis_filho({**base, 'usuario_id': 999999999, 'emojis': {'🎉': '5368324170671202286'}})
+        servidor.emojis_filho({**base, 'usuario_id': 123456789, 'emojis': {'🎉': '5368324170671202286'}})
+        r = servidor.emojis_filho({**base, 'usuario_id': 123456789, 'emojis': {'🔥': '5420315771991497307'}})
+        self.assertEqual(r['total'], 2)
+        cfg = servidor.painel(self.auth(bot), 'teste')['config']
+        self.assertEqual(cfg['boas_vindas_emojis'], {'🎉': '5368324170671202286', '🔥': '5420315771991497307'})
+        self.assertFalse(cfg['boas_vindas_ativo'])
+
     def test_revenda_lista_apenas_licencas_do_proprio_dono(self):
         import revenda
         base = Path(self.tmp.name)
