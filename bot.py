@@ -1217,6 +1217,56 @@ if not BOTPAI_FILHO:
         bot, is_owner_or_admin,
         lambda uid: str(uid) == str(api.CredentialsChange.id_dono()),
         lambda: MINIAPP_URL)
+else:
+    @bot.message_handler(commands=['pagador'],
+                         func=lambda m: m.chat.type == 'private' and eh_admin_ou_dono(m.from_user.id))
+    def pagador_filho(message):
+        """/pagador no bot filho: grava o pagador desta loja no Bot Pai (o filho reinicia para aplicar)."""
+        import html as _html
+        import requests as _requests
+        partes = (message.text or '').split(maxsplit=1)
+        argumento = partes[1].strip() if len(partes) > 1 else ''
+        if not argumento:
+            from utils import pagador_configurado
+            atual = pagador_configurado()
+            estado = (f'<b>{_html.escape(atual[1])}</b> · CPF ***.{atual[0][3:6]}.***-{atual[0][-2:]}'
+                      if atual else 'nenhum')
+            bot.reply_to(message, f'💳 <b>Pagador das cobranças PIX desta loja</b>\n\nAtual: {estado}\n\n'
+                                  'Definir: <code>/pagador Nome Completo 12345678909</code>\n'
+                                  'Remover: <code>/pagador remover</code>', parse_mode='HTML')
+            return
+        dados = {'usuario_id': message.from_user.id}
+        if argumento.lower() == 'remover':
+            dados['remover'] = True
+        else:
+            pedacos = argumento.split()
+            dados['cpf'] = re.sub(r'\D', '', pedacos[-1])
+            dados['nome'] = ' '.join(pedacos[:-1]).strip()
+            if not dados['nome'] or len(dados['cpf']) != 11:
+                bot.reply_to(message, '❌ Use: <code>/pagador Nome Completo 12345678909</code>', parse_mode='HTML')
+                return
+            try:
+                bot.delete_message(message.chat.id, message.message_id)  # tira o CPF do histórico do chat
+            except Exception:
+                pass
+        try:
+            with open('licenca.json', encoding='utf-8-sig') as f:
+                lic = json.load(f)
+            dados.update(bot_id=lic['bot_id'], segredo=lic['segredo'], runner_id=lic['runner_id'])
+            r = _requests.post(str(lic['api_url']).rstrip('/') + '/api/botpai/pagador-filho', json=dados, timeout=(5, 15))
+            resposta = r.json() if r.content else {}
+            if r.status_code != 200 or not resposta.get('ok'):
+                raise ValueError(resposta.get('erro') or f'HTTP {r.status_code}')
+        except Exception as erro:
+            bot.send_message(message.chat.id, f'❌ Não consegui salvar o pagador: {_html.escape(str(erro))}')
+            return
+        if dados.get('remover'):
+            bot.send_message(message.chat.id, '✅ Pagador removido. O bot reinicia em instantes para aplicar.')
+        else:
+            cpf = dados['cpf']
+            bot.send_message(message.chat.id, f'✅ Pagador salvo: <b>{_html.escape(dados["nome"])}</b> · '
+                                              f'CPF ***.{cpf[3:6]}.***-{cpf[-2:]}\nO bot reinicia em instantes para aplicar.',
+                             parse_mode='HTML')
 
 
 

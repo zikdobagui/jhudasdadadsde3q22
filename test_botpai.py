@@ -191,6 +191,24 @@ class ServidorTests(unittest.TestCase):
         servidor.salvar_pagador_padrao(None, None)
         self.assertIsNone(servidor._pagador_padrao())
 
+    def test_pagador_pelo_comando_do_filho(self):
+        bot = self.criar()
+        servidor.editar({**self.auth(bot), 'config': {'admins': '555555555'}}, 'teste')
+        lic = next(b for b in servidor.runner_sync(self.runner, 'https://site.test')['bots']
+                   if b['id'] == bot['bot_id'])
+        base = {'bot_id': bot['bot_id'], 'segredo': lic['segredo'], 'runner_id': self.runner['runner_id']}
+        with self.assertRaises(servidor.ErroBotPai):  # sem a licença certa
+            servidor.pagador_filho({**base, 'segredo': 'errado', 'usuario_id': 123456789,
+                                    'nome': 'Fulana Teste', 'cpf': '52998224725'})
+        with self.assertRaises(servidor.ErroBotPai):  # cliente comum não pode
+            servidor.pagador_filho({**base, 'usuario_id': 999999999, 'nome': 'Fulana Teste', 'cpf': '52998224725'})
+        with self.assertRaises(servidor.ErroBotPai):  # CPF inválido
+            servidor.pagador_filho({**base, 'usuario_id': 123456789, 'nome': 'Fulana Teste', 'cpf': '12345678900'})
+        servidor.pagador_filho({**base, 'usuario_id': 555555555, 'nome': 'Fulana Teste', 'cpf': '52998224725'})
+        self.assertEqual(servidor.painel(self.auth(bot), 'teste')['pagador']['nome'], 'Fulana Teste')
+        servidor.pagador_filho({**base, 'usuario_id': 123456789, 'remover': True})
+        self.assertIsNone(servidor.painel(self.auth(bot), 'teste')['pagador'])
+
     def test_revenda_lista_apenas_licencas_do_proprio_dono(self):
         import revenda
         base = Path(self.tmp.name)
