@@ -8606,6 +8606,21 @@ def entregar(message, nome, valor, email, senha, descricao, duracao):
 
 
 
+def _enviar_pix_checkout(message, valor, id_pag, copia, expira, qr_data=None, gateway='', id_exibir=None, legenda=None,
+                         teclado_fallback=None):
+    """Uma mensagem por Pix: QR natalino + botao 'Abrir tela de pagamento' (Mini App).
+    Sem site https (ou se o checkout falhar) volta ao QR + copia e cola na legenda."""
+    import pix_checkout
+    if legenda is None:
+        legenda = api.Textos.pix_automatico(message, copia, expira, id_exibir or id_pag, f"{valor:.2f}")
+    sent, _ = pix_checkout.enviar(
+        bot, message.chat.id, valor, id_pag, copia, uid=message.chat.id, expira_min=expira,
+        legenda_fallback=legenda, qr_bytes=qr_data,
+        privado=getattr(message.chat, 'type', 'private') == 'private', gateway=gateway,
+        texto_aguardando=api.Botoes.aguardando_pagamento(), id_exibir=id_exibir, teclado_fallback=teclado_fallback)
+    return sent
+
+
 def pix_auto(message):
     import base64
     import requests
@@ -8661,19 +8676,7 @@ def pix_auto(message):
 
             header, encoded = qr_base64.split(",", 1) if "data:image" in qr_base64 else ("", qr_base64)
             qr_data = base64.b64decode(encoded + "=" * (-len(encoded) % 4))
-            with open('qrcode.png', 'wb') as f:
-                f.write(qr_data)
-
-            caption = api.Textos.pix_automatico(message, pix_copia_cola, 15, id_pag, f"{valor_float:.2f}")
-            sent = bot.send_photo(
-                chat_id=message.chat.id,
-                photo=open('qrcode.png', 'rb'),
-                caption=caption,
-                parse_mode='HTML',
-                reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton(api.Botoes.aguardando_pagamento(), callback_data='aguardando')]
-                ])
-            )
+            sent = _enviar_pix_checkout(message, valor_float, id_pag, pix_copia_cola, 15, qr_data, 'mercado_pago')
 
             print(f'[pix_auto] Iniciando verificaÃ§Ã£o Mercado Pago para chat_id={message.chat.id}, id_pag={id_pag}, valor={valor_float}')
             threading.Thread(
@@ -8715,19 +8718,7 @@ def pix_auto(message):
 
             header, encoded = qr_base64.split(",", 1) if "data:image" in qr_base64 else ("", qr_base64)
             qr_data = base64.b64decode(encoded + "=" * (-len(encoded) % 4))
-            with open('qrcode.png', 'wb') as f:
-                f.write(qr_data)
-
-            caption = api.Textos.pix_automatico(message, pix_copia_cola, expiracao, charge_id, f"{valor_float:.2f}")
-            sent = bot.send_photo(
-                chat_id=message.chat.id,
-                photo=open('qrcode.png', 'rb'),
-                caption=caption,
-                parse_mode='HTML',
-                reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton(api.Botoes.aguardando_pagamento(), callback_data='aguardando')]
-                ])
-            )
+            sent = _enviar_pix_checkout(message, valor_float, charge_id, pix_copia_cola, expiracao, qr_data, 'pushinpay')
             print(f'[pix_auto] Iniciando verificaÃ§Ã£o PushinPay para chat_id={message.chat.id}, charge_id={charge_id}, valor={valor_float}')
             threading.Thread(
                 target=verificar_pagamento,
@@ -8753,35 +8744,13 @@ def pix_auto(message):
             if not (transaction_id and pix_copia_cola):
                 raise Exception(f'Dados insuficientes retornados pela MisticPay: {res}')
 
+            qr_data = None
             if qr_base64:
                 header, encoded = qr_base64.split(",", 1) if "data:image" in qr_base64 else ("", qr_base64)
                 qr_data = base64.b64decode(encoded + "=" * (-len(encoded) % 4))
-                with open('qrcode.png', 'wb') as f:
-                    f.write(qr_data)
-                photo = open('qrcode.png', 'rb')
-            else:
-                photo = None
-
-            caption = api.Textos.pix_automatico(message, pix_copia_cola, expiracao, transaction_id, f"{valor_float:.2f}")
-            if photo:
-                sent = bot.send_photo(
-                    chat_id=message.chat.id,
-                    photo=photo,
-                    caption=caption,
-                    parse_mode='HTML',
-                    reply_markup=InlineKeyboardMarkup([
-                        [InlineKeyboardButton(api.Botoes.aguardando_pagamento(), callback_data='aguardando')]
-                    ])
-                )
-            else:
-                sent = bot.send_message(
-                    chat_id=message.chat.id,
-                    text=caption,
-                    parse_mode='HTML',
-                    reply_markup=InlineKeyboardMarkup([
-                        [InlineKeyboardButton(api.Botoes.aguardando_pagamento(), callback_data='aguardando')]
-                    ])
-                )
+            # Sem QR da MisticPay o QR e gerado do copia e cola (sempre vai uma foto).
+            sent = _enviar_pix_checkout(message, valor_float, f'misticpay_{transaction_id}', pix_copia_cola,
+                                        expiracao, qr_data, 'misticpay', id_exibir=transaction_id)
 
             print(f'[pix_auto] Iniciando verificaÃ§Ã£o MisticPay para chat_id={message.chat.id}, transaction_id={transaction_id}, valor={valor_float}')
             threading.Thread(
@@ -8909,6 +8878,11 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
                 print(f'[verificar_pagamento] Falha ao gravar credito de {id_pag}: {e}; tentando novamente')
                 time.sleep(15)
                 continue
+            try:
+                import pix_checkout
+                pix_checkout.marcar(str(id_pag), 'paid')
+            except Exception as e:
+                print(f'[verificar_pagamento] Credito salvo; falha ao atualizar checkout {id_pag}: {type(e).__name__}')
             if is_virtualpay or is_nexget:
                 try:
                     (nexget if is_nexget else virtualpay).atualizar(str(id_pag), status='paid')
@@ -8935,7 +8909,11 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
             try:
                 bot.edit_message_text(chat_id=chat_id, message_id=message_id, text=texto_user, parse_mode='HTML')
             except:
-                bot.send_message(chat_id=chat_id, text=texto_user, parse_mode='HTML')
+                try:
+                    # A mensagem do Pix e uma foto: troca a legenda e remove os botoes.
+                    bot.edit_message_caption(chat_id=chat_id, message_id=message_id, caption=texto_user, parse_mode='HTML')
+                except:
+                    bot.send_message(chat_id=chat_id, text=texto_user, parse_mode='HTML')
             now = datetime.now(tz).strftime("%d/%m/%Y %H:%M:%S")
             try:
                 chat_info = bot.get_chat(chat_id)
@@ -8963,9 +8941,17 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
         if (is_nexget and status in ('failed', 'expired', 'refunded')) or (is_virtualpay and status in ('canceled', 'expired', 'denied', 'refund')) or (is_misticpay and status == 'FALHA') or (not is_misticpay and not is_pushinpay and ("cancelled" in status or "canceled" in status)) or (is_pushinpay and status in ['expired', 'cancelled']):
             texto_cancel = api.Textos.pagamento_expirado(None, id_pag, f"{valor:.2f}", chat_id=chat_id)
             try:
+                import pix_checkout
+                pix_checkout.marcar(str(id_pag), 'expired')
+            except Exception:
+                pass
+            try:
                 bot.edit_message_text(chat_id=chat_id, message_id=message_id, text=texto_cancel, parse_mode='HTML')
             except:
-                bot.send_message(chat_id=chat_id, text=texto_cancel, parse_mode='HTML')
+                try:
+                    bot.edit_message_caption(chat_id=chat_id, message_id=message_id, caption=texto_cancel, parse_mode='HTML')
+                except:
+                    bot.send_message(chat_id=chat_id, text=texto_cancel, parse_mode='HTML')
             try:
                 chat = bot.get_chat(chat_id)
                 nome = f"@{chat.username}" if chat.username else chat.first_name or str(chat_id)
@@ -11939,20 +11925,7 @@ def gerar_pix_por_comando(message: Message):
         import base64  # Garante o import no escopo correto
         header, encoded = qr_code_base64.split(",", 1) if qr_code_base64.startswith("data:image") else ("", qr_code_base64)
         qr_image = base64.b64decode(encoded + "=" * (-len(encoded) % 4))
-        with open('qrcode.png', 'wb') as f:
-            f.write(qr_image)
-
-      
-        caption = api.Textos.pix_automatico(message, pix_copia_cola, 15, id_pag, f"{valor:.2f}")
-        sent = bot.send_photo(
-            chat_id=message.chat.id,
-            photo=open('qrcode.png', 'rb'),
-            caption=caption,
-            parse_mode='HTML',
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton(api.Botoes.aguardando_pagamento(), callback_data='aguardando')]
-            ])
-        )
+        sent = _enviar_pix_checkout(message, valor, id_pag, pix_copia_cola, 15, qr_image, 'mercado_pago')
 
        
         import threading  # Garante o import correto no escopo
@@ -11987,7 +11960,6 @@ def gerar_pix_por_comando(message: Message):
             'Content-Type': 'application/json',
             'Accept': 'application/json'
         }
-        print(f'[DEBUG] Headers PushinPay: {headers}')
 
         # PushinPay espera o valor em centavos (int)
         valor_centavos = int(round(float(valor) * 100))
@@ -12028,35 +12000,16 @@ def gerar_pix_por_comando(message: Message):
             # BotÃ©o para consultar status
             markup = InlineKeyboardMarkup()
             markup.row(InlineKeyboardButton('â€¢ Consultar pagamento', callback_data=f'consultar_pix_pushinpay_{charge_id}'))
+            qr_bytes = None
             if qr_code_base64:
                 import base64
-                from io import BytesIO
-                from PIL import Image
-                img_data = base64.b64decode(qr_code_base64.split(',')[-1])
-                bio = BytesIO(img_data)
-                bio.seek(0)
-                # Redimensionar imagem para largura menor (ex: 350px), mantendo proporÃ§Ã£o
                 try:
-                    bio.seek(0)
-                    img = Image.open(bio)
-                    max_width = 350
-                    if img.width > max_width:
-                        ratio = max_width / float(img.width)
-                        new_height = int(img.height * ratio)
-                        img = img.resize((max_width, new_height), Image.LANCZOS)
-                        bio_resized = BytesIO()
-                        img.save(bio_resized, format='PNG')
-                        bio_resized.seek(0)
-                        bot.send_photo(message.chat.id, bio_resized, caption=texto_pix, parse_mode='HTML', reply_markup=markup)
-                    else:
-                        bio.seek(0)
-                        bot.send_photo(message.chat.id, bio, caption=texto_pix, parse_mode='HTML', reply_markup=markup)
-                except Exception as e:
-                    print(f'[ERRO] Falha ao redimensionar/enviar QRCode: {e}')
-                    bio.seek(0)
-                    bot.send_photo(message.chat.id, bio, caption=texto_pix, parse_mode='HTML', reply_markup=markup)
-            else:
-                bot.send_message(message.chat.id, texto_pix, parse_mode='HTML', reply_markup=markup)
+                    qr_bytes = base64.b64decode(qr_code_base64.split(',')[-1])
+                except Exception:
+                    qr_bytes = None
+            # Uma mensagem: QR natalino + botao Mini App (sem site https: texto e botao antigos).
+            _enviar_pix_checkout(message, float(valor), str(charge_id), qr_code, expiracao, qr_bytes,
+                                 'pushinpay', legenda=texto_pix, teclado_fallback=markup)
 
             # --- Consulta automÃ©tica do status do pagamento ---
             import threading, time, requests
@@ -12109,12 +12062,22 @@ def gerar_pix_por_comando(message: Message):
                                 
                                 print('[DEBUG] [AUTO] Pagamento aprovado e saldo atualizado.')
                                 try:
+                                    import pix_checkout
+                                    pix_checkout.marcar(str(charge_id), 'paid')
+                                except Exception:
+                                    pass
+                                try:
                                     bot.send_message(chat_id=admin_id, text=texto_adm, parse_mode='Markdown')
                                 except Exception as e:
                                     print(f"[PushinPay] Falha ao notificar admin: {e}")
                                 return
                             elif status in ['expired', 'cancelled']:
                                 print(f'[DEBUG] [AUTO] Pagamento expirado/cancelado para charge_id={charge_id}')
+                                try:
+                                    import pix_checkout
+                                    pix_checkout.marcar(str(charge_id), 'expired')
+                                except Exception:
+                                    pass
                                 try:
                                     with open('textos/pagamento_expirado.txt', 'r', encoding='utf-8') as f:
                                         template_expirado = f.read()
@@ -12160,32 +12123,13 @@ def gerar_pix_por_comando(message: Message):
             if not (transaction_id and pix_copia_cola):
                 raise Exception(f'Dados insuficientes retornados pela MisticPay: {res}')
 
-            caption = api.Textos.pix_automatico(message, pix_copia_cola, expiracao, transaction_id, f"{valor:.2f}")
-            
+            qr_data = None
             if qr_base64:
                 import base64
                 header, encoded = qr_base64.split(",", 1) if "data:image" in qr_base64 else ("", qr_base64)
                 qr_data = base64.b64decode(encoded + "=" * (-len(encoded) % 4))
-                with open('qrcode.png', 'wb') as f:
-                    f.write(qr_data)
-                sent = bot.send_photo(
-                    chat_id=message.chat.id,
-                    photo=open('qrcode.png', 'rb'),
-                    caption=caption,
-                    parse_mode='HTML',
-                    reply_markup=InlineKeyboardMarkup([
-                        [InlineKeyboardButton(api.Botoes.aguardando_pagamento(), callback_data='aguardando')]
-                    ])
-                )
-            else:
-                sent = bot.send_message(
-                    chat_id=message.chat.id,
-                    text=caption,
-                    parse_mode='HTML',
-                    reply_markup=InlineKeyboardMarkup([
-                        [InlineKeyboardButton(api.Botoes.aguardando_pagamento(), callback_data='aguardando')]
-                    ])
-                )
+            sent = _enviar_pix_checkout(message, valor, f'misticpay_{transaction_id}', pix_copia_cola,
+                                        expiracao, qr_data, 'misticpay', id_exibir=transaction_id)
 
             print(f'[DEBUG] Iniciando verificaÃ§Ã£o MisticPay para transaction_id={transaction_id}')
             import threading

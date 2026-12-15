@@ -178,7 +178,16 @@ def enviar(message, valor, g):
     except Exception:
         return g['bot'].send_message(message.chat.id, 'Não foi possível gerar o Pix NexGet. Consulte o suporte antes de tentar outra cobrança.')
     from html import escape
-    sent = g['bot'].send_photo(message.chat.id, io.BytesIO(r['qr_bytes']), caption=f"Pix de R$ {valor:.2f}\n\n<code>{escape(r['pix_copia_cola'])}</code>\n\nVerificação automática do pagamento.", parse_mode='HTML')
+    import pix_checkout
+    fallback = f"Pix de R$ {valor:.2f}\n\n<code>{escape(r['pix_copia_cola'])}</code>\n\nVerificação automática do pagamento."
+    try:
+        aguardando = g['api'].Botoes.aguardando_pagamento()
+    except Exception:
+        aguardando = None
+    # Uma mensagem: QR natalino + botão "Abrir tela de pagamento" (Mini App) quando há site https.
+    sent, _ = pix_checkout.enviar(g['bot'], message.chat.id, valor, r['id_pag'], r['pix_copia_cola'],
+                                  legenda_fallback=fallback, qr_bytes=r['qr_bytes'], gateway='nexget',
+                                  texto_aguardando=aguardando)
     atualizar(r['id_pag'], message_id=sent.message_id)
     import threading
     threading.Thread(target=g['verificar_pagamento'], args=(message.chat.id, r['id_pag'], valor, sent.message_id), daemon=True).start()

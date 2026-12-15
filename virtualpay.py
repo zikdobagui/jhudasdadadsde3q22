@@ -71,6 +71,10 @@ def criar(valor, uid):
 
 
 def checkout_url(token):
+    # Loja filha não tem site próprio: o Pix vai pelo checkout geral (pix_checkout),
+    # servido pelo site do Bot Pai; o cartão exige as credenciais do próprio filho.
+    if os.environ.get('BOTPAI_FILHO') == '1':
+        return None
     import webapp
     url = (webapp.url_publica() or '').rstrip('/')
     parts = urlsplit(url)
@@ -222,7 +226,12 @@ def publico(token):
     import database
     user = database.load_user_data(row['uid']) or {}
     paid = any(str(p.get('id_pagamento')) == row['id'] for p in user.get('pagamentos', []))
-    return {'valor': row['amount'], 'copia': row['copia'], 'cartao': row['card_state'],
+    try:
+        import pix_checkout
+        loja = pix_checkout.nome_loja()
+    except Exception:
+        loja = ''
+    return {'valor': row['amount'], 'copia': row['copia'], 'cartao': row['card_state'], 'loja': loja,
             'qr': base64.b64encode(qr_png(row['copia'])).decode(),
             'status': 'paid' if paid else ('verification_timeout' if time.time()-row['criado'] > 86400 else row['status'])}
 
@@ -250,13 +259,18 @@ def enviar(message, valor, g):
     except Exception:
         bot.send_message(message.chat.id, 'Não foi possível criar o pagamento VirtualPay. Tente novamente mais tarde ou fale com o suporte.')
         return
-    keyboard = teclado(r['checkout_url'], getattr(message.chat, 'type', 'private') == 'private')
-    caption = f"💳 <b>Pagamento de R$ {valor:.2f}</b>\n\nToque em Pagar para escolher Pix ou cartao de credito. A confirmação é automática."
-    if r['checkout_url']:
-        sent = bot.send_message(message.chat.id, caption, parse_mode='HTML', reply_markup=keyboard)
-    else:
-        caption = f"💳 <b>Pix de R$ {valor:.2f}</b>\n\n<code>{r['pix_copia_cola']}</code>\n\nA confirmação é automática."
-        sent = bot.send_photo(message.chat.id, io.BytesIO(r['qr_bytes']), caption=caption, parse_mode='HTML', reply_markup=keyboard)
+    import pix_checkout
+    from html import escape
+    fallback = f"💳 <b>Pix de R$ {valor:.2f}</b>\n\n<code>{escape(r['pix_copia_cola'])}</code>\n\nA confirmação é automática."
+    try:
+        aguardando = g['api'].Botoes.aguardando_pagamento()
+    except Exception:
+        aguardando = None
+    # Uma mensagem: QR natalino + "Abrir tela de pagamento" (Pix ou cartão na página da VirtualPay).
+    sent, _ = pix_checkout.enviar(bot, message.chat.id, valor, r['id_pag'], r['pix_copia_cola'],
+                                  legenda_fallback=fallback, qr_bytes=r['qr_bytes'],
+                                  privado=getattr(message.chat, 'type', 'private') == 'private',
+                                  gateway='virtualpay', url_checkout=r['checkout_url'], texto_aguardando=aguardando)
     atualizar(r['id_pag'], message_id=sent.message_id)
     import threading
     threading.Thread(target=g['verificar_pagamento'], args=(message.chat.id, r['id_pag'], valor, sent.message_id), daemon=True).start()

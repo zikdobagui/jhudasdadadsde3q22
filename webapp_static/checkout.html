@@ -1,9 +1,75 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Pagamento · Pix ou cartão</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#101216;color:#f5f6f8;font:16px system-ui,sans-serif}main{max-width:480px;margin:24px auto;padding:16px}article{background:#1c2028;border:1px solid #323844;border-radius:20px;padding:24px}h1{text-align:center;font-size:24px;margin:8px 0}#valor{text-align:center;font-size:32px;font-weight:700;margin:16px 0}img{display:block;max-width:100%;width:260px;margin:auto;border-radius:12px}input,textarea{width:100%;background:#101216;color:#fff;border:1px solid #555;border-radius:10px;padding:12px;font:inherit}label{display:block;margin:14px 0 6px;font-size:14px;color:#d0d7e0}button{width:100%;border:0;border-radius:12px;padding:16px;background:#7ce8bc;color:#10251e;font:700 16px system-ui;cursor:pointer;margin-top:12px}button:disabled{opacity:.5;cursor:wait}.secondary{background:#303846;color:#fff}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}.row>div{min-width:0}p{line-height:1.6;color:#c3cad5}#estado{min-height:48px;text-align:center}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #fff;outline-offset:3px}fieldset{padding:0;border:0;margin:20px 0}legend{font-weight:700}[hidden]{display:none!important}.small{font-size:13px}</style></head>
-<body><main><article><h1>Seu pagamento</h1><div id="valor"></div><p id="estado" role="status" aria-live="polite">Carregando pagamento...</p>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#07121f"><title>Pagamento Pix · Feliz Natal</title>
+<style>
+*{box-sizing:border-box}
+:root{--verde:#39ff8c;--vermelho:#e8243c;--ouro:#f0c446;--fundo:#07121f;--card:#0f1f2e;--texto:#f5f7fa;--suave:#c9d6e2}
+html,body{min-height:100%}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#16324a 0%,transparent 60%),linear-gradient(180deg,#07121f 0%,#0a2219 100%);color:var(--texto);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+.luzes{position:fixed;top:0;left:0;right:0;height:46px;display:flex;justify-content:space-around;pointer-events:none;z-index:2}
+.luzes::before{content:"";position:absolute;top:-14px;left:-5%;right:-5%;height:30px;border-bottom:2px solid #1d3a2a;border-radius:0 0 50% 50%/0 0 100% 100%}
+.luzes i{position:relative;top:12px;width:12px;height:20px;border-radius:50%;background:var(--c);box-shadow:0 2px 14px 3px var(--c);animation:piscar 1.6s infinite alternate;animation-delay:var(--d)}
+.luzes i::before{content:"";position:absolute;top:-5px;left:2px;width:8px;height:6px;background:#2e4a38;border-radius:2px}
+@keyframes piscar{to{opacity:.35;box-shadow:0 2px 4px 0 var(--c)}}
+.neve{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+.neve b{position:absolute;top:-12px;color:#fff;opacity:.85;font-weight:400;animation:cair linear infinite;will-change:transform}
+@keyframes cair{to{transform:translate3d(var(--x),105vh,0) rotate(360deg)}}
+main{position:relative;z-index:3;max-width:480px;margin:0 auto;padding:58px 16px 28px}
+article{position:relative;background:linear-gradient(180deg,rgba(17,36,52,.96),rgba(11,30,24,.96));border:2px solid var(--verde);border-radius:26px;padding:26px 20px 22px;box-shadow:0 0 28px rgba(57,255,140,.25),inset 0 0 0 6px rgba(240,196,70,.08)}
+article::before,article::after{content:"";position:absolute;top:-14px;width:44px;height:30px;background:radial-gradient(circle at 30% 70%,var(--vermelho) 6px,transparent 7px),radial-gradient(circle at 60% 55%,var(--vermelho) 6px,transparent 7px),radial-gradient(ellipse at 20% 40%,#22a050 12px,transparent 13px),radial-gradient(ellipse at 80% 40%,#1e8c46 12px,transparent 13px)}
+article::before{left:16px}article::after{right:16px;transform:scaleX(-1)}
+.loja{margin:0;text-align:center;font-size:22px;letter-spacing:.06em;text-transform:uppercase;font-weight:800;word-break:break-word}
+.sub{margin:2px 0 0;text-align:center;color:var(--ouro);font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+#valor{text-align:center;font-size:40px;font-weight:800;margin:14px 0 2px;text-shadow:0 2px 10px rgba(0,0,0,.4)}
+#tempo{text-align:center;margin:0 0 10px;color:var(--suave);font-size:14px;min-height:21px}
+#tempo strong{color:var(--ouro);font-variant-numeric:tabular-nums}
+.qr-card{position:relative;background:#fff;border:4px solid var(--vermelho);border-radius:22px;padding:14px;width:min(290px,100%);margin:18px auto 6px}
+.qr-card::before{content:"";position:absolute;top:-16px;left:50%;width:70px;height:26px;transform:translateX(-50%);background:radial-gradient(circle,var(--ouro) 7px,transparent 8px),conic-gradient(from 60deg at 50% 50%,var(--vermelho) 0 60deg,transparent 0 180deg,var(--vermelho) 0 240deg,transparent 0)}
+.qr-card img{display:block;width:100%;height:auto;image-rendering:pixelated;border-radius:8px}
+.dica{text-align:center;color:var(--suave);font-size:14px;margin:10px 0}
+label{display:block;margin:14px 0 6px;font-size:14px;color:var(--suave)}
+textarea,input{width:100%;background:#081520;color:#fff;border:1px solid #3a5266;border-radius:12px;padding:12px;font:inherit}
+textarea{font:13px/1.45 ui-monospace,Consolas,monospace;resize:none;word-break:break-all}
+button{width:100%;border:0;border-radius:14px;padding:16px;background:linear-gradient(180deg,#4dff9b,#22d672);color:#06251a;font:800 16px system-ui,sans-serif;cursor:pointer;margin-top:12px;box-shadow:0 6px 18px rgba(57,255,140,.25)}
+button:disabled{opacity:.5;cursor:wait}
+.secondary{background:#22374a;color:#fff;box-shadow:none;border:1px solid #3a5266}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--ouro);outline-offset:3px}
+#estado{min-height:48px;text-align:center;margin:12px 0 0;color:var(--texto);font-weight:600}
+.status{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(240,196,70,.14);color:var(--ouro);font-size:14px;font-weight:700}
+.status::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;animation:piscar 1s infinite alternate}
+.centro{text-align:center;margin-top:8px}
+#sucesso{text-align:center;padding:12px 0 4px}
+#sucesso .icone{font-size:64px;line-height:1}
+#sucesso h2{margin:8px 0 4px;color:var(--verde);font-size:26px}
+#sucesso p{color:var(--suave);margin:0}
+p{color:var(--suave)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}.row>div{min-width:0}
+fieldset{padding:0;border:0;margin:20px 0}legend{font-weight:700}
+.small{font-size:13px}
+footer{text-align:center;color:#8fa3b5;font-size:13px;margin-top:16px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.neve{display:none}.luzes i,.status::before{animation:none}}
+</style></head>
+<body>
+<div class="luzes" aria-hidden="true" id="luzes"></div>
+<div class="neve" aria-hidden="true" id="neve"></div>
+<main><article>
+<h1 class="loja" id="loja">Pagamento</h1>
+<p class="sub">Pix · Feliz Natal</p>
+<div id="valor"></div>
+<p id="tempo"></p>
+<div class="centro" id="aguardando" hidden><span class="status">Aguardando pagamento</span></div>
+<p id="estado" role="status" aria-live="polite">Carregando pagamento...</p>
+<section id="sucesso" hidden><div class="icone" aria-hidden="true">🎁</div><h2>Pagamento confirmado!</h2><p>Seu saldo já foi atualizado no bot. Boas festas!</p></section>
 <nav id="metodos" aria-label="Forma de pagamento" hidden><button id="escolher-pix" type="button" class="secondary">Pagar com Pix</button><button id="escolher-cartao" type="button" class="secondary">Pagar com cartão de crédito</button></nav>
-<section id="pix" hidden><img id="qr" alt="QR Code para pagar com Pix"><label for="copia">Leia o QR Code ou copie o código e pague no aplicativo do banco.</label><textarea id="copia" readonly rows="3"></textarea><button id="copiar" type="button">Copiar codigo Pix</button><p>A confirmação é automática. Seu saldo será atualizado no bot.</p></section>
+<section id="pix" hidden>
+<div class="qr-card"><img id="qr" alt="QR Code para pagar com Pix" width="290" height="290"></div>
+<p class="dica">Abra o app do banco › Pix › Ler QR Code<br>ou copie o código abaixo e use “Pix copia e cola”.</p>
+<label for="copia">Código Pix copia e cola</label><textarea id="copia" readonly rows="4"></textarea>
+<button id="copiar" type="button">Copiar codigo Pix</button>
+<p class="small dica">A confirmação é automática. Pode deixar esta tela aberta.</p>
+</section>
 <form id="cartao" hidden autocomplete="off"><fieldset><legend>Dados do titular</legend>
 <label for="name">Nome completo</label><input id="name" name="name" minlength="3" maxlength="150" required>
 <label for="document">CPF ou CNPJ (somente números)</label><input id="document" name="document" inputmode="numeric" pattern="[0-9]{11}|[0-9]{14}" maxlength="14" required></fieldset>
@@ -14,29 +80,52 @@
 <div class="row"><div><label for="number">Número</label><input id="number" name="number" maxlength="20" required></div><div><label for="postal_code">CEP</label><input id="postal_code" name="postal_code" inputmode="numeric" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9" required></div></div>
 <label for="neighborhood">Bairro</label><input id="neighborhood" name="neighborhood" minlength="2" maxlength="150" required>
 <div class="row"><div><label for="city">Cidade</label><input id="city" name="city" minlength="2" maxlength="150" required></div><div><label for="state">UF</label><input id="state" name="state" pattern="[A-Za-z]{2}" maxlength="2" placeholder="SP" required></div></div></fieldset><button id="enviar-cartao" type="submit">Pagar com cartão</button></form>
-</article></main><script>
+</article><footer>🎄 Pagamento seguro via Pix · Boas festas!</footer></main>
+<script>
+(function(){
+ const cores=['#ff3b3b','#ffcd3c','#3cdc6e','#50aaff','#ff78dc'];
+ const luzes=document.getElementById('luzes');
+ for(let i=0;i<14;i++){const b=document.createElement('i');b.style.setProperty('--c',cores[i%cores.length]);b.style.setProperty('--d',(i%4)*0.4+'s');luzes.appendChild(b);}
+ if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const neve=document.getElementById('neve');
+ for(let i=0;i<28;i++){const f=document.createElement('b');f.textContent=i%3?'•':'❄';f.style.left=Math.random()*100+'vw';f.style.fontSize=(8+Math.random()*12)+'px';f.style.opacity=(.35+Math.random()*.55).toFixed(2);f.style.setProperty('--x',(Math.random()*80-40)+'px');f.style.animationDuration=(9+Math.random()*12)+'s';f.style.animationDelay=(-Math.random()*20)+'s';neve.appendChild(f);}
+})();
 const token=location.pathname.split('/').pop();
-const estado=document.getElementById('estado'),pix=document.getElementById('pix'),copia=document.getElementById('copia');
-const cartao=document.getElementById('cartao'),metodos=document.getElementById('metodos'),enviar=document.getElementById('enviar-cartao');
-let terminou=false,bloqueado=false,enviando=false,metodo=null;
-function ocultar(){pix.hidden=true;cartao.hidden=true;metodos.hidden=true;}
+const $=id=>document.getElementById(id);
+const estado=$('estado'),pix=$('pix'),copia=$('copia'),cartao=$('cartao'),metodos=$('metodos'),enviar=$('enviar-cartao'),tempo=$('tempo'),aguardando=$('aguardando');
+let terminou=false,bloqueado=false,enviando=false,metodo=null,temCartao=false,fim=null,relogio=null;
+function ocultar(){pix.hidden=true;cartao.hidden=true;metodos.hidden=true;aguardando.hidden=true;tempo.textContent='';if(relogio){clearInterval(relogio);relogio=null;}}
 function escolher(value){if(bloqueado||terminou||enviando)return;metodo=value;pix.hidden=value!=='pix';cartao.hidden=value!=='cartao';}
-document.getElementById('escolher-pix').onclick=()=>escolher('pix');
-document.getElementById('escolher-cartao').onclick=()=>escolher('cartao');
+$('escolher-pix').onclick=()=>escolher('pix');
+$('escolher-cartao').onclick=()=>escolher('cartao');
+function contar(){
+ if(fim===null||terminou){tempo.textContent='';return;}
+ const s=Math.max(0,Math.round((fim-performance.now())/1000));
+ if(s<=0){tempo.textContent='Este QR Code expirou. Se já pagou, aguarde a confirmação.';return;}
+ const m=Math.floor(s/60),r=String(s%60).padStart(2,'0');
+ tempo.replaceChildren('Expira em ',Object.assign(document.createElement('strong'),{textContent:m+':'+r}));
+}
+function encerrar(texto){terminou=true;ocultar();estado.textContent=texto;}
 async function atualizar(){
  try{
   const r=await fetch('/api/checkout/'+encodeURIComponent(token),{cache:'no-store'});
-  if(!r.ok){if(r.status===404){terminou=true;ocultar();estado.textContent='Pagamento não encontrado.';}else throw Error();return;}
+  if(!r.ok){if(r.status===404){encerrar('Pagamento não encontrado. Gere um novo Pix no bot.');}else throw Error();return;}
   const d=await r.json();
-  document.getElementById('valor').textContent=Number(d.valor).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-  if(d.status==='paid'){terminou=true;ocultar();cartao.reset();estado.textContent='Pagamento confirmado! Seu saldo foi atualizado.';return;}
-  if(d.status==='verification_timeout'){terminou=true;ocultar();estado.textContent='O prazo de verificação terminou. Consulte o suporte antes de fazer outro pagamento.';return;}
-  if(['expired','canceled','denied','refund'].includes(d.status)){terminou=true;ocultar();estado.textContent='Cobrança encerrada ou não aprovada. Consulte o bot ou o suporte.';return;}
+  if(d.loja){$('loja').textContent=d.loja;document.title='Pagamento · '+d.loja;}
+  $('valor').textContent=Number(d.valor).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  if(d.status==='paid'){terminou=true;ocultar();cartao.reset();estado.textContent='';$('sucesso').hidden=false;if(navigator.vibrate)navigator.vibrate(80);return;}
+  if(d.status==='verification_timeout'){encerrar('O prazo de verificação terminou. Consulte o suporte antes de fazer outro pagamento.');return;}
+  if(d.status==='expired'){encerrar('Este Pix expirou. Se você já pagou, aguarde: o saldo cai automaticamente. Senão, gere um novo Pix no bot.');return;}
+  if(['canceled','denied','refund'].includes(d.status)){encerrar('Cobrança encerrada ou não aprovada. Consulte o bot ou o suporte.');return;}
   if(enviando)return;
-  if(d.cartao&&d.cartao!=='none'){bloqueado=true;ocultar();estado.textContent=d.cartao==='uncertain'||d.cartao==='submitting'?'Tentativa de cartão enviada. Não pague por outro meio; aguarde ou consulte o suporte.':'Processando pagamento no cartão. Aguarde a confirmação.';return;}
+  temCartao=typeof d.cartao==='string';
+  if(temCartao&&d.cartao!=='none'){bloqueado=true;ocultar();estado.textContent=d.cartao==='uncertain'||d.cartao==='submitting'?'Tentativa de cartão enviada. Não pague por outro meio; aguarde ou consulte o suporte.':'Processando pagamento no cartão. Aguarde a confirmação.';return;}
   if(bloqueado)return;
-  metodos.hidden=false;estado.textContent='Escolha como deseja pagar';copia.value=d.copia;document.getElementById('qr').src='data:image/png;base64,'+d.qr;
-  if(metodo)escolher(metodo);
+  if(copia.value!==d.copia){copia.value=d.copia;$('qr').src='data:image/png;base64,'+d.qr;}
+  if(typeof d.restante==='number'){fim=performance.now()+d.restante*1000;if(!relogio){relogio=setInterval(contar,1000);}contar();}
+  aguardando.hidden=false;
+  if(temCartao){metodos.hidden=false;estado.textContent='Escolha como deseja pagar';if(metodo)escolher(metodo);}
+  else{pix.hidden=false;estado.textContent='Pague com o QR Code ou o código copia e cola.';}
  }catch(e){if(!enviando)estado.textContent='Sem conexão no momento. Tentando novamente...';}
  finally{if(!terminou)setTimeout(atualizar,5000);}
 }
@@ -55,6 +144,6 @@ cartao.onsubmit=async(event)=>{
  }catch(e){bloqueado=true;ocultar();estado.textContent='A conexão foi interrompida. Não envie novamente; aguarde a confirmação ou consulte o suporte.';}
  finally{dados=null;cartao.reset();enviando=false;enviar.disabled=false;}
 };
-document.getElementById('copiar').onclick=async()=>{try{await navigator.clipboard.writeText(copia.value);estado.textContent='Código copiado! Cole no aplicativo do banco.';}catch(e){copia.focus();copia.select();estado.textContent='Selecione e copie o código acima.';}};
+$('copiar').onclick=async()=>{try{await navigator.clipboard.writeText(copia.value);estado.textContent='Código copiado! Cole no aplicativo do banco.';}catch(e){copia.focus();copia.select();try{document.execCommand('copy');estado.textContent='Código copiado! Cole no aplicativo do banco.';}catch(_){estado.textContent='Selecione e copie o código acima.';}}};
 atualizar();
 </script></body></html>

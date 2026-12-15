@@ -1807,6 +1807,7 @@ def _gerar_pix(u, valor):
 
     # O PIX também vai para o chat do bot: a verificação já existente credita o saldo,
     # atualiza essa mensagem e avisa o admin — igual ao /pix.
+    expira = 15
     try:
         expira = api.CredentialsChange.InfoPix.expiracao() if gw == 'misticpay' else 15
         legenda = api.Textos.pix_automatico(msg, copia, expira, id_pag, f'{valor:.2f}')
@@ -1814,12 +1815,18 @@ def _gerar_pix(u, valor):
         legenda = f'💸 <b>PIX de R$ {total:.2f}</b>\n\n<code>{copia}</code>'
     if taxa > 0:
         legenda += f'\n\n⚠️ Valor total do PIX: <b>R$ {total:.2f}</b> (taxa do intermediador R$ {taxa:.2f}).'
+    import pix_checkout
+    try:
+        aguardando = api.Botoes.aguardando_pagamento()
+    except Exception:
+        aguardando = None
+    # Uma mensagem: QR natalino + botão que abre a tela de pagamento (Mini App).
+    sent, checkout_url = pix_checkout.enviar(
+        bot, u.id, valor, id_pag, copia, uid=u.id, expira_min=expira if gw != 'nexget' else None,
+        legenda_fallback=legenda, qr_bytes=r['qr_bytes'], gateway=gw,
+        url_checkout=r.get('checkout_url'), texto_aguardando=aguardando)
     if gw == 'virtualpay':
         import virtualpay
-    sent = bot.send_photo(
-        chat_id=u.id, photo=BytesIO(r['qr_bytes']), caption=legenda, parse_mode='HTML',
-        reply_markup=(virtualpay.teclado(r.get('checkout_url')) if gw == 'virtualpay' else InlineKeyboardMarkup([[InlineKeyboardButton('⏰ Aguardando Pagamento...', callback_data='aguardando')]])))
-    if gw == 'virtualpay':
         virtualpay.atualizar(id_pag, message_id=sent.message_id)
 
     if gw == 'nexget':
@@ -1835,7 +1842,7 @@ def _gerar_pix(u, valor):
     except Exception:
         pass
     return {'id_pag': str(id_pag), 'copia': copia, 'qr': base64.b64encode(r['qr_bytes']).decode(),
-            'valor': valor, 'total': total, 'checkout_url': r.get('checkout_url')}
+            'valor': valor, 'total': total, 'checkout_url': checkout_url}
 
 
 def _status_pix(u, id_pag):
@@ -1867,9 +1874,12 @@ class _H(BaseHTTPRequestHandler):
             return
         p = self.path.split('?')[0]
         if p.startswith('/pagar/') or p.startswith('/api/checkout/'):
-            import virtualpay
+            import pix_checkout  # checkout Pix de todas as gateways (loja principal e filhos)
             token = p.rsplit('/', 1)[-1]
-            data = virtualpay.publico(token)
+            data = pix_checkout.publico(token)  # só leitura; não cria o banco
+            if data is None:
+                import virtualpay  # checkout da VirtualPay (Pix ou cartão)
+                data = virtualpay.publico(token)
             if data is None:
                 return self._resp(404, {'erro': 'Pagamento nao encontrado.'})
             if p.startswith('/api/checkout/'):
@@ -1962,6 +1972,12 @@ class _H(BaseHTTPRequestHandler):
                     return self._resp(200, botpai_servidor.tratar(rota, d, ip, url_publica(), usuario_id))
                 except botpai_servidor.ErroBotPai as e:
                     raise Erro(e.msg, e.status)
+            if rota == '/api/pix-checkout/filho':
+                import pix_checkout
+                try:
+                    return self._resp(200, pix_checkout.receber_filho(d, ip))
+                except pix_checkout.ErroCheckout as e:
+                    return self._resp(e.status, {'erro': e.msg})
             if rota.startswith('/api/checkout/') and rota.endswith('/cartao'):
                 import virtualpay
                 from urllib.parse import urlsplit
