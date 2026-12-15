@@ -292,6 +292,14 @@ def save_user_data(user_id, user_data):
     with open(user_file, 'w') as f:
         json.dump(user_data, f)
 
+def nome_da_loja():
+    try:
+        with open('settings/credenciais.json', 'r', encoding='utf-8-sig') as f:
+            dados = json.load(f)
+        return str(dados.get('botpai_nome_loja') or dados.get('nome_loja') or 'nossa loja')
+    except Exception:
+        return 'nossa loja'
+
 def get_sales_notification_chat_id():
     if BOTPAI_FILHO:
         canal = _cred_filho('botpai_canal_vendas')
@@ -1241,6 +1249,19 @@ if BOTPAI_FILHO:
             raise
 
     bot.get_updates = _receber_updates_filho
+@bot.message_handler(commands=['emojiid'],
+                     func=lambda m: m.chat.type == 'private' and eh_admin_ou_dono(m.from_user.id))
+def comando_emojiid(message):
+    """/emojiid + emojis premium: devolve 'emoji = id' para colar no painel web."""
+    import boas_vindas
+    linhas = boas_vindas.ids_da_mensagem(message)
+    if not linhas:
+        bot.reply_to(message, 'Envie <code>/emojiid</code> seguido dos emojis <b>premium</b> (animados) na mesma mensagem. '
+                              'Eu devolvo as linhas prontas para colar no painel web.', parse_mode='HTML')
+        return
+    bot.reply_to(message, '<b>Cole no painel (Boas-vindas → Emojis premium):</b>\n<pre>' +
+                 html.escape('\n'.join(linhas)) + '</pre>', parse_mode='HTML')
+
 if not BOTPAI_FILHO:
     import botpai_servidor
     botpai_servidor.instalar_comandos(
@@ -7586,6 +7607,11 @@ def handle_start(message):
 
     if not api.InfoUser.verificar_usuario(message.from_user.id):
         api.InfoUser.novo_usuario(message.from_user.id)
+        try:  # aviso de novo cliente no canal de referências (se ligado no painel)
+            import boas_vindas
+            boas_vindas.notificar(bot, message.from_user, nome_da_loja())
+        except Exception as erro:
+            print(f'[BOAS-VINDAS] {type(erro).__name__}: {erro}', flush=True)
         try:
             bot.send_message(
                 chat_id=api.CredentialsChange.id_dono(),

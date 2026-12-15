@@ -246,6 +246,22 @@ class ServidorTests(unittest.TestCase):
         self.assertRegex(url, r'^/avatar/[a-f0-9]{24}\.jpg\?v=\d+$')
         self.assertNotIn(bot['bot_id'], url)
 
+    def test_boas_vindas_no_canal_de_referencias(self):
+        bot = self.criar()
+        def salvar(**campos):
+            return servidor.editar({**self.auth(bot), 'config': campos}, 'teste')['config']
+        with self.assertRaises(servidor.ErroBotPai):  # sem canal de referências
+            salvar(boas_vindas_ativo=True)
+        with self.assertRaises(servidor.ErroBotPai):  # linha de emoji inválida
+            salvar(boas_vindas_emojis='🎉 = abc')
+        salvar(canal_vendas='-1001234567890')
+        cfg = salvar(boas_vindas_ativo=True, boas_vindas_texto='🎉 <b>Oi {nome}</b><script>x</script>',
+                     boas_vindas_emojis='🎉 = 5368324170671202286\n\n🔥: 5420315771991497307', boas_vindas_foto=False)
+        self.assertTrue(cfg['boas_vindas_ativo'])
+        self.assertNotIn('<script>', cfg['boas_vindas_texto'])
+        self.assertEqual(cfg['boas_vindas_emojis'], {'🎉': '5368324170671202286', '🔥': '5420315771991497307'})
+        self.assertFalse(cfg['boas_vindas_foto'])
+
     def test_revenda_lista_apenas_licencas_do_proprio_dono(self):
         import revenda
         base = Path(self.tmp.name)
@@ -539,6 +555,15 @@ class GerenciadorTests(unittest.TestCase):
         cred = json.loads((path/'settings/credenciais.json').read_text(encoding='utf-8'))
         self.assertEqual(cred['bot_reserva_verificacao'], 'off')
         self.assertEqual(cred['grupo_reserva_url'], '')
+
+    def test_boas_vindas_chega_ao_runtime(self):
+        config = {'canal_vendas': '-1009876543210', 'boas_vindas_ativo': True, 'boas_vindas_texto': 'Oi {nome}',
+                  'boas_vindas_emojis': {'🎉': '5368324170671202286'}}
+        path = gerenciador.preparar({**self.bot, 'config': config}, 'https://site.test', 'runner-A-123456789')
+        cred = json.loads((path/'settings/credenciais.json').read_text(encoding='utf-8'))
+        self.assertEqual(cred['boas_vindas'], {'ativo': True, 'canal': '-1009876543210', 'texto': 'Oi {nome}',
+                                               'foto': True, 'emojis': {'🎉': '5368324170671202286'}})
+        self.assertTrue((path/'boas_vindas.py').exists())  # módulo copiado para o filho
 
     def test_pagador_fixo_chega_ao_runtime(self):
         config = {'pagador': {'nome': 'Fulana Teste', 'cpf': '52998224725'}}

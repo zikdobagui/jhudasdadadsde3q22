@@ -340,6 +340,13 @@ def preparar(bot, api_url, runner_id):
     cred['botpai_canal_vendas'] = str(config.get('canal_vendas') or '')
     cred['destino_log'] = str(config.get('canal_log') or bot['dono_id'])
     _aplicar_entrada(cred, config)
+    if 'boas_vindas_ativo' in config:
+        # Aviso de novo cliente no canal de referências (lido por boas_vindas.py no filho).
+        cred['boas_vindas'] = {'ativo': bool(config.get('boas_vindas_ativo') and config.get('canal_vendas')),
+                               'canal': str(config.get('canal_vendas') or ''),
+                               'texto': config.get('boas_vindas_texto') or '',
+                               'foto': config.get('boas_vindas_foto', True),
+                               'emojis': config.get('boas_vindas_emojis') or {}}
     salvar(arquivo, cred)
     salvar(path / 'licenca.json', {'api_url': api_url, 'bot_id': bot['id'],
                                   'segredo': bot['segredo'], 'runner_id': runner_id})

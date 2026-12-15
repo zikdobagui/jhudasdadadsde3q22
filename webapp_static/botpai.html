@@ -251,6 +251,7 @@ details.more[open] summary:after{transform:rotate(-135deg)}
 details.more .inner{padding:0 14px 14px}
 details.more .inner label:first-child{margin-top:0}
 .sticky{position:sticky;top:84px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.chip{min-height:30px;padding:4px 10px;border-radius:99px;border:1px solid var(--b2);background:transparent;color:var(--t2,#c9ccd2);font-size:12.5px;cursor:pointer}.chip:hover{border-color:var(--acc);color:var(--acc)}.rowsplit{display:flex;justify-content:space-between;gap:10px;margin:6px 0 14px}.toggle.inline{margin:4px 0 6px!important}.bvbubble{padding:4px 4px 8px;max-width:340px;width:100%}.bvbubble #bvPreview{padding:6px 8px 0}.bvphoto{aspect-ratio:1/1;max-height:220px;width:100%;border-radius:11px 11px 4px 4px;background:linear-gradient(135deg,#2b5278,#4a7fb0);display:grid;place-items:center;color:#fff;font-size:64px;font-weight:700}.bvphoto.hide{display:none}.pe{filter:drop-shadow(0 0 6px rgba(255,189,69,.75))}
 .tgchat{border-radius:14px;border:1px solid var(--b1);background:#0e1621;background-image:radial-gradient(circle at 20% 20%,rgba(106,169,255,.06),transparent 40%),radial-gradient(circle at 80% 70%,rgba(79,209,139,.05),transparent 40%);padding:16px;min-height:220px;display:flex;flex-direction:column;justify-content:flex-end}
 .tghead{display:flex;align-items:center;gap:10px;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid rgba(255,255,255,.06)}
 .tghead .botav{width:32px;height:32px;border-radius:50%;font-size:13px}
@@ -454,6 +455,7 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
       <button class="navitem" type="button" data-tab="messages"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><span>Mensagens</span></button>
       <button class="navitem" type="button" data-tab="store"><svg class="i" aria-hidden="true"><use href="#i-store"/></svg><span>Loja</span></button>
       <button class="navitem" type="button" data-tab="teamtab"><svg class="i" aria-hidden="true"><use href="#i-mega"/></svg><span>Equipe e canais</span></button>
+      <button class="navitem" type="button" data-tab="welcome"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>Boas-vindas</span></button>
       <button class="navitem" type="button" data-tab="accesstab"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><span>Acesso obrigatório</span></button>
       <button class="navitem" type="button" data-tab="paytab"><svg class="i" aria-hidden="true"><use href="#i-card"/></svg><span>Pagamentos</span></button>
       <button class="navitem" type="button" data-tab="license"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg><span>Licença</span></button>
@@ -689,6 +691,32 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
           </form>
         </div>
 
+        <!-- Boas-vindas -->
+        <div class="pane" data-pane="welcome">
+          <div class="phead"><div><div class="eyebrow">Canal de referências</div><h1>Boas-vindas</h1><p>Quando um cliente novo dá /start, o bot avisa no seu canal de vendas/referências com a foto de perfil, o usuário, o ID e uma mensagem de boas-vindas.</p></div></div>
+          <form id="welcomeForm" class="card">
+            <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><h2>Aviso de novo cliente</h2></div><p id="bvCanal" class="help"></p></div><label class="toggle"><input type="checkbox" id="bvOn"><span></span><b id="bvOnText">Desligado</b></label></div>
+            <div class="two">
+              <div>
+                <label for="bvText">Mensagem</label>
+                <div class="chips" role="group" aria-label="Inserir dados do cliente"><button type="button" class="chip" data-var="{nome}">Nome</button><button type="button" class="chip" data-var="{username}">@usuário</button><button type="button" class="chip" data-var="{id}">ID</button><button type="button" class="chip" data-var="{loja}">Nome da loja</button><button type="button" class="chip" data-wrap="blockquote">Citação</button><button type="button" class="chip" data-wrap="b">Negrito</button></div>
+                <textarea id="bvText" rows="9" maxlength="1500"></textarea>
+                <div class="rowsplit"><span class="help">Use emojis normais: os da lista abaixo saem <b>animados (premium)</b> no Telegram.</span><span class="help" id="bvCount" style="white-space:nowrap">0 / 1.500</span></div>
+                <label class="toggle inline"><input type="checkbox" id="bvFoto" checked><span></span>Enviar com a foto de perfil do cliente</label>
+                <label for="bvEmojis">Emojis premium (um por linha: emoji = ID)</label>
+                <textarea id="bvEmojis" rows="5" placeholder="🎉 = 5368324170671202286&#10;🔥 = 5420315771991497307"></textarea>
+                <p class="help">Para descobrir o ID: no seu bot, mande <code>/emojiid</code> seguido dos emojis premium. Ele devolve as linhas prontas para colar aqui. Já vêm prontos: <span id="bvPadrao"></span></p>
+              </div>
+              <div>
+                <span class="lbl">Como aparece no canal</span>
+                <div class="tgchat"><div class="bubble bvbubble"><div class="bvphoto" id="bvPhoto"><span>A</span></div><div id="bvPreview"></div></div></div>
+                <div class="callout warn"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><div>O bot precisa ser <b>administrador</b> do canal com permissão de postar. Emojis premium só aparecem animados se o dono do bot no BotFather tiver Telegram Premium; senão saem como emoji normal.</div></div>
+              </div>
+            </div>
+            <div class="formactions"><button class="btn" type="button" id="bvReset">Restaurar mensagem padrão</button><button class="btn primary" type="submit">Salvar boas-vindas</button></div>
+          </form>
+        </div>
+
         <!-- Acesso -->
         <div class="pane" data-pane="accesstab">
           <div class="phead"><div><div class="eyebrow">Configuração</div><h1>Acesso obrigatório</h1><p>Obrigue o cliente a entrar no seu canal ou grupo e/ou iniciar o bot reserva antes de usar a loja.</p></div></div>
@@ -917,7 +945,7 @@ function render(d,fill=true){
     const temGw=(d.gateways||[]).some(g=>g.configurado);
     $('pixAuto').checked=('pix_automatico' in cf)?!!cf.pix_automatico:temGw;$('pixManual').checked=!!cf.pix_manual;
     $('minPix').value=cf.min_pix??'';$('maxPix').value=cf.max_pix??'';$('expPix').value=cf.expiracao_pix??'';$('bonusPix').value=cf.bonus_pix??'';$('bonusMin').value=cf.bonus_pix_min??'';
-    renderGateways(d);fillAccess(cf);
+    renderGateways(d);fillAccess(cf);fillWelcome(cf);
     $('payerName').value=d.pagador?.nome||'';$('payerCpf').value='';
     $('payerState').textContent=d.pagador?('Salvo: '+d.pagador.nome+' · CPF '+d.pagador.cpf+'.'):(d.pagador_padrao?'Usando o pagador padrão da loja principal.':'Nenhum pagador salvo.');
     $('payerRemove').classList.toggle('hide',!d.pagador);
@@ -1014,6 +1042,21 @@ $('download').onclick=()=>{if(!auth?.chave)return;const blob=new Blob([JSON.stri
 $('verifyOwnerButton').onclick=async()=>{const b=$('verifyOwnerButton');b.disabled=true;try{render(await api('vincular-dono'));message('Conta vinculada.');}catch(e){$('verifyStatus').textContent=e.message+' Use o código no Telegram acima.';}finally{b.disabled=false;}};
 
 /* ---------- acesso obrigatório ---------- */
+const BV_PADRAO='🎉 <b>Novo cliente na {loja}!</b>\n\n<blockquote>👤 <b>Nome:</b> {nome}\n🔗 <b>Usuário:</b> {username}\n🆔 <b>ID:</b> <code>{id}</code></blockquote>\n\n💬 Seja muito bem-vindo(a)! Aproveite nossas ofertas ⭐';
+const BV_EMOJIS_PADRAO=['✅','🌐','⚠️','🛒','🛍','👀','⭐','💠','👤','💬','📜','🎮','🎬','📦','❌','🆘','📄','🗓'];
+function bvMapa(){const m=new Set(BV_EMOJIS_PADRAO.map(e=>e.replace(/\uFE0F/g,'')));$('bvEmojis').value.split('\n').forEach(l=>{const x=l.trim().match(/^([^\s=:]{1,8})\s*(?:=|:|\s)\s*\d{5,25}$/);if(x)m.add(x[1].replace(/\uFE0F/g,''));});return m;}
+function bvUi(){const on=$('bvOn').checked;$('bvOnText').textContent=on?'Ligado':'Desligado';const t=$('bvText').value;$('bvCount').textContent=int(t.length)+' / 1.500';
+  const loja=info?.nome_loja||'sua loja';let h=tgHtml(t||BV_PADRAO).replace(/\{nome\}/g,'Ana Souza').replace(/\{username\}/g,'@anasouza').replace(/\{id\}/g,'5123456789').replace(/\{loja\}/g,esc(loja));
+  const mapa=[...bvMapa()].sort((a,b)=>b.length-a.length);
+  if(mapa.length){const re=new RegExp('('+mapa.map(e=>e.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\uFE0F?').join('|')+')','gu');h=h.split(/(<[^>]+>)/).map(p=>p.startsWith('<')?p:p.replace(re,'<span class="pe" title="Emoji premium">$1</span>')).join('');}
+  $('bvPreview').innerHTML=h;$('bvPhoto').classList.toggle('hide',!$('bvFoto').checked);
+  const canal=info?.config?.canal_vendas;$('bvCanal').innerHTML=canal?'Vai para o canal <b>'+esc(canal)+'</b> (Equipe e canais).':'<span style="color:var(--warn,#ffbd45)">Salve o canal de vendas/referências em Equipe e canais antes de ligar.</span>';}
+function fillWelcome(cf){$('bvOn').checked=!!cf.boas_vindas_ativo;$('bvText').value=cf.boas_vindas_texto||BV_PADRAO;$('bvFoto').checked=cf.boas_vindas_foto!==false;$('bvEmojis').value=Object.entries(cf.boas_vindas_emojis||{}).map(([e,i])=>e+' = '+i).join('\n');bvUi();}
+$('bvPadrao').textContent=BV_EMOJIS_PADRAO.join(' ');
+['bvOn','bvText','bvFoto','bvEmojis'].forEach(id=>{$(id).addEventListener('input',bvUi);$(id).addEventListener('change',bvUi);});
+document.querySelectorAll('#welcomeForm .chip').forEach(b=>b.onclick=()=>{const ta=$('bvText'),s=ta.selectionStart,e=ta.selectionEnd,v=ta.value;const ins=b.dataset.var||('<'+b.dataset.wrap+'>'+v.slice(s,e)+'</'+b.dataset.wrap+'>');ta.value=v.slice(0,s)+ins+v.slice(e);ta.focus();ta.selectionStart=ta.selectionEnd=s+ins.length;bvUi();});
+$('bvReset').onclick=()=>{$('bvText').value=BV_PADRAO;bvUi();};
+$('welcomeForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{render(await api('editar',{config:{boas_vindas_ativo:$('bvOn').checked,boas_vindas_texto:$('bvText').value.trim()===BV_PADRAO?'':$('bvText').value,boas_vindas_foto:$('bvFoto').checked,boas_vindas_emojis:$('bvEmojis').value}}));message($('bvOn').checked?'Boas-vindas ligadas. O bot reinicia para aplicar.':'Boas-vindas salvas. O bot reinicia para aplicar.');});};
 function fillAccess(cf){$('accessOn').checked=!!cf.entrada_obrigatoria;$('accessDest').value=cf.entrada_destino||(cf.canal_vendas?'referencia':'outro');$('accessLink').value=cf.entrada_link||'';$('accessId').value=cf.entrada_id||'';$('accessBot').value=cf.entrada_bot||'';accessUi();}
 function accessUi(){const dest=$('accessDest').value,on=$('accessOn').checked;$('accessOnText').textContent=on?'Ligado':'Desligado';$('accessGroupFields').classList.toggle('hide',dest==='nenhum');$('accessIdField').classList.toggle('hide',dest!=='outro');$('accessRefHelp').classList.toggle('hide',dest!=='referencia');const grupo=dest!=='nenhum'&&$('accessLink').value.trim(),bot=$('accessBot').value.trim();const passos=[];if(grupo)passos.push('entre no nosso grupo ou canal');if(bot)passos.push('dê /start no nosso bot reserva');$('previewText').textContent=on?'Para liberar seu acesso, '+(passos.join(' e ')||'…')+'.':'Desligado: o cliente usa a loja sem precisar entrar em nada.';$('previewButtons').innerHTML=on?(grupo?'<span class="pbtn">👥 Entrar no Grupo/Canal</span>':'')+(bot?'<span class="pbtn">🛡️ Iniciar Bot Reserva</span>':'')+'<span class="pbtn">✅ Já verifiquei, continuar</span>':'';}
 ['accessOn','accessDest','accessLink','accessBot'].forEach(id=>{$(id).addEventListener('input',accessUi);$(id).addEventListener('change',accessUi);});

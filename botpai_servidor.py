@@ -771,6 +771,48 @@ def _link_privado(link):
     return '/+' in link or '/joinchat/' in link
 
 
+def _emojis_premium(valor):
+    """'🎉 = 5368...' por linha (ou dict) -> {emoji: id}; no máximo 60."""
+    if isinstance(valor, dict):
+        itens = list(valor.items())
+    else:
+        itens = []
+        for linha in str(valor or '').splitlines():
+            linha = linha.strip()
+            if not linha:
+                continue
+            m = re.fullmatch(r'([^\s=:]{1,8})\s*(?:=|:|\s)\s*(\d{5,25})', linha)
+            if not m:
+                raise ErroBotPai(f'Emoji premium inválido: "{linha[:40]}". Use: 🎉 = 5368324170671202286')
+            itens.append(m.groups())
+    emojis = {}
+    for emoji, emoji_id in itens:
+        emoji, emoji_id = str(emoji).strip(), str(emoji_id).strip()
+        if not emoji or emoji.isascii() or len(emoji) > 8 or not re.fullmatch(r'\d{5,25}', emoji_id):
+            raise ErroBotPai('Emoji premium inválido. Use: 🎉 = 5368324170671202286')
+        emojis[emoji] = emoji_id
+    if len(emojis) > 60:
+        raise ErroBotPai('No máximo 60 emojis premium.')
+    return emojis
+
+
+def _aplicar_boas_vindas(config, entrada):
+    """Aviso de novo cliente no canal de vendas/referências."""
+    if 'boas_vindas_texto' in entrada:
+        texto = sanitizar_html(str(entrada['boas_vindas_texto'] or '').strip())
+        if len(texto) > 1500:
+            raise ErroBotPai('Mensagem de boas-vindas: no máximo 1500 caracteres.')
+        config['boas_vindas_texto'] = texto
+    if 'boas_vindas_emojis' in entrada:
+        config['boas_vindas_emojis'] = _emojis_premium(entrada['boas_vindas_emojis'])
+    if 'boas_vindas_foto' in entrada:
+        config['boas_vindas_foto'] = bool(entrada['boas_vindas_foto'])
+    if 'boas_vindas_ativo' in entrada:
+        config['boas_vindas_ativo'] = bool(entrada['boas_vindas_ativo'])
+        if config['boas_vindas_ativo'] and not config.get('canal_vendas'):
+            raise ErroBotPai('Para avisar novos clientes, salve antes o canal de vendas/referências em Equipe e canais.')
+
+
 DESTINOS_ENTRADA = ('referencia', 'outro', 'nenhum')
 
 
@@ -843,6 +885,7 @@ def _aplicar_config_avancada(config, entrada):
         if chave in entrada:
             config[chave] = _id_chat(entrada[chave], nome)
     _aplicar_entrada(config, entrada)
+    _aplicar_boas_vindas(config, entrada)
     for chave in ('pix_automatico', 'pix_manual'):
         if chave in entrada:
             config[chave] = bool(entrada[chave])
