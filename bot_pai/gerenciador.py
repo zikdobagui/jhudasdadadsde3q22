@@ -270,7 +270,8 @@ def _aplicar_pagamentos(cred, config):
     if 'gateway_ativo' not in config:
         # Painéis antigos não escolhiam gateway: usa o primeiro que tiver credencial.
         ativo = next((n for n in ('mercado_pago', 'pushinpay') if gateways.get(n)), 'mercado_pago')
-    gw_cred['selecionada'] = ativo
+    # Sem gateway ativo o PIX automático fica desligado; o bot ainda espera um nome aqui.
+    gw_cred['selecionada'] = ativo or 'mercado_pago'
     if 'pix_automatico' in config:
         cred['status_pix_auto'] = 'on' if config['pix_automatico'] else 'off'
     else:
