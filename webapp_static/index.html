@@ -1357,10 +1357,11 @@ function abrirAvatar() {
     tabs.replaceChildren(...[['foto', '📷 Foto'], ['emoji', '😎 Emoji'], ['inicial', '🔤 Inicial']].map(([k, t]) => el('button', {class: tipo === k ? 'on' : '', type: 'button', onclick: () => { tipo = k; pintar(); }}, t)));
     const bl = [];
     if (tipo === 'foto') {
-      bl.push(el('button', {class: 'btn ghost', type: 'button', onclick: () => arq.click()}, (nova || d.avatar.tem_foto) ? '📷 Trocar foto' : '📷 Escolher da galeria'));
-      if (nova) bl.push(el('button', {class: 'btn ghost', type: 'button', style: 'margin-top:8px', onclick: () => { nova = ''; if (!d.avatar.tem_foto) tipo = 'inicial'; pintar(); }}, '↩️ Descartar a nova foto'));
-      else if (d.avatar.tem_foto) bl.push(el('button', {class: 'btn ghost', type: 'button', style: 'margin-top:8px', onclick: () => confirmar('Remover foto?', 'Seu avatar volta a ser a inicial do nome.', 'Remover', async () => {
+      bl.push(el('button', {class: 'btn ghost', type: 'button', onclick: () => arq.click()}, (nova || d.avatar.tem_foto || d.avatar.telegram) ? '📷 Trocar foto' : '📷 Escolher da galeria'));
+      if (nova) bl.push(el('button', {class: 'btn ghost', type: 'button', style: 'margin-top:8px', onclick: () => { nova = ''; if (!d.avatar.tem_foto && !d.avatar.telegram) tipo = 'inicial'; pintar(); }}, '↩️ Descartar a nova foto'));
+      else if (d.avatar.tem_foto) bl.push(el('button', {class: 'btn ghost', type: 'button', style: 'margin-top:8px', onclick: () => confirmar('Remover foto?', 'Seu avatar volta a ser a foto do Telegram (se houver) ou a inicial do nome.', 'Remover', async () => {
         novoPerfil(await chamar('/api/perfil/editar', {remover_foto: true})); fecharSub(); toast('Foto removida', 'ok'); }, true)}, '🗑️ Remover foto atual'));
+      if (!nova && !d.avatar.tem_foto && d.avatar.telegram) bl.push(el('div', {class: 'hint'}, 'Usando a sua foto de perfil do Telegram. Ela atualiza sozinha quando você troca lá.'));
       bl.push(el('div', {class: 'hint'}, 'A foto é cortada em quadrado e reduzida automaticamente.'));
     } else {
       if (tipo === 'emoji') bl.push(el('div', {class: 'egrid'}, ...EMOJIS.map(e => el('button', {type: 'button', class: e === emoji ? 'on' : '', onclick: () => { emoji = e; hap(); pintar(); }}, e))));
@@ -1371,10 +1372,13 @@ function abrirAvatar() {
   };
   arq.onchange = () => { const f = arq.files && arq.files[0]; arq.value = ''; lerFoto(f).then(u => { nova = u; tipo = 'foto'; pintar(); }).catch(e => toast(e.message, 'err')); };
   salvar.onclick = async () => {
-    if (tipo === 'foto' && !nova && !d.avatar.tem_foto) return toast('Escolha uma foto primeiro.', 'err');
+    const usarTelegram = tipo === 'foto' && !nova && !d.avatar.tem_foto && d.avatar.telegram;
+    if (tipo === 'foto' && !nova && !d.avatar.tem_foto && !usarTelegram) return toast('Escolha uma foto primeiro.', 'err');
     salvar.disabled = true; salvar.textContent = 'Salvando...';
     try {
-      const r = tipo === 'foto' && nova ? await chamar('/api/perfil/foto', {imagem: nova}) : await chamar('/api/perfil/editar', {avatar_tipo: tipo, avatar_emoji: emoji, avatar_cor: cor});
+      // Foto do Telegram = avatar "inicial" com auto ligado; "Inicial" escolhida de propósito desliga o auto.
+      const extra = usarTelegram ? {avatar_tipo: 'inicial', avatar_auto: true} : tipo === 'inicial' ? {avatar_tipo: 'inicial', avatar_auto: false} : {avatar_tipo: tipo};
+      const r = tipo === 'foto' && nova ? await chamar('/api/perfil/foto', {imagem: nova}) : await chamar('/api/perfil/editar', {...extra, avatar_emoji: emoji, avatar_cor: cor});
       novoPerfil(r); fecharSub(); toast('Avatar atualizado ✨', 'ok');
     } catch (e) { toast(e.message, 'err'); }
     salvar.disabled = false; salvar.textContent = 'Salvar';

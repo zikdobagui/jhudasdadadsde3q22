@@ -1261,7 +1261,95 @@ def _user_json_set(uid, campos):
         print(f'[WEBAPP] não consegui atualizar dados do cliente {uid}: {e}')
 
 
-def _avatar_pub(p):
+# ---- foto de perfil do Telegram (usada quando o cliente não escolheu outro avatar no site)
+_TG_FOTO_RENOVA = 86400          # renova a cópia em disco 1x por dia
+_TG_SEM_FOTO_ESPERA = 6 * 3600   # quem não tem foto (ou esconde de bots) só é consultado de novo depois disso
+_tg_sem_foto = {}                # uid -> quando consultamos e não havia foto
+_tg_baixando = set()
+_lock_tg = threading.Lock()
+
+
+def _arq_foto_tg(uid):
+    """Nome do arquivo (24 hex, mesmo formato de /avatar/) que não dá para adivinhar pelo ID."""
+    chave = str(G['api'].CredentialsChange.token_bot()).encode()
+    return hmac.new(chave, f'avatar-tg:{int(uid)}'.encode(), hashlib.sha256).hexdigest()[:24] + '.jpg'
+
+
+def _baixar_foto_tg(uid, arq):
+    """Baixa a foto de perfil atual do Telegram e salva 320x320 em webapp_avatars/."""
+    import requests
+    from PIL import Image, ImageOps
+    token = str(G['api'].CredentialsChange.token_bot())
+    base = f'https://api.telegram.org/bot{token}'
+    caminho = os.path.join(_AV_DIR, arq)
+    try:
+        r = requests.get(base + '/getUserProfilePhotos', params={'user_id': int(uid), 'limit': 1}, timeout=(3, 5)).json()
+        if not r.get('ok'):
+            return False
+        fotos = (r.get('result') or {}).get('photos') or []
+        if not fotos:
+            # Sem foto (ou escondida de bots): apaga a cópia antiga e espera antes de perguntar de novo.
+            try:
+                os.remove(caminho)
+            except OSError:
+                pass
+            _tg_sem_foto[int(uid)] = time.time()
+            return False
+        tamanhos = sorted(fotos[0], key=lambda s: s.get('width', 0))
+        escolhida = next((s for s in tamanhos if s.get('width', 0) >= 320), tamanhos[-1])
+        info = requests.get(base + '/getFile', params={'file_id': escolhida['file_id']}, timeout=(3, 5)).json()
+        if not info.get('ok'):
+            return False
+        bruto = requests.get(f'https://api.telegram.org/file/bot{token}/{info["result"]["file_path"]}', timeout=(3, 8))
+        if bruto.status_code != 200 or len(bruto.content) > 2_000_000:
+            return False
+        im = ImageOps.fit(Image.open(BytesIO(bruto.content)).convert('RGB'), (320, 320), Image.LANCZOS)
+        os.makedirs(_AV_DIR, exist_ok=True)
+        temp = caminho + '.tmp'
+        im.save(temp, 'JPEG', quality=86, optimize=True)
+        os.replace(temp, caminho)
+        _tg_sem_foto.pop(int(uid), None)
+        return True
+    except Exception as e:
+        print(f'[WEBAPP] foto do Telegram indisponível para um cliente ({type(e).__name__}).')
+        return False
+    finally:
+        with _lock_tg:
+            _tg_baixando.discard(int(uid))
+
+
+def _foto_telegram(uid):
+    """URL da foto do Telegram do cliente, ou ''. 1ª vez baixa na hora; depois renova em segundo plano."""
+    try:
+        uid = int(uid)
+    except (TypeError, ValueError):
+        return ''
+    if not uid or _eh_web(uid):
+        return ''                          # conta só de e-mail não tem Telegram
+    try:
+        arq = _arq_foto_tg(uid)
+    except Exception:
+        return ''
+    caminho = os.path.join(_AV_DIR, arq)
+    existe = os.path.isfile(caminho)
+    recente = existe and time.time() - os.path.getmtime(caminho) < _TG_FOTO_RENOVA
+    sem_foto_recente = time.time() - _tg_sem_foto.get(uid, 0) < _TG_SEM_FOTO_ESPERA
+    if not recente and not sem_foto_recente:
+        with _lock_tg:
+            ja = uid in _tg_baixando
+            _tg_baixando.add(uid)
+        if not ja:
+            if existe:
+                threading.Thread(target=_baixar_foto_tg, args=(uid, arq), daemon=True).start()
+            else:
+                existe = _baixar_foto_tg(uid, arq)
+    if not existe or not os.path.isfile(caminho):
+        return ''
+    # ?v= muda quando a foto é renovada (o /avatar/ é cacheado como imutável).
+    return f'/avatar/{arq}?v={int(os.path.getmtime(caminho))}'
+
+
+def _avatar_pub(p, uid=None):
     a = p.get('avatar') or {}
     foto = str(a.get('foto') or '')
     ok = bool(_RE_AVF.match(foto)) and os.path.isfile(os.path.join(_AV_DIR, foto))
@@ -1272,8 +1360,16 @@ def _avatar_pub(p):
         cor = int(a.get('cor') or 0)
     except Exception:
         cor = 0
+    url = ('/avatar/' + foto) if ok else ''
+    telegram = False
+    # Sem avatar escolhido no site (inicial padrão), mostra a foto do Telegram do cliente.
+    # Se ele escolher "Inicial" de propósito no editor, 'auto' vira False e isso para.
+    if tipo == 'inicial' and a.get('auto', True) and uid is not None:
+        tg = _foto_telegram(uid)
+        if tg:
+            tipo, url, telegram = 'foto', tg, True
     return {'tipo': tipo, 'emoji': str(a.get('emoji') or '😎'), 'cor': cor,
-            'url': ('/avatar/' + foto) if ok else '', 'tem_foto': ok}
+            'url': url, 'tem_foto': ok, 'telegram': telegram}
 
 
 def _nome_exib(u, p=None):
@@ -1338,6 +1434,9 @@ def _editar_perfil(u, d):
             if t == 'foto' and not _avatar_pub(p)['tem_foto']:
                 raise Erro('Envie uma foto primeiro.')
             av['tipo'] = t
+        if 'avatar_auto' in d:
+            # True = usar a foto do Telegram quando não houver foto própria; False = inicial de propósito.
+            av['auto'] = bool(d.get('avatar_auto'))
         if d.get('remover_foto'):
             _apagar_foto(av.get('foto'))
             av['foto'] = ''
@@ -1474,7 +1573,7 @@ def _perfil(u):
     return {'id': u.id, 'nome': _nome_exib(u, p), 'username': u.username, 'email': getattr(u, 'email', None),
             'site': site, 'bio': p.get('bio') or '', 'whatsapp': zap,
             'vinculo_whatsapp': whatsapp_api.profile_code(u.id),
-            'avatar': _avatar_pub(p), 'banner': int(p.get('banner') or 0), 'acento': int(p.get('acento') or 0),
+            'avatar': _avatar_pub(p, u.id), 'banner': int(p.get('banner') or 0), 'acento': int(p.get('acento') or 0),
             'membro_desde': desde,
             'saldo': round(float(api.InfoUser.saldo(u.id)), 2),
             'total_compras': len(todas), 'total_pagos': len(pags), 'total_gasto': _soma(todas),
@@ -1667,7 +1766,7 @@ def _loja(u):
     return {
         'saldo': round(float(G['api'].InfoUser.saldo(u.id)), 2),
         'nome': _nome_exib(u, _p),
-        'avatar': _avatar_pub(_p), 'acento': int(_p.get('acento') or 0), 'banner': int(_p.get('banner') or 0),
+        'avatar': _avatar_pub(_p, u.id), 'acento': int(_p.get('acento') or 0), 'banner': int(_p.get('banner') or 0),
         'produtos': _catalogo(),
         'favoritos': _favoritos(u.id),
         'suporte': _suporte(),
