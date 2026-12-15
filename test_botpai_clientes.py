@@ -20,7 +20,8 @@ class Base(unittest.TestCase):
         cred.write_text(json.dumps({'api-bot': '111111111:' + 'a' * 35, 'botpai_runner_key': 'master-teste',
                                     'link_suporte': 'https://t.me/suporte_loja'}), encoding='utf-8')
         for name, value in [('DB_PATH', str(Path(self.tmp.name) / 'botpai.db')),
-                            ('CRED_PATH', str(cred)), ('_tentativas', {}), ('_codigos_dono', {})]:
+                            ('CRED_PATH', str(cred)), ('_tentativas', {}), ('_codigos_dono', {}),
+                            ('FOTOS_DIR', str(Path(self.tmp.name) / 'fotos'))]:
             p = patch.object(servidor, name, value)
             p.start()
             self.addCleanup(p.stop)

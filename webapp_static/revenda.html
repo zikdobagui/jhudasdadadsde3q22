@@ -52,7 +52,7 @@ input[aria-invalid=true]{border-color:var(--red)}
 .brand b{font-size:14px;display:block;letter-spacing:-.2px}
 .brand small{display:block;color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .logo{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#ffd27e,#ffad1f);color:#1d1404;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
-.logo.sm{width:28px;height:28px;font-size:13px;border-radius:8px}
+img.logo{object-fit:cover;background:#0b2a7a;padding:0}.logo.sm{width:28px;height:28px;font-size:13px;border-radius:8px}
 .navlabel{font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.07em;text-transform:uppercase;padding:0 10px;margin-bottom:6px}
 .nav{display:flex;flex-direction:column;gap:2px}
 .navbtn{display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:0 10px;border-radius:9px;border:0;background:transparent;color:var(--mut);font-weight:500;font-size:13.5px;cursor:pointer;text-align:left}
@@ -391,7 +391,7 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
 
 <div class="shell">
 <aside class="sidebar" aria-label="Menu da revenda">
-  <a class="brand" href="/" aria-label="Ramon Store — voltar à loja"><span class="logo">R</span><span><b>Ramon Store</b><small data-store>Área de revenda</small></span></a>
+  <a class="brand" href="/" aria-label="Ramon Store — voltar à loja"><img class="logo" src="/pwa/logo-96.png" alt="" width="32" height="32"><span><b>Ramon Store</b><small data-store>Área de revenda</small></span></a>
   <div>
     <div class="navlabel">Revenda</div>
     <nav class="nav" aria-label="Seções da revenda">
@@ -417,7 +417,7 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
 <div class="workspace">
   <header class="top">
     <div class="topbar">
-      <a class="mbrand" href="/" aria-label="Ramon Store — voltar à loja"><span class="logo sm">R</span><b data-store>Área de revenda</b></a>
+      <a class="mbrand" href="/" aria-label="Ramon Store — voltar à loja"><img class="logo sm" src="/pwa/logo-96.png" alt="" width="28" height="28"><b data-store>Área de revenda</b></a>
       <div class="crumbs"><span>Revenda</span><svg class="i sm"><use href="#i-chevron"/></svg><b id="pageTitle">Visão geral</b></div>
       <div class="topactions">
         <a class="btn sm topsupport" data-support href="/" aria-label="Falar com o suporte"><svg class="i sm"><use href="#i-support"/></svg><span>Suporte</span></a>

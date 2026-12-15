@@ -84,7 +84,7 @@ body:not(.authed) .side{display:none}
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;border-right:1px solid var(--b1);background:linear-gradient(180deg,#0e1013,#0b0c0f);padding:18px 14px}
 .brand{display:flex;align-items:center;gap:11px;padding:4px 8px 18px;font-weight:750;letter-spacing:.02em;font-size:14px}
 .brand small{display:block;font-size:10.5px;letter-spacing:.14em;color:var(--t3);font-weight:600}
-.mono{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(140deg,#ffd27e,#ffad1f);color:var(--ink);font-weight:800;font-size:17px;box-shadow:0 6px 18px -6px rgba(255,189,69,.55),0 0 0 1px rgba(255,255,255,.2) inset;flex:none}
+.monoimg{padding:0;object-fit:cover;background:#0b2a7a}.botphoto{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}.mono{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(140deg,#ffd27e,#ffad1f);color:var(--ink);font-weight:800;font-size:17px;box-shadow:0 6px 18px -6px rgba(255,189,69,.55),0 0 0 1px rgba(255,255,255,.2) inset;flex:none}
 .navlabel{font-size:10.5px;letter-spacing:.14em;color:var(--t3);font-weight:700;padding:10px 10px 6px}
 .nav{display:flex;flex-direction:column;gap:2px}
 .navitem{display:flex;align-items:center;gap:11px;width:100%;padding:8px 10px;min-height:38px;border-radius:9px;border:1px solid transparent;background:none;color:var(--t2);font-weight:500;font-size:13.5px;cursor:pointer;text-align:left;position:relative}
@@ -446,7 +446,7 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
 <a class="skip" href="#main">Pular para o conteúdo</a>
 <div class="app">
   <aside class="side" aria-label="Menu do painel">
-    <a class="brand" href="/botpai"><span class="mono" aria-hidden="true">B</span><div>BOT PAI<small>CENTRAL DE BOTS</small></div></a>
+    <a class="brand" href="/botpai"><img class="mono monoimg" src="/pwa/logo-96.png" alt="" width="34" height="34"><div>BOT PAI<small>CENTRAL DE BOTS</small></div></a>
     <div class="navlabel">Painel</div>
     <nav class="nav" id="nav" aria-label="Seções do painel">
       <button class="navitem" type="button" data-tab="overview"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Visão geral</span></button>
@@ -468,9 +468,9 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
   <div class="workspace">
     <header class="topbar">
       <div class="tb-left">
-        <a class="tb-brand" href="/botpai"><span class="mono" aria-hidden="true">B</span><span>Bot Pai <small style="color:var(--t3);font-weight:500">· Central de bots</small></span></a>
+        <a class="tb-brand" href="/botpai"><img class="mono monoimg" src="/pwa/logo-96.png" alt="" width="34" height="34"><span>Bot Pai <small style="color:var(--t3);font-weight:500">· Central de bots</small></span></a>
         <div class="tb-bot tb-left">
-          <span class="botav" aria-hidden="true"><span id="botInitial">B</span><span class="dot" id="botDot"></span></span>
+          <span class="botav" aria-hidden="true"><span id="botInitial">B</span><img id="botPhoto" class="botphoto hide" alt=""><span class="dot" id="botDot"></span></span>
           <div class="tb-title"><strong id="botName">Meu bot</strong><small id="botHandle">—</small></div>
           <span class="badge" id="botStatus" role="status">—</span>
         </div>
@@ -881,7 +881,7 @@ function render(d,fill=true){
   if(d.servidor_em)skew=toTs(d.servidor_em)-Date.now();
   showPanel();authNotice('');
   const nome=d.nome_loja||'Meu bot';
-  $('botName').textContent=nome;$('botInitial').textContent=(nome.trim()[0]||'B').toUpperCase();
+  $('botName').textContent=nome;$('botInitial').textContent=(nome.trim()[0]||'B').toUpperCase();if(d.foto_url&&$('botPhoto').dataset.src!==d.foto_url){const im=$('botPhoto');im.dataset.src=d.foto_url;im.onload=()=>{im.classList.remove('hide');$('botInitial').classList.add('hide');};im.onerror=()=>{im.classList.add('hide');$('botInitial').classList.remove('hide');};im.src=d.foto_url;}
   $('botHandle').textContent=(d.username?'@'+d.username:'')+(d.id?' · '+d.id:'');
   $('botIdentity').textContent=d.id+' · @'+d.username+' · Dono: '+d.dono_id;
   $('pvName').textContent=nome;$('pvInitial').textContent=(nome.trim()[0]||'B').toUpperCase();

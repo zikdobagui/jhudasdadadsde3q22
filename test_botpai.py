@@ -23,7 +23,8 @@ class ServidorTests(unittest.TestCase):
         cred.write_text(json.dumps({'api-bot': '111111111:' + 'a'*35,
                                     'botpai_runner_key': 'master-teste'}), encoding='utf-8')
         for name, value in [('DB_PATH', str(Path(self.tmp.name)/'botpai.db')),
-                            ('CRED_PATH', str(cred)), ('_tentativas', {}), ('_codigos_dono', {})]:
+                            ('CRED_PATH', str(cred)), ('_tentativas', {}), ('_codigos_dono', {}),
+                            ('FOTOS_DIR', str(Path(self.tmp.name) / 'fotos'))]:
             p = patch.object(servidor, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -229,6 +230,21 @@ class ServidorTests(unittest.TestCase):
         self.assertEqual(servidor.painel(self.auth(bot), 'teste')['pagador']['nome'], 'Fulana Teste')
         servidor.pagador_filho({**base, 'usuario_id': 123456789, 'remover': True})
         self.assertIsNone(servidor.painel(self.auth(bot), 'teste')['pagador'])
+
+    def test_foto_do_bot_cai_para_a_do_dono(self):
+        from PIL import Image
+        bot = self.criar()
+        alvos = []
+        def baixar(token, alvo):
+            alvos.append(str(alvo))
+            return None if len(alvos) == 1 else Image.new('RGB', (256, 256), 'blue')
+        with patch.object(servidor, '_baixar_foto', side_effect=baixar), \
+                patch.object(servidor.threading, 'Thread', side_effect=lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args))):
+            url = servidor.painel(self.auth(bot), 'teste')['foto_url']
+            servidor.painel(self.auth(bot), 'teste')  # foto recente: não baixa de novo
+        self.assertEqual(alvos, ['222222222', '123456789'])  # primeiro o bot, depois o dono
+        self.assertRegex(url, r'^/avatar/[a-f0-9]{24}\.jpg\?v=\d+$')
+        self.assertNotIn(bot['bot_id'], url)
 
     def test_revenda_lista_apenas_licencas_do_proprio_dono(self):
         import revenda

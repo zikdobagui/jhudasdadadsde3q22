@@ -295,6 +295,86 @@ def _resumo_clientes(con, bot_id):
         return None
 
 
+# ------------------------------------------------------------------ foto do bot no painel
+FOTOS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'webapp_avatars')
+FOTO_VALIDADE = 12 * 3600
+_fotos_baixando = set()
+
+
+def _arq_foto(bot_id):
+    """Mesmo formato de /avatar/ (24 hex), impossível de adivinhar só pelo ID do bot."""
+    chave = str(_cred().get('api-bot') or _cred().get('botpai_runner_key') or 'botpai').encode()
+    return hmac.new(chave, f'botpai-foto:{bot_id}'.encode(), hashlib.sha256).hexdigest()[:24] + '.jpg'
+
+
+def _baixar_foto(token, user_id):
+    """Foto de perfil de um usuário (ou do próprio bot) pelo token do bot filho, 256x256 JPEG."""
+    from io import BytesIO
+    from PIL import Image, ImageOps
+    base = f'https://api.telegram.org/bot{token}'
+    r = requests.get(base + '/getUserProfilePhotos', params={'user_id': int(user_id), 'limit': 1}, timeout=(3, 6)).json()
+    fotos = (r.get('result') or {}).get('photos') or [] if r.get('ok') else []
+    if not fotos:
+        return None
+    tamanhos = sorted(fotos[0], key=lambda t: t.get('width', 0))
+    escolhida = next((t for t in tamanhos if t.get('width', 0) >= 256), tamanhos[-1])
+    info = requests.get(base + '/getFile', params={'file_id': escolhida['file_id']}, timeout=(3, 6)).json()
+    if not info.get('ok'):
+        return None
+    bruto = requests.get(f'https://api.telegram.org/file/bot{token}/{info["result"]["file_path"]}', timeout=(3, 8))
+    if bruto.status_code != 200 or len(bruto.content) > 3_000_000:
+        return None
+    return ImageOps.fit(Image.open(BytesIO(bruto.content)).convert('RGB'), (256, 256), Image.LANCZOS)
+
+
+def _atualizar_foto(bot_id, token, dono_id, caminho):
+    try:
+        # Primeiro a foto do próprio bot; sem ela, a do dono.
+        imagem = None
+        for alvo in (str(token).split(':')[0], dono_id):
+            try:
+                imagem = _baixar_foto(token, alvo)
+            except Exception:
+                imagem = None
+            if imagem is not None:
+                break
+        os.makedirs(FOTOS_DIR, exist_ok=True)
+        if imagem is None:
+            open(caminho + '.sem', 'w').close()  # lembra que não tem foto por FOTO_VALIDADE
+            if os.path.exists(caminho):
+                os.remove(caminho)
+            return
+        temp = caminho + '.tmp'
+        imagem.save(temp, 'JPEG', quality=86, optimize=True)
+        os.replace(temp, caminho)
+        if os.path.exists(caminho + '.sem'):
+            os.remove(caminho + '.sem')
+    except Exception as e:
+        print(f'[BOTPAI] foto do bot {bot_id} indisponivel ({type(e).__name__}).', flush=True)
+    finally:
+        _fotos_baixando.discard(bot_id)
+
+
+def foto_url(row):
+    """URL /avatar/... da foto do bot (ou do dono); baixa em segundo plano quando falta ou está velha."""
+    try:
+        bot_id, token = row['id'], row['token']
+        if not token:
+            return ''
+        caminho = os.path.join(FOTOS_DIR, _arq_foto(bot_id))
+        referencia = caminho if os.path.exists(caminho) else caminho + '.sem'
+        velha = not os.path.exists(referencia) or time.time() - os.path.getmtime(referencia) > FOTO_VALIDADE
+        if velha and bot_id not in _fotos_baixando:
+            _fotos_baixando.add(bot_id)
+            threading.Thread(target=_atualizar_foto, args=(bot_id, token, row['dono_id'], caminho),
+                             daemon=True).start()
+        if os.path.exists(caminho):
+            return f'/avatar/{os.path.basename(caminho)}?v={int(os.path.getmtime(caminho))}'
+    except Exception:
+        pass
+    return ''
+
+
 def _info(row, con=None):
     agora = time.time()
     estado = json.loads(row['estado_json'] or '{}')
@@ -346,6 +426,7 @@ def _info(row, con=None):
         'criado_em': row['criado_em'],
         'servidor_em': agora,
         'suporte_url': str(_cred().get('link_suporte') or '').strip(),
+        'foto_url': foto_url(row),
         'clientes_resumo': _resumo_clientes(con, row['id']),
         'config': {k: v for k, v in config.items() if k not in _SEGREDOS},
         'credenciais_configuradas': {k: bool(config.get(k)) for k in ('token_mp', 'pushinpay_token')},
