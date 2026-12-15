@@ -120,6 +120,7 @@ def exportar_pacote(destino):
     with tempfile.TemporaryDirectory() as tmp:
         pasta = Path(tmp)
         _copiar_codigo(pasta, None)
+        _copiar_catalogo_emojis(pasta)
         (pasta / 'settings').mkdir()
         (pasta / 'botoes').mkdir()
         (pasta / 'bot_pai').mkdir()
@@ -242,6 +243,28 @@ def _aplicar_visual(path):
     destino = path / 'settings' / 'player_service_emojis.json'
     if origem.is_file() and not destino.exists():
         shutil.copyfile(origem, destino)
+    _copiar_catalogo_emojis(path)
+
+
+def _copiar_catalogo_emojis(path):
+    """Distribui somente IDs visuais; preserva escolhas locais e não copia outros dados."""
+    origem = SOURCE / 'database' / 'emojis_premium.json'
+    destino = path / 'database' / 'emojis_premium.json'
+    try:
+        dados = json.loads(origem.read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError):
+        return
+    try:
+        local = json.loads(destino.read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError):
+        local = {}
+    if not isinstance(dados, dict) or not isinstance(local, dict):
+        return
+    import emojis_premium
+    for chave in ('pacote', 'emojis'):
+        local[chave] = {**emojis_premium._limpar(dados.get(chave)),
+                        **emojis_premium._limpar(local.get(chave))}
+    salvar(destino, local)
 
 
 def _emojis_principais():

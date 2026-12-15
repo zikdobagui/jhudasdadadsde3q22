@@ -165,10 +165,33 @@ Este é controle operacional de instalações gerenciadas. Código Python entreg
 ao cliente pode ser alterado; a licença não é uma proteção inviolável contra
 alguém modificar a cópia do motor fora do gerenciador.
 
+## Emojis premium globais
+
+O envio passa por `emojis_transporte.py` antes da chamada HTTP ao Telegram,
+incluindo texto puro, HTML, Markdown, legendas, álbuns, edições e conteúdo inline.
+O módulo reconhece sequências Unicode completas (bandeiras, tons de pele e emojis
+combinados), preserva entidades UTF-16, links e conteúdo de `code`/`pre`.
+Cada botão recebe um único `icon_custom_emoji_id`; emojis decorativos saem do
+rótulo para evitar a duplicação com a versão estática.
+
+O catálogo fica em `database/emojis_premium.json`. Os emojis enviados por admins
+com `/emojiid` passam a valer globalmente. Os pacotes conhecidos são consultados
+em segundo plano e somente suas variantes animadas ou em vídeo são importadas.
+Quando não há equivalente cadastrado, o bot usa o ícone premium padrão da estrela,
+cujo desenho pode diferir do emoji original. O gerenciador distribui somente os
+mapas de IDs aos filhos e preserva as escolhas locais deles.
+
+Instale as dependências de `requirements.txt` e reinicie a aplicação principal
+para atualizar também os filhos gerenciados. A renderização exige as permissões
+do Telegram para custom emojis (dono Premium nos chats permitidos ou usuário
+adicional comprado no Fragment). Alertas de callback não aceitam custom emojis;
+notificações do sistema podem mostrar o emoji comum, e a reprodução da animação
+depende do arquivo e das configurações do aplicativo do destinatário.
+
 ## Validação
 
 ```powershell
-python -m unittest test_botpai test_revenda test_comissao_modos test_webapp_global test_reserve_access test_catalog_message test_api_notifications -q
+python -m unittest test_emojis_globais test_botpai test_revenda test_comissao_modos test_webapp_global test_reserve_access test_catalog_message test_api_notifications -q
 ```
 
 Os testes usam banco temporário, tokens fictícios, Telegram simulado e um teste

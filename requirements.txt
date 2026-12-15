@@ -1,4 +1,5 @@
 pyTelegramBotAPI==4.30.0
+emoji==2.16.0
 mercadopago==2.2.0
 pytz==2023.3
 telegram

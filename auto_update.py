@@ -84,10 +84,11 @@ def get_bot_token() -> str | None:
 
 
 def send_telegram_message(token: str, chat_id: int, text: str) -> bool:
+    from emojis_transporte import _html
     data = urllib.parse.urlencode(
         {
             "chat_id": chat_id,
-            "text": text,
+            "text": _html(text),
             "parse_mode": "HTML",
             "disable_web_page_preview": "true",
         }

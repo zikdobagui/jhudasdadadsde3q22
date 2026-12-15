@@ -2,6 +2,8 @@ import mercadopago
 import json
 import string
 import telebot
+import emojis_transporte
+emojis_transporte.instalar()
 import time
 import casino 
 import rankings
@@ -118,7 +120,7 @@ def _patched_button_to_dict(self):
             '',
             text,
             flags=re.IGNORECASE | re.DOTALL
-        ).lstrip()
+        ).lstrip() or '·'
     if button_style in ('primary', 'success', 'danger'):
         result['style'] = button_style
     else:
@@ -503,10 +505,10 @@ def custom_emoji(emoji_id: str, fallback: str) -> str:
     return f'<tg-emoji emoji-id="{html.escape(emoji_id)}">{html.escape(str(fallback))}</tg-emoji>'
 
 def aplicar_emojis_premium_globais(text: str) -> str:
-    """Preserva emojis premium reais sem tentar adivinhar IDs pelo fallback."""
+    """Converte emojis comuns preservando HTML e emojis premium existentes."""
     if not isinstance(text, str) or not text:
         return text
-    return text
+    return emojis_transporte._html(text)
 
 def strip_tg_emoji_tags(text: str) -> str:
     return re.sub(
@@ -1236,6 +1238,7 @@ print("Codigo iniciado...")
 
 sdk = mercadopago.SDK(api.CredentialsChange.InfoPix.token_mp())
 bot = telebot.TeleBot(api.CredentialsChange.token_bot())
+emojis_transporte.carregar_pacotes_em_background(bot)
 if BOTPAI_FILHO:
     from filho_bootstrap import informar_estado
     _receber_updates_original = bot.get_updates
@@ -1275,9 +1278,12 @@ def salvar_emojis_premium(message):
     except Exception as erro:
         bot.reply_to(message, f'❌ Não consegui salvar os emojis: {html.escape(str(erro))}')
         return
+    import emojis_premium
+    emojis_premium.salvar(emojis)
+    emojis_transporte.carregar_pacotes_em_background(bot, forcar=True)
     vistos = ' '.join(f'<tg-emoji emoji-id="{i}">{html.escape(e)}</tg-emoji>' for e, i in emojis.items())
     bot.reply_to(message, f'✅ {len(emojis)} emoji(s) premium salvo(s): {vistos}\n\n'
-                          'Agora é só usar o emoji normal na mensagem de boas-vindas que ele sai animado. '
+                          'Agora esses emojis são usados em todas as mensagens e botões do bot. '
                           f'Total no mapa: {total}.' + ('\nO bot reinicia em instantes para aplicar.' if BOTPAI_FILHO else ''),
                  parse_mode='HTML')
 

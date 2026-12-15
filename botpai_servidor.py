@@ -452,8 +452,9 @@ def _info(row, con=None):
 
 def _avisar(token, chat_id, texto):
     try:
+        from emojis_transporte import _html
         requests.post(f'https://api.telegram.org/bot{token}/sendMessage', timeout=10, json={
-            'chat_id': chat_id, 'text': texto, 'parse_mode': 'HTML', 'disable_web_page_preview': True})
+            'chat_id': chat_id, 'text': _html(texto), 'parse_mode': 'HTML', 'disable_web_page_preview': True})
     except Exception:
         pass
 
@@ -957,9 +958,10 @@ _codigos_dono = {}
 
 
 def _enviar_telegram(token, chat_id, texto):
+    from emojis_transporte import _html
     try:
         resposta = requests.post(f'https://api.telegram.org/bot{token}/sendMessage', timeout=10, json={
-            'chat_id': chat_id, 'text': texto, 'parse_mode': 'HTML'})
+            'chat_id': chat_id, 'text': _html(texto), 'parse_mode': 'HTML'})
         return resposta.status_code == 200
     except requests.RequestException:
         return False
