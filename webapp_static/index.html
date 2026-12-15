@@ -13,6 +13,16 @@
 <meta name="apple-mobile-web-app-title" content="RAMON STORE">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>(function(){try{var m=localStorage.getItem("rl_tema")||"preto";var l=m==="claro"||(m==="auto"&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches);if(l)document.documentElement.setAttribute("data-theme","light")}catch(e){}})()</script>
+<script>
+/* ===== DECORAÇÃO DE NATAL — chave única para ligar/desligar =====
+   NATAL = 'auto' -> liga sozinho de 1º de dezembro a 6 de janeiro (pela data do aparelho do cliente)
+   NATAL = true   -> força ligado o ano todo
+   NATAL = false  -> desliga tudo (neve, luzes, gorros e faixa "Boas festas")
+   Quando ligado, coloca a classe "natal" no <html>; todo o CSS natalino depende dessa classe
+   e o script da neve (no fim da página) só roda com ela. */
+var NATAL = 'auto';
+(function(){try{var d=new Date(),m=d.getMonth(),on=NATAL===true||(NATAL==='auto'&&(m===11||(m===0&&d.getDate()<=6)));if(on)document.documentElement.classList.add('natal')}catch(e){}})();
+</script>
 <title>RAMON STORE</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
@@ -447,6 +457,50 @@ nav button.on span.nv .avt{box-shadow:0 0 0 2px var(--or)}
 .e-meus{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .e-meus .x{width:30px;height:30px;font-size:13px}
 </style>
+<style>
+/* ---------- Natal (só vale com html.natal; ver NATAL no topo do <head>) ---------- */
+.natal-fita{display:none}
+/* cordão de luzes no topo do cabeçalho: ::before = fio + lâmpadas vermelhas/douradas, ::after = verdes/azuis */
+html.natal header::before,html.natal header::after{content:"";position:absolute;left:0;right:0;top:0;height:14px;pointer-events:none;background-repeat:repeat-x;background-size:48px 14px}
+html.natal header::before{
+  background-image:
+    radial-gradient(ellipse 2.6px 3.6px at 6px 8px,#ff4d5e 92%,transparent),radial-gradient(circle at 6px 8px,#ff4d5e66,transparent 7px),
+    radial-gradient(ellipse 2.6px 3.6px at 30px 8px,#ffd23f 92%,transparent),radial-gradient(circle at 30px 8px,#ffd23f66,transparent 7px),
+    linear-gradient(#ffffff2e,#ffffff2e);
+  background-size:48px 14px,48px 14px,48px 14px,48px 14px,100% 1px;background-position:0 0,0 0,0 0,0 0,0 3px;
+  animation:natalPisca 2.4s ease-in-out infinite alternate}
+html.natal header::after{
+  background-image:
+    radial-gradient(ellipse 2.6px 3.6px at 18px 8px,#12c48b 92%,transparent),radial-gradient(circle at 18px 8px,#12c48b66,transparent 7px),
+    radial-gradient(ellipse 2.6px 3.6px at 42px 8px,#4fa3ff 92%,transparent),radial-gradient(circle at 42px 8px,#4fa3ff66,transparent 7px);
+  animation:natalPisca 2.4s ease-in-out -1.2s infinite alternate}
+html.natal[data-theme="light"] header::before{background-image:
+    radial-gradient(ellipse 2.6px 3.6px at 6px 8px,#e11d48 92%,transparent),radial-gradient(circle at 6px 8px,#e11d4855,transparent 7px),
+    radial-gradient(ellipse 2.6px 3.6px at 30px 8px,#eab308 92%,transparent),radial-gradient(circle at 30px 8px,#eab30855,transparent 7px),
+    linear-gradient(#00000026,#00000026)}
+@keyframes natalPisca{from{opacity:.5}to{opacity:1}}
+/* gorro de Papai Noel no avatar do cabeçalho e no logo da tela de login */
+html.natal .hav{position:relative}
+html.natal .hav::after,html.natal .lbox::before{content:"";position:absolute;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 56'%3E%3Cpath d='M6 44Q12 12 38 6Q58 4 58 30L50 31Q49 19 41 17Q42 33 55 44Z' fill='%23d62839'/%3E%3Cpath d='M41 17Q42 33 55 44H44Q36 32 41 17Z' fill='%239e1b2a'/%3E%3Ccircle cx='54' cy='32' r='7' fill='%23fff'/%3E%3Crect x='2' y='39' width='58' height='14' rx='7' fill='%23f4f4fa'/%3E%3Crect x='2' y='47' width='58' height='6' rx='3' fill='%23d8dbe8'/%3E%3C/svg%3E") no-repeat center/contain;filter:drop-shadow(0 2px 3px #0006)}
+html.natal .hav::after{width:30px;height:26px;top:-14px;right:-11px;transform:rotate(24deg)}
+html.natal .lbox{position:relative}
+html.natal .lbox::before{width:62px;height:54px;top:8px;left:calc(50% + 14px);transform:rotate(22deg)}
+html.natal .hi small::after{content:" 🎄"}
+/* faixa "Boas festas" (entre as categorias e as ofertas) */
+html.natal .natal-fita{display:flex;align-items:center;gap:10px;margin:6px 16px 4px;padding:12px 10px 10px 14px;border-radius:18px;position:relative;overflow:hidden;color:#fff;
+  background:linear-gradient(120deg,#9f1239,#b91c1c 48%,#166534);border:1px solid #ffffff22;box-shadow:0 8px 24px #b91c1c33}
+html.natal .natal-fita::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:repeating-linear-gradient(-45deg,#fff 0 6px,#d62839 6px 12px);opacity:.85}
+html.natal .natal-fita::after{content:"❄";position:absolute;right:40px;top:-14px;font-size:64px;line-height:1;color:#fff;opacity:.1;pointer-events:none}
+.natal-fita .nf-ic{font-size:26px;flex:none}
+.natal-fita .nf-t{flex:1;min-width:0}
+.natal-fita b{display:block;font-size:15px;color:#ffe08a;letter-spacing:-.2px}
+.natal-fita small{display:block;font-size:12px;color:#fdecec;line-height:1.35;margin-top:1px}
+.natal-fita .nf-x{flex:none;position:relative;z-index:1;width:30px;height:30px;border-radius:50%;border:0;background:#0000003d;color:#fff;font-size:13px;line-height:1;padding:0}
+html.natal .natal-fita.fechada{display:none}
+/* neve (canvas criado pelo script no fim da página) */
+.natal-neve{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
+@media (prefers-reduced-motion:reduce){html.natal header::before,html.natal header::after{animation:none;opacity:1}.natal-neve{display:none}}
+</style>
 </head>
 <body>
 <header>
@@ -469,6 +523,9 @@ nav button.on span.nv .avt{box-shadow:0 0 0 2px var(--or)}
   <button class="cat" data-c="oferta">⚡ Ofertas</button>
   <button class="cat" data-c="fav">❤️ Favoritos</button>
 </div>
+
+<!-- Natal: faixa "Boas festas" (só aparece com html.natal) -->
+<div class="natal-fita" id="natalFita" role="note"><span class="nf-ic" aria-hidden="true">🎄</span><div class="nf-t"><b>Boas festas!</b><small>Um Natal incrível e um ótimo Ano-Novo pra você 🎁</small></div><button class="nf-x" id="natalFitaX" type="button" aria-label="Fechar aviso de boas festas">✕</button></div>
 
 <div class="hero hide" id="hero">
   <div class="tempo">⏱ Termina em <span id="heroT">--:--</span></div>
@@ -1797,6 +1854,51 @@ setInterval(() => { if (!document.querySelector('.ov.on') && !$('login').classLi
   document.addEventListener('visibilitychange',function(){if(!document.hidden)checar();});
   addEventListener('online',checar);
   addEventListener('focus',checar);
+})();
+</script>
+<script>
+/* ---------- Natal: neve + faixa "Boas festas" (só roda com html.natal; ver NATAL no topo do <head>) ---------- */
+(function(){
+  var html=document.documentElement;
+  if(!html.classList.contains('natal'))return;
+  /* faixa: ao fechar, fica escondida até a próxima temporada */
+  var fita=document.getElementById('natalFita'),fx=document.getElementById('natalFitaX');
+  var hoje=new Date(),chave='rl_natal_fita_'+(hoje.getMonth()===0?hoje.getFullYear()-1:hoje.getFullYear());
+  try{if(fita&&localStorage.getItem(chave)==='1')fita.classList.add('fechada')}catch(e){}
+  if(fx)fx.addEventListener('click',function(){if(fita)fita.classList.add('fechada');try{localStorage.setItem(chave,'1')}catch(e){}});
+  /* neve: canvas leve, não bloqueia cliques, pausa com a aba oculta e respeita "reduzir movimento" */
+  var mq=window.matchMedia?matchMedia('(prefers-reduced-motion: reduce)'):null;
+  if(mq&&mq.matches)return;
+  var cv=document.createElement('canvas'),ctx=cv.getContext&&cv.getContext('2d');
+  if(!ctx)return;
+  cv.className='natal-neve';cv.setAttribute('aria-hidden','true');document.body.appendChild(cv);
+  var MAX=60,W=0,H=0,flocos=[],raf=0,ult=0,morto=false,tmr=0;
+  function novo(topo){return{x:Math.random()*W,y:topo?-6-Math.random()*20:Math.random()*H,r:.9+Math.random()*2.3,v:16+Math.random()*34,o:.3+Math.random()*.5,f:Math.random()*6.28,a:6+Math.random()*16,w:.5+Math.random()*.8};}
+  function medir(){
+    var dpr=Math.min(window.devicePixelRatio||1,2);W=window.innerWidth;H=window.innerHeight;
+    cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+    var n=Math.max(12,Math.min(MAX,Math.round(W*H/9000)));
+    while(flocos.length<n)flocos.push(novo(false));flocos.length=n;
+  }
+  function quadro(t){
+    raf=requestAnimationFrame(quadro);
+    var dt=ult?Math.min((t-ult)/1000,.05):0;ult=t;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle=html.getAttribute('data-theme')==='light'?'#8ea3c4':'#ffffff';
+    for(var i=0;i<flocos.length;i++){
+      var p=flocos[i];p.y+=p.v*dt;p.f+=dt*p.w;
+      if(p.y>H+6){flocos[i]=p=novo(true);}
+      ctx.globalAlpha=p.o;ctx.beginPath();ctx.arc(p.x+Math.sin(p.f)*p.a,p.y,p.r,0,6.2832);ctx.fill();
+    }
+    ctx.globalAlpha=1;
+  }
+  function ligar(){if(!morto&&!raf&&!document.hidden){ult=0;raf=requestAnimationFrame(quadro);}}
+  function parar(){if(raf){cancelAnimationFrame(raf);raf=0;}}
+  document.addEventListener('visibilitychange',function(){if(document.hidden)parar();else ligar();});
+  window.addEventListener('resize',function(){clearTimeout(tmr);tmr=setTimeout(medir,150);});
+  if(mq){var mudou=function(e){if(e.matches){morto=true;parar();if(cv.parentNode)cv.parentNode.removeChild(cv);}};
+    if(mq.addEventListener)mq.addEventListener('change',mudou);else if(mq.addListener)mq.addListener(mudou);}
+  medir();ligar();
 })();
 </script>
 </body>
