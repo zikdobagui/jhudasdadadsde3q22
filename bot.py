@@ -38,6 +38,8 @@ import promocoes_automaticas
 import eventos_loja
 import central as api
 import pytz
+
+_cupons_aplicados = {}  # user_id: codigo
 from io import BytesIO
 from os import system
 from pathlib import PurePosixPath
@@ -11045,12 +11047,12 @@ def processar_cupom_carrinho(message, user_id):
             return
 
         desconto = validacao['desconto']
+        _cupons_aplicados[user_id] = codigo
         bot.send_message(message.chat.id, f"✅ Cupom aplicado!\n🏷️ Desconto: R$ {desconto:.2f}")
         exibir_carrinho(message)
     except Exception as e:
         bot.send_message(message.chat.id, f"⚠️ Erro ao processar cupom: {str(e)}")
 
-    # Finalizar compra do carrinho
     if call.data == 'aplicar_cupom_carrinho':
         user_id = call.from_user.id
         msg = bot.send_message(call.message.chat.id, "Digite o código do cupom:")
