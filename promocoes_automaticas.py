@@ -25,7 +25,10 @@ USERS_DIR = BASE_DIR / 'database' / 'users'
 TZ = pytz.timezone('America/Sao_Paulo')
 PADRAO = {
     'ativo': False,
-    'texto': '✨ Novidades e ofertas esperam por você! Abra o catálogo da loja e confira.',
+    'texto': ('✨ Novidades e ofertas esperam por você, {nome}! Abra o catálogo e confira.\n'
+              '🛍️ Que tal comprar um produto hoje, {nome}? Tem coisa nova no catálogo!\n'
+              '🔥 Ofertas da semana no ar! Dá uma olhada antes que acabe o estoque.\n'
+              '🎁 {nome}, que tal se dar um presente hoje? Confira as promoções da loja.'),
     'intervalo_min_minutos': 30,
     'intervalo_max_minutos': 90,
     'limite_diario': 20,
@@ -51,6 +54,11 @@ def _inteiro(valor, campo, minimo, maximo):
     return int(numero)
 
 
+def _mensagens(texto):
+    """Cada linha não vazia é uma mensagem; o envio sorteia uma."""
+    return [linha.strip() for linha in str(texto or '').splitlines() if linha.strip()]
+
+
 def _validar(dados, base=None):
     if not isinstance(dados, dict):
         raise ValueError('Configuração inválida.')
@@ -62,10 +70,14 @@ def _validar(dados, base=None):
     if 'texto' in dados:
         if not isinstance(dados['texto'], str):
             raise ValueError('Informe o texto da promoção.')
-        texto = dados['texto'].strip()
-        if not texto or len(texto) > 1500:
-            raise ValueError('O texto deve ter de 1 a 1500 caracteres.')
-        cfg['texto'] = texto
+        mensagens = _mensagens(dados['texto'])
+        if not mensagens:
+            raise ValueError('Escreva pelo menos uma mensagem.')
+        if any(len(m) > 1500 for m in mensagens):
+            raise ValueError('Cada mensagem (cada linha) deve ter até 1500 caracteres.')
+        if len(mensagens) > 50:
+            raise ValueError('Use no máximo 50 mensagens (uma por linha).')
+        cfg['texto'] = '\n'.join(mensagens)
     for chave, minimo, maximo in (
         ('intervalo_min_minutos', 15, 1440), ('intervalo_max_minutos', 15, 1440),
         ('limite_diario', 1, 100), ('intervalo_cliente_horas', 24, 720),
@@ -371,7 +383,7 @@ def ciclo(bot, agora=None):
         markup = InlineKeyboardMarkup()
         markup.row(InlineKeyboardButton('🛍️ Ver catálogo', callback_data='servicos'))
         markup.row(InlineKeyboardButton('Parar promoções', callback_data='promo_auto:parar'))
-        texto = _renderizar(atual['texto'], nome)
+        texto = _renderizar(random.choice(_mensagens(atual['texto']) or _mensagens(PADRAO['texto'])), nome)
         codigo, espera, bloqueado = 0, 0, False
         try:
             bot.send_message(uid, texto, reply_markup=markup, disable_web_page_preview=True)

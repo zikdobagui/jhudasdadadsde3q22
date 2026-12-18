@@ -346,5 +346,22 @@ class PromocoesAutomaticasTests(unittest.TestCase):
         bot.answer_callback_query.assert_called()
 
 
+class MensagensSorteadasTests(unittest.TestCase):
+    def test_uma_mensagem_por_linha(self):
+        cfg = promo._validar({'texto': '  Oi {nome}  \n\n🔥 Oferta\n'})
+        self.assertEqual(cfg['texto'], 'Oi {nome}\n🔥 Oferta')
+        self.assertEqual(promo._mensagens(cfg['texto']), ['Oi {nome}', '🔥 Oferta'])
+
+    def test_limites_por_linha_e_quantidade(self):
+        with self.assertRaises(ValueError):
+            promo._validar({'texto': 'ok\n' + 'x' * 1501})
+        with self.assertRaises(ValueError):
+            promo._validar({'texto': '\n'.join(f'm{i}' for i in range(51))})
+        self.assertEqual(len(promo._mensagens(promo._validar({'texto': '\n'.join(f'm{i}' for i in range(50))})['texto'])), 50)
+
+    def test_padrao_tem_varias_mensagens(self):
+        self.assertGreater(len(promo._mensagens(promo.PADRAO['texto'])), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

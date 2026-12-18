@@ -295,7 +295,7 @@ async function iniciar() {
 /* ---------- navegação ---------- */
 let manut = false, atual = 'dash';
 const ABAS = [['dash', '📊', 'Resumo'], ['botpai', '🤖', 'Bot Pai / Keys'], ['estoque', '📦', 'Estoque'], ['imagens', '🖼️', 'Imagens'], ['clientes', '👥', 'Clientes'], ['vendas', '🧾', 'Vendas'], ['pagamentos', '💳', 'Pagamentos'],
-  ['ofertas', '⚡', 'Ofertas'], ['gifts', '🎁', 'Gift cards'], ['cupons', '🏷️', 'Cupons'], ['natal', '🎄', 'Natal'], ['tickets', '💬', 'Tickets'], ['sac', '💬', 'SAC'], ['admins', '🕵️', 'Admins'], ['config', '⚙️', 'Ajustes']];
+  ['ofertas', '⚡', 'Ofertas'], ['gifts', '🎁', 'Gift cards'], ['cupons', '🏷️', 'Cupons'], ['promocoes', '📣', 'Promoções automáticas'], ['natal', '🎄', 'Natal'], ['tickets', '💬', 'Tickets'], ['sac', '💬', 'SAC'], ['admins', '🕵️', 'Admins'], ['config', '⚙️', 'Ajustes']];
 function montar() {
   $('nav').replaceChildren(el('div', {class: 'brand'}, el('img', {src: '/pwa/logo-96.png', alt: ''}), 'RAMON STORE', el('small', {}, 'PAINEL ADM')),
     ...ABAS.map(([k, ic, nm]) => el('button', {class: 'nv', 'data-k': k, onclick: () => ir(k)}, el('i', {}, ic), nm, el('span', {class: 'bd hide', id: 'bd_' + k}))),
@@ -640,7 +640,6 @@ VIEWS.config = async () => {
   if (desconectarApi) desconectarApi.onclick = () => { if (confirmar('Desconectar a API? A loja voltará a usar o estoque local.')) acao(desconectarApi, async () => { await api('integracao_estoque/desconectar'); toast('API desconectada.', 'ok'); ir('config'); }); };
   const cardApi = el('div', {class: 'card'}, el('h3', {}, '🔗 API de estoque'), el('p', {class: 'mut', style: 'line-height:1.5'}, ie.conectada ? 'Conectada. A key fica protegida no servidor e não é exibida aqui.' : 'Conecte sua API para a lojinha puxar catálogo, estoque e entregar acessos por ela.'), campo('URL da API', apiUrl), campo('API key', apiKey), el('div', {class: 'row', style: 'margin-top:10px'}, salvarApi, testarApi, desconectarApi || ''));
   $('main').replaceChildren(el('div', {class: 'grid g2'},
-    cardPromocoesAutomaticas(),
     el('div', {class: 'card'}, el('h3', {}, 'Modo manutenção'), el('div', {class: 'row', style: 'flex-wrap:nowrap'}, el('div', {}, el('b', {}, 'Loja em manutenção'), el('div', {class: 'mut', style: 'font-size:12.5px;margin-top:3px'}, 'Bloqueia compras no bot e no site.')), el('div', {class: 'nf'}, sw))),
     el('div', {class: 'card'}, el('h3', {}, 'Transmissão'), txt, el('div', {style: 'height:10px'}), env, status),
     cardApi,
@@ -650,6 +649,19 @@ VIEWS.config = async () => {
     el('div', {class: 'card hm-show'}, el('h3', {}, 'Sessão'), el('button', {class: 'btn rd', style: 'width:100%', onclick: () => { if (confirmar('Sair do painel?')) sair(); }}, '🚪 Sair do painel')),
     el('div', {class: 'card'}, el('h3', {}, 'Registro de ações'), el('p', {class: 'mut', style: 'line-height:1.55'}, 'Tudo que você faz aqui (saldo, estoque, bans, ofertas…) fica gravado em ', el('code', {}, 'log/painel_admin.txt'), '.'))));
   if (c.transmissao && c.transmissao.total) acompanhar();
+};
+
+VIEWS.promocoes = async () => {
+  const passo = (n, t, d) => el('div', {style: 'display:flex;gap:10px;margin:8px 0;line-height:1.5'}, el('b', {style: 'min-width:22px'}, n), el('div', {}, el('b', {}, t), el('div', {class: 'mut', style: 'font-size:13px'}, d)));
+  $('main').replaceChildren(el('div', {class: 'grid g2'},
+    el('div', {class: 'card', style: 'grid-column:1/-1'}, el('h3', {}, '📣 Para que serve'),
+      el('p', {class: 'mut', style: 'line-height:1.6;margin:0 0 10px'}, 'Mantém o bot ativo falando com os clientes: de tempos em tempos o bot sorteia UM cliente e manda para ele uma mensagem de promoção (ex.: "Que tal comprar um produto hoje?"). Não é transmissão em massa e não faz spam.'),
+      el('h3', {style: 'margin-top:14px'}, '🧭 Como gerenciar'),
+      passo('1', 'Escreva as mensagens', 'Uma mensagem por linha. A cada envio o bot sorteia uma linha diferente. Use {nome} para o nome do cliente.'),
+      passo('2', 'Ajuste a frequência', 'Intervalo entre envios, limite por dia, horário e a pausa mínima para o mesmo cliente (padrão: 72 horas).'),
+      passo('3', 'Ligue a chave', 'Começa desligado. Ao ligar, o primeiro envio é agendado (não sai na hora).'),
+      el('p', {class: 'mut', style: 'font-size:12.5px;line-height:1.5;margin:10px 0 0'}, 'Cada mensagem traz o botão "Parar promoções"; o cliente também pode usar /pararpromocoes no bot. Banidos e quem bloqueou o bot nunca recebem.')),
+    cardPromocoesAutomaticas()));
 };
 
 /* ---------- helpers de configuração ---------- */
@@ -673,12 +685,13 @@ function cardPromocoesAutomaticas() {
     const marca = el('span', {class: 'pill'}), resumo = el('p', {class: 'mut promo-auto-info', id: 'promoAutoResumo', role: 'status'});
     const feedback = el('p', {class: 'promo-auto-feedback', role: 'status', 'aria-live': 'polite'});
     const chave = el('button', {class: 'sw gr', type: 'button', role: 'switch', 'aria-label': 'Ativar promoções automáticas', 'aria-checked': 'false', 'aria-describedby': 'promoAutoDescricao'});
-    const txt = el('textarea', {id: 'promoAutoTexto', class: 'txn', maxlength: 1500, required: true, placeholder: 'Escreva a mensagem promocional…', 'aria-describedby': 'promoAutoTextoAjuda promoAutoContador'});
+    const txt = el('textarea', {id: 'promoAutoTexto', class: 'txn', rows: 8, style: 'min-height:180px', required: true, placeholder: 'Uma mensagem por linha. Ex.:\n🛍️ Que tal comprar um produto hoje, {nome}?\n🔥 Ofertas da semana no ar!', 'aria-describedby': 'promoAutoTextoAjuda promoAutoContador'});
     txt.value = config.texto || '';
     const contador = el('div', {class: 'cnt', id: 'promoAutoContador'}), previa = el('div', {class: 'promo-auto-preview', id: 'promoAutoPrevia', 'aria-label': 'Prévia da mensagem'});
     const atualizarPrevia = () => {
-      contador.textContent = `${txt.value.length}/1500 caracteres`;
-      previa.textContent = txt.value.trim() ? txt.value.replace(/\{nome\}/g, 'Cliente') : 'Escreva uma mensagem para visualizar aqui.';
+      const linhas = txt.value.split('\n').map(l => l.trim()).filter(Boolean), longa = linhas.find(l => l.length > 1500);
+      contador.textContent = `${linhas.length} ${linhas.length === 1 ? 'mensagem' : 'mensagens'} (máx. 50, até 1500 caracteres cada)` + (longa ? ' — uma linha passou de 1500!' : '');
+      previa.textContent = linhas.length ? linhas.map((l, i) => `${i + 1}. ${l.replace(/\{nome\}/g, 'Cliente')}`).join('\n\n') : 'Escreva uma mensagem para visualizar aqui.';
     };
     txt.oninput = () => { atualizarPrevia(); feedback.className = 'promo-auto-feedback mut'; feedback.textContent = 'Texto alterado. Salve para aplicar.'; };
     const numero = (id, valor, min, max) => el('input', {id, type: 'number', min, max, step: 1, value: valor, required: true, inputmode: 'numeric'});
@@ -737,8 +750,8 @@ function cardPromocoesAutomaticas() {
     [txt, minimo, maximo, limite, descanso, inicio, fim].forEach(i => i.addEventListener('input', () => {
       txt.setCustomValidity(''); minimo.setCustomValidity(''); fim.setCustomValidity('');
     }));
-    fieldset.append(campo('Texto da promoção', txt), contador,
-      el('p', {class: 'mut promo-auto-info', id: 'promoAutoTextoAjuda'}, 'Texto simples, com emojis. Use {nome} para o nome do cliente. A prévia abaixo usa “Cliente”.'),
+    fieldset.append(campo('Mensagens (uma por linha — o bot sorteia uma a cada envio)', txt), contador,
+      el('p', {class: 'mut promo-auto-info', id: 'promoAutoTextoAjuda'}, 'Texto simples, com emojis. Cada linha é uma mensagem diferente. Use {nome} para o nome do cliente; a prévia usa “Cliente”.'),
       el('div', {class: 'promo-auto-fields'}, campo('Intervalo mínimo (minutos)', minimo), campo('Intervalo máximo (minutos)', maximo),
         campo('Limite total de envios por dia', limite), campo('Pausa para o mesmo cliente (horas)', descanso),
         campo('Início dos envios (hora de Brasília)', inicio), campo('Fim dos envios (hora de Brasília)', fim)),
@@ -747,7 +760,7 @@ function cardPromocoesAutomaticas() {
     card.replaceChildren(el('div', {class: 'promo-auto-head'}, titulo(), marca),
       el('div', {class: 'row', style: 'flex-wrap:nowrap;justify-content:space-between;margin-bottom:12px'},
         el('div', {}, el('b', {}, 'Enviar promoções automaticamente'), el('div', {class: 'mut promo-auto-info', id: 'promoAutoDescricao', style: 'margin-bottom:0'}, 'Começa desativado. Um cliente é sorteado por intervalo, dentro do horário escolhido.')), chave),
-      el('div', {class: 'promo-auto-layout'}, form, el('aside', {}, el('b', {}, 'Prévia da mensagem'), previa,
+      el('div', {class: 'promo-auto-layout'}, form, el('aside', {}, el('b', {}, 'Prévia das mensagens sorteadas'), previa,
         el('p', {class: 'mut promo-auto-info'}, 'Cada cliente pode parar de receber pelo botão da própria promoção. O limite diário é o total da loja, e a pausa por cliente evita mensagens repetidas.'), resumo)));
     atualizarPrevia(); atualizarEstado(estado);
   };
