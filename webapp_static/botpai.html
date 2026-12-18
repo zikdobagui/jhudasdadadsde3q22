@@ -23,6 +23,8 @@ h3{font-size:14px;font-weight:600}
 small{font-size:12px;color:var(--t2)}
 code{font:12px var(--mono);background:var(--s3);border:1px solid var(--b2);padding:1px 6px;border-radius:6px}
 .hide{display:none!important}
+body.equipe .donoonly{display:none!important}
+.eqperms{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;margin:10px 0 4px}.eqperm{display:flex;flex-direction:column;gap:2px}.eqperm small{color:var(--t3);font-size:12px;line-height:1.35;padding-left:48px;white-space:normal}.eqperm .toggle{white-space:normal}.eqmember{border:1px solid var(--b2);border-radius:12px;padding:14px;margin-top:12px}.eqmember .eqtop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .i.sm{width:15px;height:15px}.i.lg{width:22px;height:22px}
@@ -612,12 +614,27 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
               </div>
               <div class="formactions"><button class="btn block" type="submit">Abrir meu painel</button></div>
             </form>
+            <form id="teamLogin" class="card" novalidate>
+              <div class="cardhead"><div><div class="ttl"><span class="emo" aria-hidden="true">🧑‍💼</span><h2>Entrar como equipe</h2></div><p>Para quem ajuda o dono do bot (ex.: suporte). Você só vê as áreas que o dono liberou para você.</p></div></div>
+              <div class="two">
+                <div><label for="teamBotId">ID do bot</label><input id="teamBotId" placeholder="BF-XXXXXXXX" autocomplete="off" style="text-transform:uppercase"></div>
+                <div><label for="teamUser">Seu ID ou @usuário do Telegram</label><input id="teamUser" placeholder="Ex.: 123456789" autocomplete="off"></div>
+              </div>
+              <p class="help">O código chega pelo <b>próprio bot da loja</b>. Se você nunca usou esse bot, abra-o no Telegram e toque em <b>Iniciar</b> antes.</p>
+              <div class="codebox">
+                <button id="teamSend" class="btn" type="button"><svg class="i sm" aria-hidden="true"><use href="#i-send"/></svg>Enviar código</button>
+                <input id="teamCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" aria-label="Código recebido no Telegram">
+                <button id="teamEnter" class="btn primary" type="submit">Entrar</button>
+              </div>
+              <p id="teamStatus" class="help" role="status"></p>
+            </form>
           </div>
         </div>
       </section>
 
       <!-- PAINEL -->
       <section id="panel" class="hide" aria-label="Painel do bot">
+        <div id="equipeBar" class="callout info hide" role="status" style="margin:0 0 18px"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg><div style="flex:1">🧑‍💼 Você entrou como <b>equipe</b> (<b id="equipeNome">—</b>). Só aparecem as áreas que o dono liberou para você. <button type="button" class="linkbtn" id="equipeSair">Sair</button></div></div>
 
         <!-- Visão geral -->
         <div class="pane" data-pane="overview">
@@ -630,7 +647,7 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
                 <div class="mini"><span>Licença</span><b id="licenseState">—</b><small id="expires">—</small></div>
                 <div class="mini"><span>Estoque</span><b id="stockState">—</b><small>Origem dos produtos</small></div>
               </div>
-              <div class="controls">
+              <div class="controls donoonly">
                 <button type="button" class="btn primary" data-action="ligar"><svg class="i sm" aria-hidden="true"><use href="#i-play"/></svg>Ligar bot</button>
                 <button type="button" class="btn" data-action="desligar"><svg class="i sm" aria-hidden="true"><use href="#i-stop"/></svg>Desligar</button>
                 <button type="button" class="btn" data-action="reiniciar"><svg class="i sm" aria-hidden="true"><use href="#i-refresh"/></svg>Reiniciar</button>
@@ -644,14 +661,15 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
               <div class="bar" role="progressbar" aria-label="Tempo restante do plano" aria-valuemin="0" aria-valuemax="100" id="planBarWrap"><i id="planBar"></i></div>
               <div class="planmeta"><span id="planStart">—</span><span id="planPct">—</span></div>
               <div class="planacts">
-                <button type="button" class="btn primary" id="planRenew"><svg class="i sm" aria-hidden="true"><use href="#i-key"/></svg>Renovar agora</button>
+                <button type="button" class="btn primary donoonly" id="planRenew"><svg class="i sm" aria-hidden="true"><use href="#i-key"/></svg>Renovar agora</button>
                 <a class="btn js-support hide" id="planSupport" href="#" target="_blank" rel="noopener"><svg class="i sm" aria-hidden="true"><use href="#i-headset"/></svg>Falar com o suporte</a>
               </div>
             </div>
           </div>
-          <div class="sectiontitle"><h2>Sua loja em números</h2><button type="button" class="btn sm ghost" data-goto="clients">Ver clientes<svg class="i sm" aria-hidden="true"><use href="#i-next"/></svg></button></div>
+          <div id="equipeNada" class="callout warn hide" style="margin-top:18px"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><div>Você ainda não tem nenhuma área liberada neste painel. Peça ao dono do bot para liberar.</div></div>
+          <div class="sectiontitle" id="ovNumTitle"><h2>Sua loja em números</h2><button type="button" class="btn sm ghost" data-goto="clients">Ver clientes<svg class="i sm" aria-hidden="true"><use href="#i-next"/></svg></button></div>
           <div id="ovKpis" class="kpis"></div>
-          <div id="verifyOwner" class="card hide" style="margin-top:18px">
+          <div id="verifyOwner" class="card hide donoonly" style="margin-top:18px">
             <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-link"/></svg><h2>Vincular à loja principal</h2></div><p id="verifyOwnerText">A vinculação à loja principal é opcional para estoque próprio e necessária para usar o saldo central.</p></div></div>
             <p class="help">Vamos mandar um código de 6 dígitos no Telegram do dono (ID <b id="verifyOwnerId">—</b>). Se o ID estiver errado, corrija na aba <b>Loja</b> e salve antes.</p>
             <div class="codebox">
@@ -906,13 +924,13 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
             <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-store"/></svg><h2>Configurar minha loja</h2></div><p>Alterações reiniciam o bot e mantêm os dados dos clientes.</p></div></div>
             <div class="two">
               <div><label for="editName">Nome da loja</label><input id="editName" required minlength="2" maxlength="40"></div>
-              <div><label for="editOwner">ID do dono no Telegram</label><input id="editOwner" required pattern="[0-9]{5,15}" inputmode="numeric"><p class="help">Trocar o dono desfaz a vinculação: o novo dono confirma pelo código no Telegram.</p></div>
-              <div><label for="editStock">Origem dos produtos</label><select id="editStock"><option value="proprio">Estoque próprio</option><option value="central">Estoque central</option></select></div>
-              <div><label for="hosting">Onde o bot vai rodar?</label><select id="hosting"><option value="gerenciada">Hospedagem da equipe</option><option value="externa">Minha máquina / outro servidor</option></select></div>
+              <div class="donoonly"><label for="editOwner">ID do dono no Telegram</label><input id="editOwner" required pattern="[0-9]{5,15}" inputmode="numeric"><p class="help">Trocar o dono desfaz a vinculação: o novo dono confirma pelo código no Telegram.</p></div>
+              <div class="donoonly"><label for="editStock">Origem dos produtos</label><select id="editStock"><option value="proprio">Estoque próprio</option><option value="central">Estoque central</option></select></div>
+              <div class="donoonly"><label for="hosting">Onde o bot vai rodar?</label><select id="hosting"><option value="gerenciada">Hospedagem da equipe</option><option value="externa">Minha máquina / outro servidor</option></select></div>
               <div><label for="support">Link do seu suporte</label><input id="support" type="url" placeholder="https://t.me/seusuporte"></div>
               <div><label for="image">Imagem de apresentação (opcional)</label><input id="image" type="url" placeholder="https://seusite/imagem.png"></div>
               <div><label for="markup">Margem sobre o custo central (%)</label><input id="markup" type="number" min="0" max="10000" step="0.01"></div>
-              <div><label for="editToken">Trocar token do bot (opcional)</label><input id="editToken" type="password" autocomplete="new-password" placeholder="Deixe vazio para manter"></div>
+              <div class="donoonly"><label for="editToken">Trocar token do bot (opcional)</label><input id="editToken" type="password" autocomplete="new-password" placeholder="Deixe vazio para manter"></div>
             </div>
             <div class="formactions"><button class="btn primary" type="submit">Salvar configurações</button></div>
           </form>
@@ -929,6 +947,22 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
             </div>
             <div class="formactions"><button class="btn primary" type="submit">Salvar equipe e canais</button></div>
           </form>
+          <div class="card donoonly" id="eqCard" style="margin-top:18px">
+            <div class="cardhead"><div><div class="ttl"><span class="emo" aria-hidden="true">🧑‍💼</span><h2>Equipe do painel</h2></div><p>Cadastre quem ajuda na loja (ex.: suporte) e escolha quais áreas deste painel cada pessoa pode abrir. A pessoa <b>não vira admin do bot</b>: no Telegram continua um usuário comum.</p></div></div>
+            <div class="callout info"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg><div><b>Como a pessoa entra:</b> abre <span id="eqLink" class="ident">este painel</span>, toca em <b>Entrar como equipe</b>, informa o ID do bot e o ID do Telegram dela e digita o código que o <b>seu bot</b> manda (ela precisa ter dado /start nele). Remover alguém corta o acesso na hora. Também dá para cadastrar pelo <b>/admin</b> do seu bot → <b>👥 Cadastrar Suporte / Equipe</b>.<br><span id="eqNunca" class="help"></span></div></div>
+            <form id="eqAdd" novalidate>
+              <h3 class="subhead">Adicionar pessoa</h3>
+              <div class="two">
+                <div><label for="eqNovoId">ID numérico do Telegram</label><input id="eqNovoId" inputmode="numeric" placeholder="Ex.: 123456789" autocomplete="off"><p class="help">A pessoa descobre o ID dela no @userinfobot.</p></div>
+                <div><label for="eqNovoNome">Nome (opcional)</label><input id="eqNovoNome" maxlength="60" placeholder="Ex.: Maria Suporte" autocomplete="off"></div>
+              </div>
+              <span class="lbl">O que ela pode abrir</span>
+              <div class="eqperms" id="eqNovoPerms"></div>
+              <div class="formactions"><button class="btn primary" type="submit"><svg class="i sm" aria-hidden="true"><use href="#i-plus"/></svg>Adicionar pessoa</button></div>
+            </form>
+            <h3 class="subhead">Pessoas na equipe <span id="eqTotal" class="badge">0</span></h3>
+            <div id="eqLista"><p class="help">Carregando…</p></div>
+          </div>
         </div>
 
         <!-- Boas-vindas -->
@@ -1108,9 +1142,9 @@ function ask({title,text='',body='',ok='Confirmar',danger=false,icon='alert',val
 }
 
 /* ---------- API ---------- */
-async function api(action,body={}){
+async function api(action,body={},semAuth=false){
   let sessao='';try{sessao=localStorage.getItem('rl_token')||'';}catch(e){}
-  const r=await fetch('/api/botpai/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,...(auth||{}),initData:window.Telegram?.WebApp?.initData||'',sessao:sessao})});
+  const r=await fetch('/api/botpai/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(semAuth?body:{...body,...(auth||{}),initData:window.Telegram?.WebApp?.initData||'',sessao:sessao})});
   let d=null;try{d=await r.json();}catch(e){}
   if(!r.ok||!d){const err=new Error(d?.erro||(r.status===404?'Este recurso ainda não está disponível no servidor.':'Não foi possível concluir. Tente novamente.'));err.status=r.status;throw err;}
   return d;
@@ -1118,17 +1152,19 @@ async function api(action,body={}){
 function saveAuth(value){
   auth=value;
   try{sessionStorage.setItem('botpai_painel',JSON.stringify(auth));}catch(e){}
-  const hash=auth.chave?new URLSearchParams({id:auth.bot_id,k:auth.chave}):new URLSearchParams({id:auth.bot_id,dono:'1'});
+  if(auth.equipe_sessao){try{localStorage.setItem('botpai_equipe',JSON.stringify(auth));}catch(e){}}
+  const hash=auth.chave?new URLSearchParams({id:auth.bot_id,k:auth.chave}):auth.equipe_sessao?new URLSearchParams({id:auth.bot_id,equipe:'1'}):new URLSearchParams({id:auth.bot_id,dono:'1'});
   history.replaceState(null,'','#'+hash);
 }
 function link(){return location.origin+'/botpai#'+new URLSearchParams({id:auth.bot_id,k:auth.chave});}
-function clearAuth(){auth=null;info=null;try{sessionStorage.removeItem('botpai_painel');}catch(e){}history.replaceState(null,'',location.pathname+location.search);}
+function clearAuth(){if(auth?.equipe_sessao){try{localStorage.removeItem('botpai_equipe');}catch(e){}}auth=null;info=null;try{sessionStorage.removeItem('botpai_painel');}catch(e){}history.replaceState(null,'',location.pathname+location.search);aplicarPapel();}
 
 /* ---------- telas ---------- */
 function showPanel(){document.body.classList.add('authed');$('activation').classList.add('hide');$('panel').classList.remove('hide');}
 function showActivation(){document.body.classList.remove('authed');$('panel').classList.add('hide');$('activation').classList.remove('hide');$('navPanel').classList.toggle('hide',!auth||!info);}
 function authNotice(html){const n=$('authNotice');if(!html){n.classList.add('hide');return;}n.innerHTML=ico('alert','')+'<div>'+html+'</div>';n.classList.remove('hide');}
 function donoLoginError(botId){
+  if(isEquipe()){equipeExpirou(botId);return;}
   clearAuth();showActivation();
   $('existingId').value=botId||'';
   authNotice('<b>Não encontramos sua sessão de dono.</b> Entre na <a href="/">loja</a> com a conta dona do bot <b>'+esc(botId||'')+'</b> e abra o painel de novo por lá, ou use o link privado / ID e chave em “Já tenho um bot”.');
@@ -1151,7 +1187,7 @@ function render(d,fill=true){
   const nome=d.nome_loja||'Meu bot';
   $('botName').textContent=nome;$('botInitial').textContent=(nome.trim()[0]||'B').toUpperCase();if(d.foto_url&&$('botPhoto').dataset.src!==d.foto_url){const im=$('botPhoto');im.dataset.src=d.foto_url;im.onload=()=>{im.classList.remove('hide');$('botInitial').classList.add('hide');};im.onerror=()=>{im.classList.add('hide');$('botInitial').classList.remove('hide');};im.src=d.foto_url;}
   $('botHandle').textContent=(d.username?'@'+d.username:'')+(d.id?' · '+d.id:'');
-  $('botIdentity').textContent=d.id+' · @'+d.username+' · Dono: '+d.dono_id;
+  $('botIdentity').textContent=d.id+' · @'+d.username+(d.dono_id?' · Dono: '+d.dono_id:'');
   $('pvName').textContent=nome;$('pvInitial').textContent=(nome.trim()[0]||'B').toUpperCase();
   const procTxt=d.online?'Conectado':(PROC[d.estado_processo]||'Aguardando');
   const tone=d.online?'ok':(d.estado_processo==='falha_inicializacao'?'bad':(['iniciando','falha_telegram','desligando'].includes(d.estado_processo)?'warn':''));
@@ -1191,6 +1227,7 @@ function render(d,fill=true){
     $('payerRemove').classList.toggle('hide',!d.pagador);
   }
   $('verifyOwnerId').textContent=d.dono_id;
+  aplicarPapel();
 }
 
 /* ---------- plano / contagem regressiva ---------- */
@@ -1224,7 +1261,7 @@ function updatePlan(){
   $('renewInfoText').innerHTML=p.expired?'<b>Plano vencido.</b> Resgate uma key para voltar a ligar o bot.':'<b>Vence em '+esc(p.left!=null?dur(p.left):info.expira_texto||'—')+'</b>'+(p.exp!=null?' · '+esc(fmtDate(p.exp)):'');
   if(cli.updatedTs)$('cliUpdated').textContent='Atualizado '+rel(cli.updatedTs);
 }
-function goRenew(){showTab('license');setTimeout(()=>{$('renewKey').focus();},50);}
+function goRenew(){if(isEquipe())return;showTab('license');setTimeout(()=>{$('renewKey').focus();},50);}
 $('planRenew').onclick=goRenew;$('planChip').onclick=goRenew;
 
 /* ---------- KPIs ---------- */
@@ -1269,7 +1306,7 @@ $('redeem').onsubmit=e=>{e.preventDefault();const f=e.currentTarget;if(!f.report
 $('openPanel').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{saveAuth({bot_id:$('existingId').value.toUpperCase().trim(),chave:$('existingKey').value.trim()});await refresh();});};
 
 /* ---------- formulários existentes ---------- */
-$('settings').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{const config={suporte:$('support').value,imagem_url:$('image').value,markup_percentual:$('markup').value};const novoDono=$('editOwner').value.trim();if(info&&novoDono!==String(info.dono_id)&&!(await ask({title:'Trocar o dono para o ID '+novoDono+'?',text:'A vinculação atual será desfeita e o novo dono confirma pelo código no Telegram.',ok:'Trocar dono',danger:true})))return;const d=await api('editar',{nome_loja:$('editName').value,dono_id:novoDono,estoque_modo:$('editStock').value,hospedagem:$('hosting').value,token:$('editToken').value,config});$('editToken').value='';render(d);message(info&&!d.dono_verificado&&novoDono!==''?'Configuração salva. Agora vincule o dono com o código no Telegram (aba Visão geral).':'Configuração salva. O gerenciador aplicará a alteração.');});};
+$('settings').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{const config={suporte:$('support').value,imagem_url:$('image').value,markup_percentual:$('markup').value};if(isEquipe()){render(await api('editar',{nome_loja:$('editName').value,config}));message('Configuração salva. O gerenciador aplicará a alteração.');return;}const novoDono=$('editOwner').value.trim();if(info&&novoDono!==String(info.dono_id)&&!(await ask({title:'Trocar o dono para o ID '+novoDono+'?',text:'A vinculação atual será desfeita e o novo dono confirma pelo código no Telegram.',ok:'Trocar dono',danger:true})))return;const d=await api('editar',{nome_loja:$('editName').value,dono_id:novoDono,estoque_modo:$('editStock').value,hospedagem:$('hosting').value,token:$('editToken').value,config});$('editToken').value='';render(d);message(info&&!d.dono_verificado&&novoDono!==''?'Configuração salva. Agora vincule o dono com o código no Telegram (aba Visão geral).':'Configuração salva. O gerenciador aplicará a alteração.');});};
 $('team').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{const admins=$('admins').value.split(/[\s,;]+/).map(s=>s.trim()).filter(Boolean);render(await api('editar',{config:{admins,canal_log:$('logChannel').value.trim(),canal_vendas:$('salesChannel').value.trim()}}));message('Equipe e canais salvos. O bot reinicia para aplicar.');});};
 $('payments').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{const gateways={};document.querySelectorAll('#gatewayList .gw').forEach(card=>{const campos={};card.querySelectorAll('[data-campo]').forEach(i=>{if(i.value.trim())campos[i.dataset.campo]=i.value.trim();});if(Object.keys(campos).length)gateways[card.dataset.gw]=campos;});const ativo=document.querySelector('input[name=gwAtivo]:checked');const config={gateways,pix_automatico:$('pixAuto').checked,pix_manual:$('pixManual').checked,min_pix:$('minPix').value,max_pix:$('maxPix').value,expiracao_pix:$('expPix').value,bonus_pix:$('bonusPix').value,bonus_pix_min:$('bonusMin').value};if(ativo)config.gateway_ativo=ativo.value;const pn=$('payerName').value.trim(),pc=$('payerCpf').value.replace(/\D/g,'');if(pc||(pn&&pn!==(info?.pagador?.nome||''))){config.pagador_nome=pn;config.pagador_cpf=pc;}render(await api('editar',{config}));message('Pagamentos salvos. O bot reinicia para aplicar.');});};
 $('payerRemove').onclick=async()=>{if(!(await ask({title:'Remover o pagador salvo?',ok:'Remover',danger:true})))return;try{render(await api('editar',{config:{pagador_remover:true}}));message('Pagador removido.');}catch(e){message(e.message,true);}};
@@ -1302,9 +1339,63 @@ function accessUi(){const dest=$('accessDest').value,on=$('accessOn').checked;$(
 ['accessOn','accessDest','accessLink','accessBot'].forEach(id=>{$(id).addEventListener('input',accessUi);$(id).addEventListener('change',accessUi);});
 $('access').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{render(await api('editar',{config:{entrada_obrigatoria:$('accessOn').checked,entrada_destino:$('accessDest').value,entrada_link:$('accessLink').value.trim(),entrada_id:$('accessId').value.trim(),entrada_bot:$('accessBot').value.trim()}}));message($('accessOn').checked?'Acesso obrigatório ligado. O bot reinicia para aplicar.':'Acesso obrigatório desligado. O bot reinicia para aplicar.');});};
 
+/* ---------- equipe do painel: membro logado ---------- */
+const EQ_ABAS=['overview','clients','messages','natal','sac','promo','store','welcome','accesstab'];
+function isEquipe(){return !!auth?.equipe_sessao;}
+function abasPermitidas(){if(!isEquipe())return null;const p=(info?.equipe?.permissoes||[]).filter(x=>EQ_ABAS.includes(x));return p.length?p:['overview'];}
+function podeAba(name){const a=abasPermitidas();return !a||a.includes(name);}
+function aplicarPapel(){
+  const eq=isEquipe(),a=abasPermitidas(),perms=info?.equipe?.permissoes||[];
+  document.body.classList.toggle('equipe',eq);
+  document.querySelectorAll('#nav [data-tab]').forEach(b=>b.classList.toggle('hide',!!a&&!a.includes(b.dataset.tab)));
+  $('equipeBar').classList.toggle('hide',!eq);
+  if(eq)$('equipeNome').textContent=info?.equipe?.nome||('ID '+(info?.equipe?.user_id??''));
+  $('equipeNada').classList.toggle('hide',!(eq&&info&&!perms.length));
+  const semNum=eq&&!(perms.includes('overview')||perms.includes('clients'));
+  $('ovNumTitle').classList.toggle('hide',semNum);$('ovKpis').classList.toggle('hide',semNum);
+  $('editOwner').required=!eq;
+  if(a&&!a.includes(currentTab))showTab(a[0]);
+}
+function equipeExpirou(botId){
+  clearAuth();showActivation();$('teamBotId').value=botId||'';
+  authNotice('<b>Sua sessão da equipe terminou</b> (expirou ou o dono tirou você da equipe). Entre de novo em “Entrar como equipe”.');
+}
+$('equipeSair').onclick=async()=>{const bid=auth?.bot_id;try{await api('equipe-sair');}catch(e){}clearAuth();showActivation();$('teamBotId').value=bid||'';message('Você saiu do painel da equipe.');};
+function teamDados(){
+  const bot_id=$('teamBotId').value.trim().toUpperCase(),usuario=$('teamUser').value.trim();
+  if(!/^BF-[0-9A-F]{8}$/.test(bot_id))throw new Error('Informe o ID do bot (ex.: BF-1A2B3C4D). O dono do bot sabe qual é.');
+  if(!usuario)throw new Error('Informe seu ID numérico ou @usuário do Telegram.');
+  return {bot_id,usuario};
+}
+$('teamSend').onclick=async()=>{const b=$('teamSend');b.disabled=true;try{const dd=teamDados();$('teamStatus').textContent='Enviando…';await api('equipe-codigo',dd,true);$('teamStatus').textContent='Se você está na equipe deste bot, o código chegou no seu Telegram, pelo bot da loja. Digite abaixo (vale 10 minutos).';$('teamCode').focus();}catch(e){$('teamStatus').textContent=e.message;}finally{b.disabled=false;}};
+$('teamLogin').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{let dd;try{dd=teamDados();}catch(err){$('teamStatus').textContent=err.message;return;}const codigo=$('teamCode').value.replace(/\D/g,'');if(codigo.length!==6){$('teamStatus').textContent='Digite o código de 6 dígitos que chegou no Telegram.';return;}try{const r=await api('equipe-entrar',{...dd,codigo},true);$('teamCode').value='';$('teamStatus').textContent='';saveAuth({bot_id:r.bot_id,equipe_sessao:r.equipe_sessao});await refresh();if(info){showTab(abasPermitidas()[0]);message('Bem-vindo(a) à equipe!');}}catch(err){$('teamStatus').textContent=err.message;}});};
+
+/* ---------- equipe do painel: gestão pelo dono (aba Equipe e canais) ---------- */
+const eqs={membros:[],permissoes:[],carregado:false};
+function eqPermsHtml(sel,prefixo){return eqs.permissoes.map(p=>`<div class="eqperm"><label class="toggle"><input type="checkbox" data-perm="${esc(p.chave)}"${sel.includes(p.chave)?' checked':''}><span></span>${esc(p.rotulo)}</label><small>${esc(p.descricao)}</small></div>`).join('');}
+function eqMarcadas(root){return [...root.querySelectorAll('[data-perm]:checked')].map(i=>i.dataset.perm);}
+function renderEquipe(){
+  $('eqTotal').textContent=int(eqs.membros.length);
+  const novo=$('eqNovoPerms');if(!novo.dataset.ok&&eqs.permissoes.length){novo.innerHTML=eqPermsHtml(['sac'],'n');novo.dataset.ok='1';}
+  $('eqLista').innerHTML=eqs.membros.length?eqs.membros.map(m=>`<div class="eqmember" data-eq="${esc(m.id)}"><div class="eqtop"><div class="who"><span class="av" aria-hidden="true">${esc((String(m.nome||'?').trim()[0]||'?').toUpperCase())}</span><div style="min-width:0"><b>${esc(m.nome||'Sem nome')}</b><small>ID ${esc(m.id)} · ${plural(m.permissoes.length,'área','áreas')}</small></div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" data-eqsalvar="${esc(m.id)}">Salvar permissões</button><button type="button" class="btn sm danger" data-eqrm="${esc(m.id)}">${ico('trash')}Remover</button></div></div><div class="eqperms">${eqPermsHtml(m.permissoes)}</div></div>`).join(''):'<div class="empty" style="padding:22px 16px"><div class="emicon">🧑‍💼</div><h2>Ninguém na equipe ainda</h2><p>Adicione acima quem vai te ajudar (ex.: o suporte só com SAC).</p></div>';
+}
+async function loadEquipe(){
+  if(!auth||isEquipe())return;
+  try{const d=await api('equipe',{op:'listar'});eqAplicar(d);}
+  catch(e){$('eqLista').innerHTML='<div class="callout warn">'+ico('alert','')+'<div>'+(e.status===404?'A equipe ainda não está disponível no servidor.':esc(e.message))+'</div></div>';}
+}
+function eqAplicar(d){eqs.membros=d.membros||[];if(d.permissoes)eqs.permissoes=d.permissoes;eqs.carregado=true;if(d.link)$('eqLink').textContent=d.link;if(d.nunca)$('eqNunca').textContent=d.nunca;renderEquipe();}
+$('eqAdd').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{const id=$('eqNovoId').value.trim();if(!/^\d{3,13}$/.test(id))throw new Error('Informe o ID numérico do Telegram da pessoa.');const perms=eqMarcadas($('eqNovoPerms'));const d=await api('equipe',{op:'salvar',user_id:id,nome:$('eqNovoNome').value.trim(),permissoes:perms});eqAplicar(d);$('eqNovoId').value='';$('eqNovoNome').value='';message('Pessoa adicionada. Ela recebeu um aviso no seu bot com o jeito de entrar.');});};
+$('eqLista').addEventListener('click',async e=>{
+  const s=e.target.closest('[data-eqsalvar]'),r=e.target.closest('[data-eqrm]');
+  if(s){const id=s.dataset.eqsalvar,box=s.closest('[data-eq]');s.disabled=true;try{eqAplicar(await api('equipe',{op:'salvar',user_id:id,permissoes:eqMarcadas(box)}));message('Permissões salvas. Valem na hora.');}catch(err){message(err.message,true);}finally{s.disabled=false;}}
+  if(r){const id=r.dataset.eqrm;if(!(await ask({title:'Remover o ID '+id+' da equipe?',text:'O acesso dessa pessoa ao painel para de funcionar na hora.',ok:'Remover',danger:true,icon:'trash'})))return;try{eqAplicar(await api('equipe',{op:'remover',user_id:id}));message('Removido da equipe.');}catch(err){message(err.message,true);}}
+});
+
 /* ---------- abas ---------- */
 function showTab(name){
   if(!document.querySelector('.pane[data-pane="'+name+'"]'))name='overview';
+  if(!podeAba(name))name=abasPermitidas()[0];
   currentTab=name;
   document.querySelectorAll('#nav [data-tab]').forEach(b=>{if(b.dataset.tab===name){b.setAttribute('aria-current','page');try{const nv=$('nav');if(nv.scrollWidth>nv.clientWidth){const l=b.offsetLeft-nv.offsetLeft,r=l+b.offsetWidth;if(l<nv.scrollLeft)nv.scrollLeft=l-12;else if(r>nv.scrollLeft+nv.clientWidth)nv.scrollLeft=r-nv.clientWidth+12;}}catch(e){}}else b.removeAttribute('aria-current');});
   document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.dataset.pane===name));
@@ -1313,6 +1404,7 @@ function showTab(name){
     if(name==='clients'){loadClientes(!!cli.data);loadComandos();}
     if(name==='messages')loadComandos();
     if(name==='natal'||name==='sac'||name==='promo'){renderEventos();evTick();}
+    if(name==='teamtab'&&!isEquipe())loadEquipe();
   }
 }
 document.querySelectorAll('#nav [data-tab]').forEach(b=>b.onclick=()=>{showTab(b.dataset.tab);if(window.scrollY>200)window.scrollTo({top:0});});
@@ -1908,7 +2000,7 @@ $('msgForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{
 });};
 
 /* ---------- navegação extra ---------- */
-$('refresh').onclick=async()=>{const b=$('refresh');b.disabled=true;await refresh(false);if(info&&document.activeElement!==$('bvEmojis')){$('bvEmojis').value=Object.entries(info.config?.boas_vindas_emojis||{}).map(([e,i])=>e+' = '+i).join('\n');bvUi();}if(currentTab==='clients')loadClientes(true);if(currentTab==='clients'||currentTab==='messages')loadComandos();if(currentTab==='natal'||currentTab==='sac')await loadEventos();b.disabled=false;};
+$('refresh').onclick=async()=>{const b=$('refresh');b.disabled=true;await refresh(false);if(info&&document.activeElement!==$('bvEmojis')){$('bvEmojis').value=Object.entries(info.config?.boas_vindas_emojis||{}).map(([e,i])=>e+' = '+i).join('\n');bvUi();}if(currentTab==='clients')loadClientes(true);if(currentTab==='clients'||currentTab==='messages')loadComandos();if(currentTab==='natal'||currentTab==='sac')await loadEventos();if(currentTab==='teamtab'&&!isEquipe())loadEquipe();b.disabled=false;};
 $('navNew').onclick=()=>{showActivation();window.scrollTo({top:0});$('key').focus();};
 $('navPanel').onclick=()=>auth?refresh():message('Use o link privado ou informe ID e chave em “Já tenho um bot”.',true);
 
@@ -1917,11 +2009,16 @@ try{
   const hash=new URLSearchParams(location.hash.slice(1));
   if(hash.get('id')&&hash.get('k'))saveAuth({bot_id:hash.get('id'),chave:hash.get('k')});
   else if(hash.get('id')&&hash.get('dono')==='1')saveAuth({bot_id:hash.get('id')});
-  else{const saved=JSON.parse(sessionStorage.getItem('botpai_painel')||'null');if(saved?.bot_id)auth=saved.chave?{bot_id:saved.bot_id,chave:saved.chave}:{bot_id:saved.bot_id};}
+  else if(hash.get('id')&&hash.get('equipe')==='1'){
+    const bid=String(hash.get('id')).toUpperCase();let eq=null;try{eq=JSON.parse(localStorage.getItem('botpai_equipe')||'null');}catch(e){}
+    if(eq?.bot_id===bid&&eq.equipe_sessao)auth={bot_id:eq.bot_id,equipe_sessao:eq.equipe_sessao};
+    else{$('teamBotId').value=bid;setTimeout(()=>{try{$('teamLogin').scrollIntoView({block:'center'});$('teamUser').focus();}catch(e){}},60);}
+  }
+  else{const saved=JSON.parse(sessionStorage.getItem('botpai_painel')||'null');if(saved?.bot_id)auth=saved.chave?{bot_id:saved.bot_id,chave:saved.chave}:saved.equipe_sessao?{bot_id:saved.bot_id,equipe_sessao:saved.equipe_sessao}:{bot_id:saved.bot_id};}
 }catch(e){}
 let tabInicial='overview';try{tabInicial=sessionStorage.getItem('botpai_tab')||'overview';}catch(e){}
 showTab(tabInicial);msgPreview();renderComandos();
-if(auth)refresh().then(()=>{if(info&&['clients','messages','natal','sac'].includes(currentTab))showTab(currentTab);else if(info)loadEventos(true);});
+if(auth)refresh().then(()=>{if(info&&['clients','messages','natal','sac','teamtab'].includes(currentTab))showTab(currentTab);else if(info&&(podeAba('natal')||podeAba('sac')||podeAba('promo')))loadEventos(true);});
 timer=setInterval(()=>{if(!document.hidden&&!busy&&!$('panel').classList.contains('hide'))refresh(false);},20000);
 setInterval(()=>{if(!document.hidden&&info&&!$('panel').classList.contains('hide')){if(currentTab==='messages'||currentTab==='clients')loadComandos();}},10000);
 setInterval(()=>{if(!document.hidden&&info){updatePlan();if(currentTab==='natal'||currentTab==='sac')evBars();}},1000);

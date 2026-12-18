@@ -33,6 +33,12 @@ NOVIDADES = [
      'texto': '<b>Equipe com permissões</b> (no bot principal). Cadastre quem ajuda na loja (ex.: suporte) pelo ID do Telegram e escolha o que cada um abre no '
               'painel web (ex.: só Atendimentos e SAC). A pessoa não vira admin do bot. Cadastre na aba 🧑‍💼 Equipe do painel web ou no bot: '
               '/admin → Painel no Telegram → Equipe do Painel Web. Ela entra enviando /painel ao bot ou com o código do Telegram na tela de login do painel.'},
+    {'id': '2026-12-18-equipe-filhos', 'tipo': 'novo',
+     'texto': '<b>Equipe com permissões também nos bots filhos.</b> O dono de cada bot filho cadastra quem ajuda (ex.: suporte) pelo ID do Telegram '
+              'e escolhe o que cada pessoa abre no painel do bot (ex.: só SAC). Cadastra no painel do Bot Pai, na aba <b>Equipe e canais</b> → '
+              '🧑‍💼 Equipe do painel, ou no /admin (ou /adm) do próprio bot → <b>👥 Cadastrar Suporte / Equipe</b>. A pessoa entra em '
+              '/botpai → <b>Entrar como equipe</b>, com o ID do bot (BF-...) e o ID do Telegram dela, e recebe o código pelo próprio bot filho. '
+              'Licença, pagamentos, admins e ligar/desligar continuam só com o dono. O botão da equipe agora aparece logo na primeira tela do /admin.'},
 ]
 
 TITULOS = {'novo': '🆕 <b>Novo</b>', 'melhoria': '✨ <b>Melhorado</b>', 'correcao': '🔧 <b>Corrigido</b>'}

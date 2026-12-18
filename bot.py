@@ -1944,7 +1944,7 @@ def eh_admin_ou_dono(user_id):
         return False
 
 
-@bot.message_handler(commands=['admin'])
+@bot.message_handler(commands=['admin', 'adm'])
 def escolher_painel_admin(message):
     """/admin: o admin escolhe entre o painel no Telegram ou o painel web do site."""
     if message.chat.type != 'private' or not eh_admin_ou_dono(message.from_user.id):
@@ -1962,6 +1962,9 @@ def escolher_painel_admin(message):
         "Escolha onde deseja gerenciar a loja:\n\n"
         "📱 <b>Telegram</b> — o painel de sempre, aqui no chat.\n"
     )
+    if is_owner_or_admin(message.from_user.id):
+        markup.row(InlineKeyboardButton('👥 Cadastrar Suporte / Equipe', callback_data='equipe_menu'))
+        texto += "👥 <b>Suporte / Equipe</b> — cadastre quem vai atender (SAC etc.) e escolha o que cada um pode ver no painel web.\n"
     if link:
         bt_web = InlineKeyboardButton('Painel Web (site)', url=link)
         bt_web.icon_custom_emoji_id = '5447410659077661506'
@@ -2066,7 +2069,7 @@ def painel_admin(message):
         markup.row(pbutton('Configurar Pagamentos', 'configurar_pagamentos', 'money'))
         if not BOTPAI_FILHO:
             markup.row(pbutton('Bot Pai · Alugar Bots', 'botpai_admin', 'globe'))
-            markup.row(pbutton('Equipe do Painel Web', 'equipe_menu', 'users'))
+        markup.row(pbutton('Cadastrar Suporte / Equipe', 'equipe_menu', 'users'))
         markup.row(pbutton('Destinos Reais', 'config_destinos_reais', 'alert'),
                    pbutton('Editar Botões', 'editar_botoes', 'edit'))
         markup.row(pbutton('Gerenciar Descrições', 'gerenciar_descricoes', 'edit'))
@@ -5587,8 +5590,7 @@ def configurar_admins(message):
     bt3 = InlineKeyboardButton('â€¢ LISTA DE ADM', callback_data='lista_adm')
     bt4 = InlineKeyboardButton('âœ… VOLTAR', callback_data='voltar_paineladm')
     linhas = [[bt], [bt2], [bt3]]
-    if not BOTPAI_FILHO:
-        linhas.append([InlineKeyboardButton('👥 EQUIPE DO PAINEL WEB', callback_data='equipe_menu')])
+    linhas.append([InlineKeyboardButton('👥 CADASTRAR SUPORTE / EQUIPE', callback_data='equipe_menu')])
     markup = InlineKeyboardMarkup(linhas + [[bt4]])
     bot.edit_message_text(
         chat_id=message.chat.id,
@@ -5614,17 +5616,37 @@ def remover_adm(message):
     except:
         bot.reply_to(message, "Falha ao remover o adm.")
 
-# =============== 👥 Equipe do painel web (suporte etc.) — só no Bot Pai, só admin completo
-# Quem está na equipe NÃO vira admin do bot: só entra no painel web (/painel) e vê as áreas liberadas.
-def _equipe_texto_menu():
+# =============== 👥 Equipe do painel web (suporte etc.) — no Bot Pai e nos bots filhos, só admin completo
+# Quem está na equipe NÃO vira admin do bot: só entra no painel web e vê as áreas liberadas.
+# No Pai a equipe fica em database/equipe.json (equipe.py); no filho, no Bot Pai (equipe_filho.Cliente,
+# pelo canal autenticado com o segredo da licença).
+def _equipe_backend(ator):
+    if BOTPAI_FILHO:
+        import equipe_filho
+        return equipe_filho.Cliente(ator)
     import equipe
+    return equipe
+
+
+def _equipe_texto_menu(ator):
+    equipe = _equipe_backend(ator)
     membros = equipe.listar()
+    if BOTPAI_FILHO:
+        link = equipe.link_painel()
+        como = ('🔑 <b>Como a pessoa entra:</b> abre o painel do bot '
+                + (f'({html.escape(link)}) ' if link else '')
+                + f'e toca em <b>Entrar como equipe</b>, com o ID do bot <code>{html.escape(equipe.bot_id())}</code> '
+                'e o ID do Telegram dela. O código chega aqui, neste bot (ela precisa ter dado /start).\n')
+        cadastro = 'Também dá para cadastrar no painel web do bot, na aba <b>Equipe e canais</b>.\n'
+    else:
+        como = ('🔑 <b>Como a pessoa entra:</b> envia /painel aqui no bot e abre o link, ou entra pela tela de login '
+                'do painel com o código do Telegram.\n')
+        cadastro = ''
     linhas = [
-        '👥 <b>EQUIPE DO PAINEL WEB</b>\n',
+        '👥 <b>CADASTRAR SUPORTE / EQUIPE</b>\n',
         'Cadastre quem ajuda na loja (ex.: suporte) e escolha o que cada pessoa pode abrir no painel web.',
         'A pessoa <b>não vira admin do bot</b>: no Telegram continua um usuário comum.\n',
-        '🔑 <b>Como a pessoa entra:</b> envia /painel aqui no bot e abre o link, ou entra pela tela de login '
-        'do painel com o código do Telegram.\n',
+        como + cadastro,
         f'<b>Pessoas na equipe:</b> {len(membros)}',
     ]
     return '\n'.join(linhas), membros
@@ -5641,19 +5663,21 @@ def _equipe_markup_menu(membros):
 
 
 def _equipe_texto_membro(m):
-    import equipe
+    equipe = _equipe_backend(None)
     nome = html.escape(m['nome'] or 'Sem nome')
     liberadas = [equipe.rotulo(p) for p in equipe.CHAVES if p in m['permissoes']]
+    nunca = ('Licença, Equipe e canais, Pagamentos e ligar/desligar o bot ficam sempre só com o dono.' if BOTPAI_FILHO
+             else 'Admins, Equipe e Bot Pai ficam sempre só com o ADM.')
     return (
         f'👤 <b>{nome}</b>\n🆔 <code>{m["id"]}</code>\n\n'
         f'🔓 <b>Pode abrir:</b> {html.escape(", ".join(liberadas)) if liberadas else "nada ainda"}\n\n'
         '<i>Toque nas áreas para liberar ✅ ou bloquear ⬜. Vale na hora, inclusive para quem já está com o painel aberto.\n'
-        'Admins, Equipe e Bot Pai ficam sempre só com o ADM.</i>'
+        f'{nunca}</i>'
     )
 
 
 def _equipe_markup_membro(m):
-    import equipe
+    equipe = _equipe_backend(None)
     markup = InlineKeyboardMarkup()
     botoes = [InlineKeyboardButton(('✅ ' if k in m['permissoes'] else '⬜ ') + rot, callback_data=f'equipe_t:{m["id"]}:{k}')
               for k, rot, _ in equipe.PERMISSOES]
@@ -5674,9 +5698,9 @@ def _equipe_editar(call, texto, markup):
 
 
 def _equipe_receber_id(message):
-    import equipe
-    if not is_owner_or_admin(message.from_user.id) or BOTPAI_FILHO:
+    if not is_owner_or_admin(message.from_user.id):
         return
+    equipe = _equipe_backend(message.from_user.id)
     texto = (message.text or '').strip()
     if not texto or texto.startswith('/'):
         bot.reply_to(message, 'Cadastro cancelado.')
@@ -5698,9 +5722,9 @@ def _equipe_receber_id(message):
 
 
 def _equipe_receber_nome(message, uid):
-    import equipe
-    if not is_owner_or_admin(message.from_user.id) or BOTPAI_FILHO:
+    if not is_owner_or_admin(message.from_user.id):
         return
+    equipe = _equipe_backend(message.from_user.id)
     texto = (message.text or '').strip()
     if not texto or texto.startswith('/'):
         bot.reply_to(message, 'Alteração cancelada.')
@@ -5710,25 +5734,40 @@ def _equipe_receber_nome(message, uid):
     except equipe.ErroEquipe as error:
         bot.reply_to(message, f'❌ {error.msg}')
         return
+    except Exception as error:
+        print(f'[EQUIPE] erro ao mudar o nome: {error}')
+        bot.reply_to(message, '❌ Não consegui salvar agora. Tente de novo.')
+        return
     bot.send_message(message.chat.id, _equipe_texto_membro(m), parse_mode='HTML', reply_markup=_equipe_markup_membro(m))
+
+
+def _equipe_revogar_link(uid):
+    """No Pai, tirar da equipe troca o link do /painel da pessoa. No filho o Bot Pai já apaga as sessões."""
+    if BOTPAI_FILHO:
+        return
+    try:
+        import webapp
+        webapp.revogar_link_painel(uid)
+    except Exception as error:
+        print(f'[EQUIPE] não consegui trocar o link do painel de {uid}: {error}')
 
 
 @bot.callback_query_handler(func=lambda c: bool(c.data) and (c.data == 'equipe_menu' or c.data == 'equipe_add'
                                                              or c.data.startswith(('equipe_ver:', 'equipe_t:', 'equipe_nome:',
                                                                                    'equipe_rm:', 'equipe_rmok:'))))
 def equipe_callbacks(call):
-    import equipe
-    if BOTPAI_FILHO or not is_owner_or_admin(call.from_user.id):
+    if not is_owner_or_admin(call.from_user.id):
         try:
             bot.answer_callback_query(call.id, 'Disponível só para o ADM.', show_alert=True)
         except Exception:
             pass
         return
+    equipe = _equipe_backend(call.from_user.id)
     dados = call.data
     aviso = None
     try:
         if dados == 'equipe_menu':
-            texto, membros = _equipe_texto_menu()
+            texto, membros = _equipe_texto_menu(call.from_user.id)
             _equipe_editar(call, texto, _equipe_markup_menu(membros))
         elif dados == 'equipe_add':
             msg = bot.send_message(call.message.chat.id,
@@ -5745,7 +5784,7 @@ def equipe_callbacks(call):
             m = equipe.obter(int(dados.split(':', 1)[1]))
             if not m:
                 aviso = 'Essa pessoa não está mais na equipe.'
-                texto, membros = _equipe_texto_menu()
+                texto, membros = _equipe_texto_menu(call.from_user.id)
                 _equipe_editar(call, texto, _equipe_markup_menu(membros))
             else:
                 _equipe_editar(call, _equipe_texto_membro(m), _equipe_markup_membro(m))
@@ -5759,18 +5798,14 @@ def equipe_callbacks(call):
             markup = InlineKeyboardMarkup()
             markup.row(InlineKeyboardButton('🗑️ Sim, remover', callback_data=f'equipe_rmok:{uid}'),
                        InlineKeyboardButton('Cancelar', callback_data=f'equipe_ver:{uid}'))
-            _equipe_editar(call, f'Remover <code>{uid}</code> da equipe? O link do painel dessa pessoa para de funcionar na hora.', markup)
+            _equipe_editar(call, f'Remover <code>{uid}</code> da equipe? O acesso dessa pessoa ao painel para de funcionar na hora.', markup)
         elif dados.startswith('equipe_rmok:'):
             uid = int(dados.split(':', 1)[1])
             removido = equipe.remover(uid)
             if removido:
-                try:
-                    import webapp
-                    webapp.revogar_link_painel(uid)
-                except Exception as error:
-                    print(f'[EQUIPE] não consegui trocar o link do painel de {uid}: {error}')
+                _equipe_revogar_link(uid)
             aviso = 'Removido da equipe.' if removido else 'Essa pessoa já não estava na equipe.'
-            texto, membros = _equipe_texto_menu()
+            texto, membros = _equipe_texto_menu(call.from_user.id)
             _equipe_editar(call, texto, _equipe_markup_menu(membros))
     except equipe.ErroEquipe as error:
         aviso = error.msg
@@ -5778,7 +5813,7 @@ def equipe_callbacks(call):
         print(f'[EQUIPE] erro no botão {dados}: {error}')
         aviso = 'Não foi possível concluir agora.'
     try:
-        bot.answer_callback_query(call.id, aviso)
+        bot.answer_callback_query(call.id, aviso, show_alert=bool(aviso and 'Bot Pai' in aviso))
     except Exception:
         pass
 

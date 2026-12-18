@@ -25,8 +25,16 @@ Rotas (POST JSON, atendidas pelo webapp.py):
   /api/botpai/comandos   {bot_id, chave}                      (painel: ultimos 30 comandos)
   /api/botpai/eventos    {bot_id, chave}                      (painel: Natal, caixa surpresa e SAC do filho)
   /api/botpai/filho-sync {bot_id, segredo, runner_id, resumo?, clientes?, eventos?, resultados?, loja_porta?}  (bot filho)
+  /api/botpai/equipe          {bot_id, chave, op: listar|salvar|remover, ...}   (painel: equipe do dono)
+  /api/botpai/equipe-codigo   {bot_id, usuario}           (login da equipe: código pelo bot do filho)
+  /api/botpai/equipe-entrar   {bot_id, usuario, codigo}   (login da equipe: devolve a sessão)
+  /api/botpai/equipe-sair     {bot_id, equipe_sessao}
+  /api/botpai/equipe-filho    {bot_id, segredo, runner_id, usuario_id, op, ...}  (bot filho: menu do /admin)
 As rotas do painel aceitam a chave do link ou a sessao da loja principal do dono verificado.
+Com `equipe_sessao` (membro da equipe do filho) só passam as rotas/ações mapeadas em
+_permitido_membro para as permissões dele; o resto dá 403.
 """
+import contextvars
 import hashlib
 import hmac
 import json
@@ -54,6 +62,8 @@ _ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 _RE_TOKEN = re.compile(r'^\d{6,12}:[A-Za-z0-9_-]{30,}$')
 
 _lock = threading.RLock()
+# Membro da equipe do filho já conferido por tratar() neste pedido (cada thread/pedido tem o seu).
+_membro_ctx = contextvars.ContextVar('botpai_membro', default=None)
 _tentativas = {}
 
 
@@ -120,6 +130,23 @@ def _con():
             atualizado_em REAL NOT NULL,
             eventos_json TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS filho_equipe (
+            bot_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            nome TEXT NOT NULL DEFAULT '',
+            permissoes_json TEXT NOT NULL DEFAULT '[]',
+            criado_em REAL NOT NULL,
+            atualizado_em REAL NOT NULL,
+            PRIMARY KEY (bot_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS filho_equipe_sessoes (
+            hash TEXT PRIMARY KEY,
+            bot_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            criado_em REAL NOT NULL,
+            expira_em REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_filho_equipe_sessoes ON filho_equipe_sessoes (bot_id, user_id);
     ''')
     colunas = {r['name'] for r in con.execute('PRAGMA table_info(bots)')}
     for nome, tipo in {'config_json': "TEXT DEFAULT '{}'", 'runner_id': "TEXT DEFAULT ''",
@@ -595,6 +622,10 @@ def _bot_autenticado(con, d, ip, permitir_apagado=False, usuario_id=None):
     ok = bool(row) and _iguais(row['painel_hash'], _sha(d.get('chave') or ''))
     if row and not ok and usuario_id is not None:
         ok = bool(row['dono_verificado']) and _iguais(str(row['dono_id']), str(usuario_id))
+    if row and not ok:
+        # Membro da equipe: tratar() já conferiu a sessão e a permissão desta rota neste pedido.
+        membro = _membro_ctx.get()
+        ok = bool(membro) and membro['bot_id'] == row['id']
     if not ok:
         _limitar(f'painel_erro:{ip}', 15, 600)
         raise ErroBotPai('Link do painel invalido. Use o link que voce recebeu ao ativar o bot.', 401)
@@ -1880,19 +1911,432 @@ def filho_sync(d):
                          for p in pendentes]}
 
 
+# ------------------------------------------------------------------ equipe do painel do bot filho
+# O dono do filho cadastra pessoas (ex.: suporte) pelo ID do Telegram e escolhe as abas do painel /botpai
+# que cada uma abre. A pessoa entra com um código mandado PELO BOT DO FILHO e recebe uma sessão própria
+# (guardada só como hash), presa ao par (bot_id, user_id). A permissão é lida a cada pedido: remover
+# ou desmarcar vale na hora.
+EQUIPE_SESSAO_SEG = 7 * 86400
+EQUIPE_SESSOES_POR_MEMBRO = 10
+_codigos_equipe = {}   # (bot_id, user_id) -> {'h': hash, 'exp': ts, 'tent': n}
+_CAMPOS_AUTH = ('bot_id', 'chave', 'equipe_sessao', 'initData', 'sessao')
+_NEGADO_EQUIPE = 'Sua conta da equipe não tem permissão para isso. Peça ao dono do bot.'
+
+# Mapa explícito rota/ação -> permissão. Fora daqui, membro da equipe recebe 403.
+_COMANDO_PERM = {'mensagem': ('messages',), 'saldo': ('clients',), 'banir': ('clients',),
+                 'desbanir': ('clients',), 'sincronizar': ('clients', 'overview')}
+_EVENTO_PERM = {'natal_anunciar': 'natal', 'natal_responder': 'natal', 'natal_remover': 'natal',
+                'premio_salvar': 'natal', 'premio_remover': 'natal', 'caixa_enviar': 'natal',
+                'cupom_criar': 'natal', 'cupom_desativar': 'natal',   # o card de cupons fica na aba Natal
+                'sac_responder': 'sac', 'sac_status': 'sac', 'promocoes_salvar': 'promo'}
+_EVENTO_CONFIG_PERM = {'natal_ativo': 'natal', 'natal_botao_menu': 'natal', 'natal_texto': 'natal',
+                       'caixa_texto': 'natal', 'sac_ativo': 'sac'}
+_EDITAR_TOPO_PERM = {'nome_loja': 'store'}   # token, dono_id, hospedagem e estoque_modo: só o dono
+_EDITAR_CONFIG_PERM = {'suporte': 'store', 'imagem_url': 'store', 'markup_percentual': 'store',
+                       'boas_vindas_ativo': 'welcome', 'boas_vindas_texto': 'welcome',
+                       'boas_vindas_foto': 'welcome', 'boas_vindas_emojis': 'welcome',
+                       'entrada_obrigatoria': 'accesstab', 'entrada_destino': 'accesstab',
+                       'entrada_link': 'accesstab', 'entrada_id': 'accesstab', 'entrada_bot': 'accesstab'}
+# Retrato dos eventos: parte -> permissão que enxerga.
+_EVENTOS_PARTES = {'natal': 'natal', 'caixa': 'natal', 'cupons': 'natal', 'sac': 'sac', 'promocoes': 'promo'}
+_INFO_MEMBRO = ('id', 'nome_loja', 'username', 'estoque_modo', 'status', 'desejado', 'online', 'processo_ativo',
+                'estado_processo', 'erro', 'expira_em', 'expira_texto', 'dias_restantes', 'apagar_em_texto',
+                'criado_texto', 'criado_em', 'servidor_em', 'suporte_url', 'foto_url')
+
+
+def _eq():
+    import equipe_filho
+    return equipe_filho
+
+
+def _bot_id_valido(valor):
+    bot_id = str(valor or '').strip().upper()
+    if not re.fullmatch(r'BF-[A-F0-9]{8}', bot_id):
+        raise ErroBotPai('Informe o ID do bot (ex.: BF-1A2B3C4D).')
+    return bot_id
+
+
+def _uid_equipe(valor):
+    uid = str(valor or '').strip()
+    if not uid.isdigit() or not 0 < int(uid) < 10 ** 13:
+        raise ErroBotPai('Informe o ID numérico do Telegram.')
+    return str(int(uid))
+
+
+def _item_membro(r):
+    try:
+        perms = [p for p in json.loads(r['permissoes_json'] or '[]') if p in _eq().CHAVES]
+    except ValueError:
+        perms = []
+    return {'id': int(r['user_id']), 'nome': r['nome'] or '', 'permissoes': [k for k in _eq().CHAVES if k in perms],
+            'criado_em': _data(r['criado_em']), 'atualizado_em': _data(r['atualizado_em'])}
+
+
+def _listar_equipe(con, bot_id):
+    linhas = con.execute('SELECT * FROM filho_equipe WHERE bot_id=?', (bot_id,)).fetchall()
+    return sorted((_item_membro(r) for r in linhas), key=lambda m: (m['nome'].lower(), m['id']))
+
+
+def _salvar_membro(con, row, user_id, nome=None, permissoes=None):
+    """Cadastra/atualiza (nome=None ou permissoes=None mantém o atual). Devolve (membro, é_novo)."""
+    uid = _uid_equipe(user_id)
+    if uid == str(row['dono_id']):
+        raise ErroBotPai('Esse ID é o dono do bot (já tem acesso completo).')
+    atual = con.execute('SELECT * FROM filho_equipe WHERE bot_id=? AND user_id=?', (row['id'], uid)).fetchone()
+    if atual is None:
+        total = con.execute('SELECT COUNT(*) FROM filho_equipe WHERE bot_id=?', (row['id'],)).fetchone()[0]
+        if total >= _eq().LIMITE_MEMBROS:
+            raise ErroBotPai(f'No máximo {_eq().LIMITE_MEMBROS} pessoas na equipe.')
+    try:
+        perms = _eq().limpar_perms(permissoes if permissoes is not None else
+                                   (json.loads(atual['permissoes_json'] or '[]') if atual else []))
+    except _eq().ErroEquipe as erro:
+        raise ErroBotPai(erro.msg, erro.status)
+    except ValueError:
+        perms = []
+    nome = re.sub(r'\s+', ' ', str(nome)).strip()[:60] if nome is not None else (atual['nome'] if atual else '')
+    agora = time.time()
+    con.execute('INSERT INTO filho_equipe (bot_id, user_id, nome, permissoes_json, criado_em, atualizado_em) '
+                'VALUES (?,?,?,?,?,?) ON CONFLICT(bot_id, user_id) DO UPDATE SET nome=excluded.nome, '
+                'permissoes_json=excluded.permissoes_json, atualizado_em=excluded.atualizado_em',
+                (row['id'], uid, nome or '', json.dumps(perms), agora, agora))
+    novo = con.execute('SELECT * FROM filho_equipe WHERE bot_id=? AND user_id=?', (row['id'], uid)).fetchone()
+    return _item_membro(novo), atual is None
+
+
+def _remover_membro(con, bot_id, user_id):
+    uid = _uid_equipe(user_id)
+    cur = con.execute('DELETE FROM filho_equipe WHERE bot_id=? AND user_id=?', (bot_id, uid))
+    con.execute('DELETE FROM filho_equipe_sessoes WHERE bot_id=? AND user_id=?', (bot_id, uid))
+    _codigos_equipe.pop((bot_id, uid), None)
+    return cur.rowcount > 0
+
+
+def _link_equipe(url_site, bot_id):
+    return f'{(url_site or "").rstrip("/")}/botpai#id={bot_id}&equipe=1'
+
+
+def _avisar_novo_membro(row, membro, url_site):
+    _avisar(row['token'], membro['id'],
+            f'🧑‍💼 Você foi adicionado à <b>equipe do painel</b> do bot <b>{escape(row["nome_loja"])}</b>.\n\n'
+            f'Para entrar: abra {_link_equipe(url_site, row["id"])}, toque em <b>Entrar como equipe</b>, '
+            'informe seu ID do Telegram e digite o código que este bot vai mandar aqui.\n\n'
+            'Você só vê as áreas que o dono liberou.')
+
+
+def _permissoes_publicas():
+    return [{'chave': k, 'rotulo': r, 'descricao': desc, 'sensivel': desc.startswith('⚠️')}
+            for k, r, desc in _eq().PERMISSOES]
+
+
+def _executar_op_equipe(con, row, d):
+    """op listar/salvar/remover. Devolve (resposta, membro_novo_ou_None)."""
+    op = str(d.get('op') or 'listar')
+    resposta, novo = {}, None
+    if op == 'salvar':
+        permissoes = d.get('permissoes') if 'permissoes' in d else None
+        membro, eh_novo = _salvar_membro(con, row, d.get('user_id'), d.get('nome') if 'nome' in d else None,
+                                         permissoes)
+        con.commit()
+        resposta['membro'] = membro
+        novo = membro if eh_novo else None
+    elif op == 'remover':
+        resposta['removido'] = _remover_membro(con, row['id'], d.get('user_id'))
+        con.commit()
+    elif op != 'listar':
+        raise ErroBotPai('Operação inválida.')
+    resposta.update(ok=True, membros=_listar_equipe(con, row['id']))
+    return resposta, novo
+
+
+def equipe_painel(d, ip, usuario_id=None, url_site=''):
+    """Aba Equipe e canais do painel: só o dono (chave do link ou sessão da loja do dono verificado)."""
+    with _lock:
+        con = _con()
+        try:
+            row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
+            resposta, novo = _executar_op_equipe(con, row, d)
+        finally:
+            con.close()
+    if novo:
+        _avisar_novo_membro(row, novo, url_site)
+    resposta.update(permissoes=_permissoes_publicas(), limite=_eq().LIMITE_MEMBROS,
+                    link=_link_equipe(url_site, row['id']), nunca=_eq().NUNCA_TEXTO)
+    return resposta
+
+
+def equipe_filho_api(d, url_site=''):
+    """Menu "Equipe do Painel Web" do /admin do bot filho. Autentica pela licença (segredo do filho) e só
+    o dono ou um admin completo da loja (config do Bot Pai) mexe."""
+    if not isinstance(d, dict):
+        raise ErroBotPai('Envie um objeto JSON.')
+    if not licenca(d).get('valido'):
+        raise ErroBotPai('Bot sem licença ativa.', 403)
+    usuario = str(d.get('usuario_id') or '').strip()
+    with _lock:
+        con = _con()
+        try:
+            row = con.execute('SELECT * FROM bots WHERE id=?', (str(d.get('bot_id')).strip().upper(),)).fetchone()
+            admins = [str(a) for a in json.loads(row['config_json'] or '{}').get('admins') or []]
+            if not usuario or (usuario != str(row['dono_id']) and usuario not in admins):
+                raise ErroBotPai('Só o dono ou um admin completo da loja mexe na equipe.', 403)
+            resposta, novo = _executar_op_equipe(con, row, d)
+        finally:
+            con.close()
+    if novo:
+        _avisar_novo_membro(row, novo, url_site)
+    resposta['link'] = _link_equipe(url_site, row['id'])
+    return resposta
+
+
+def _resolver_membro(con, bot_id, texto):
+    """ID numérico ou @usuário (procurado nos clientes do filho) -> linha da equipe, ou None."""
+    t = str(texto or '').strip().lstrip('@')
+    if not t or len(t) > 40:
+        raise ErroBotPai('Informe seu ID numérico ou @usuário do Telegram.')
+    uid = None
+    if t.isdigit():
+        uid = str(int(t))
+    else:
+        snap = con.execute('SELECT clientes_json FROM filho_snapshot WHERE bot_id=?', (bot_id,)).fetchone()
+        try:
+            lista = json.loads(snap['clientes_json']) if snap and snap['clientes_json'] else []
+        except ValueError:
+            lista = []
+        uid = next((str(c.get('id')) for c in lista if isinstance(c, dict)
+                    and str(c.get('username') or '').lower() == t.lower()), None)
+    if not uid:
+        return None
+    return con.execute('SELECT * FROM filho_equipe WHERE bot_id=? AND user_id=?', (bot_id, uid)).fetchone()
+
+
+def equipe_codigo(d, ip):
+    """Login da equipe: manda um código de 6 dígitos pelo bot do filho. Mesma resposta para quem não é membro."""
+    _limitar(f'equipe_codigo:{ip}', 8, 3600)
+    bot_id = _bot_id_valido(d.get('bot_id'))
+    con = _con()
+    try:
+        row = con.execute('SELECT * FROM bots WHERE id=?', (bot_id,)).fetchone()
+        membro = _resolver_membro(con, bot_id, d.get('usuario')) if row and not row['apagado_em'] else None
+    finally:
+        con.close()
+    if membro is None:
+        return {'ok': True}   # não revela quem é da equipe
+    chave, agora = (bot_id, membro['user_id']), time.time()
+    codigo = f'{secrets.randbelow(10 ** 6):06d}'
+    with _lock:
+        atual = _codigos_equipe.get(chave)
+        if atual and atual['exp'] - 540 > agora:   # no máx. 1 código por minuto
+            raise ErroBotPai('Código já enviado. Veja o chat do bot e aguarde 1 minuto para pedir outro.', 429)
+        _codigos_equipe[chave] = {'h': _sha(f'{bot_id}:{membro["user_id"]}:{codigo}'), 'exp': agora + 600, 'tent': 0}
+    texto = (f'🔐 <b>Código de acesso ao painel da equipe</b> do bot <b>{escape(row["nome_loja"])}</b>\n\n'
+             f'<code>{codigo}</code>\n\nVálido por 10 minutos. Se não foi você, ignore esta mensagem e '
+             '<b>não compartilhe</b> o código com ninguém.')
+    if not _enviar_telegram(row['token'], int(membro['user_id']), texto):
+        with _lock:
+            _codigos_equipe.pop(chave, None)
+        raise ErroBotPai(f'Não conseguimos falar com você pelo bot @{row["username"]}. Abra esse bot no Telegram, '
+                         'envie /start e tente de novo.', 400)
+    return {'ok': True}
+
+
+def equipe_entrar(d, ip):
+    _limitar(f'equipe_entrar:{ip}', 30, 600)
+    bot_id = _bot_id_valido(d.get('bot_id'))
+    codigo = re.sub(r'\D', '', str(d.get('codigo') or ''))
+    with _lock:
+        con = _con()
+        try:
+            membro = _resolver_membro(con, bot_id, d.get('usuario'))
+            chave = (bot_id, membro['user_id']) if membro else None
+            pedido = _codigos_equipe.get(chave) if chave else None
+            if not pedido or pedido['exp'] < time.time():
+                raise ErroBotPai('Código expirado. Peça um novo.', 400)
+            pedido['tent'] += 1
+            if pedido['tent'] > 5:
+                _codigos_equipe.pop(chave, None)
+                raise ErroBotPai('Muitas tentativas erradas. Peça um novo código.', 429)
+            if len(codigo) != 6 or not _iguais(pedido['h'], _sha(f'{bot_id}:{membro["user_id"]}:{codigo}')):
+                raise ErroBotPai('Código incorreto.', 400)
+            _codigos_equipe.pop(chave, None)
+            token, agora = secrets.token_urlsafe(32), time.time()
+            con.execute('DELETE FROM filho_equipe_sessoes WHERE expira_em<?', (agora,))
+            con.execute('INSERT INTO filho_equipe_sessoes (hash, bot_id, user_id, criado_em, expira_em) '
+                        'VALUES (?,?,?,?,?)', (_sha(token), bot_id, membro['user_id'], agora, agora + EQUIPE_SESSAO_SEG))
+            con.execute('DELETE FROM filho_equipe_sessoes WHERE bot_id=? AND user_id=? AND hash NOT IN ('
+                        'SELECT hash FROM filho_equipe_sessoes WHERE bot_id=? AND user_id=? '
+                        'ORDER BY criado_em DESC LIMIT ?)',
+                        (bot_id, membro['user_id'], bot_id, membro['user_id'], EQUIPE_SESSOES_POR_MEMBRO))
+            con.commit()
+            item = _item_membro(membro)
+        finally:
+            con.close()
+    return {'ok': True, 'bot_id': bot_id, 'equipe_sessao': token, 'nome': item['nome'],
+            'permissoes': item['permissoes'], 'expira_em': agora + EQUIPE_SESSAO_SEG}
+
+
+def equipe_sair(d, ip):
+    token = str(d.get('equipe_sessao') or '')
+    if token:
+        with _lock:
+            con = _con()
+            try:
+                con.execute('DELETE FROM filho_equipe_sessoes WHERE hash=?', (_sha(token),))
+                con.commit()
+            finally:
+                con.close()
+    return {'ok': True}
+
+
+def _membro_da_sessao(con, d, ip):
+    bot_id = str(d.get('bot_id') or '').strip().upper()
+    token = str(d.get('equipe_sessao') or '')
+    r = None
+    if len(token) >= 20:
+        r = con.execute('SELECT e.* FROM filho_equipe_sessoes s JOIN filho_equipe e ON e.bot_id=s.bot_id '
+                        'AND e.user_id=s.user_id JOIN bots b ON b.id=s.bot_id WHERE s.hash=? AND s.bot_id=? '
+                        'AND s.expira_em>? AND b.apagado_em IS NULL', (_sha(token), bot_id, time.time())).fetchone()
+    if r is None:
+        _limitar(f'painel_erro:{ip}', 15, 600)
+        raise ErroBotPai('Sua sessão da equipe expirou ou você não está mais na equipe. Entre de novo.', 401)
+    item = _item_membro(r)
+    return {'bot_id': bot_id, 'user_id': item['id'], 'nome': item['nome'], 'permissoes': set(item['permissoes'])}
+
+
+def _permitido_membro(rota, d, perms):
+    """Default negar: só o que está mapeado aqui passa para membro da equipe."""
+    if rota == 'painel':
+        return True   # a resposta é recortada em _info_membro
+    if rota == 'clientes':
+        return 'clients' in perms
+    if rota == 'comandos':
+        return bool(perms & {'clients', 'messages'})
+    if rota == 'eventos':
+        return bool(perms & {'natal', 'sac', 'promo'})
+    if rota == 'comando':
+        tipo = d.get('tipo')
+        if tipo == 'evento':
+            acao = d.get('acao')
+            if acao == 'config':
+                dados = d.get('dados')
+                return (isinstance(dados, dict) and bool(dados)
+                        and all(_EVENTO_CONFIG_PERM.get(k) in perms for k in dados))
+            return isinstance(acao, str) and _EVENTO_PERM.get(acao) in perms
+        precisa = _COMANDO_PERM.get(tipo) if isinstance(tipo, str) else None
+        return bool(precisa) and any(p in perms for p in precisa)
+    if rota == 'editar':
+        extras = [k for k in d if k not in _CAMPOS_AUTH]
+        if not extras:
+            return False
+        for k in extras:
+            if k == 'config':
+                config = d['config']
+                if not isinstance(config, dict) or not config:
+                    return False
+                if not all(_EDITAR_CONFIG_PERM.get(c) in perms for c in config):
+                    return False
+            elif _EDITAR_TOPO_PERM.get(k) not in perms:
+                return False
+        return True
+    return False
+
+
+def _info_membro(info, membro):
+    perms = membro['permissoes']
+    out = {k: info.get(k) for k in _INFO_MEMBRO}
+    out['dono_id'] = ''
+    out['dono_verificado'] = True   # o card de vincular o dono é só do dono
+    out['hospedagem'] = 'gerenciada'
+    out['clientes_resumo'] = info.get('clientes_resumo') if perms & {'overview', 'clients'} else None
+    config = info.get('config') or {}
+    visivel = {k: v for k, v in config.items() if _EDITAR_CONFIG_PERM.get(k) in perms}
+    if perms & {'welcome', 'accesstab'} and 'canal_vendas' in config:
+        visivel['canal_vendas'] = config['canal_vendas']
+    out['config'] = visivel
+    out.update(gateways=[], pagador=None, pagador_padrao=False, credenciais_configuradas={},
+               papel='equipe', equipe={'user_id': membro['user_id'], 'nome': membro['nome'],
+                                       'permissoes': [k for k in _eq().CHAVES if k in perms]})
+    return out
+
+
+def _acoes_evento(ids):
+    if not ids:
+        return {}
+    con = _con()
+    try:
+        marcas = ','.join('?' * len(ids))
+        return {r['id']: (json.loads(r['dados_json'] or '{}') or {}).get('acao')
+                for r in con.execute(f'SELECT id, dados_json FROM filho_comandos WHERE id IN ({marcas})', list(ids))}
+    finally:
+        con.close()
+
+
+def _evento_visivel(acao, perms):
+    return acao == 'config' or _EVENTO_PERM.get(acao) in perms
+
+
+def _filtrar_para_membro(rota, resposta, membro):
+    perms = membro['permissoes']
+    if rota in ('painel', 'editar'):
+        return _info_membro(resposta, membro)
+    if rota == 'comandos':
+        resposta['comandos'] = [c for c in resposta.get('comandos') or []
+                                if c['tipo'] != 'evento' and any(p in perms for p in _COMANDO_PERM.get(c['tipo'], ()))]
+    if rota == 'eventos':
+        retrato = resposta.get('eventos')
+        if isinstance(retrato, dict):
+            resposta['eventos'] = {k: v for k, v in retrato.items()
+                                   if k == 'config' or _EVENTOS_PARTES.get(k) in perms}
+        acoes = _acoes_evento([c['id'] for c in resposta.get('comandos') or []])
+        resposta['comandos'] = [c for c in resposta.get('comandos') or [] if _evento_visivel(acoes.get(c['id']), perms)]
+    return resposta
+
+
+def _tratar_membro(rota, d, ip, painel_rotas):
+    con = _con()
+    try:
+        membro = _membro_da_sessao(con, d, ip)
+    finally:
+        con.close()
+    funcao = painel_rotas.get(rota)
+    if funcao is None or not _permitido_membro(rota, d, membro['permissoes']):
+        raise ErroBotPai(_NEGADO_EQUIPE, 403)
+    if rota == 'comando' and d.get('tipo') in ('saldo', 'banir', 'desbanir') \
+            and str(d.get('user_id') or '').strip() == str(membro['user_id']):
+        raise ErroBotPai('Membros da equipe não podem alterar a própria conta. Peça ao dono do bot.', 403)
+    d = {k: v for k, v in d.items() if k != 'chave'}
+    marca = _membro_ctx.set(membro)
+    try:
+        resposta = funcao(d, ip, usuario_id=None)
+    finally:
+        _membro_ctx.reset(marca)
+    return _filtrar_para_membro(rota, resposta, membro)
+
+
 def tratar(rota, d, ip, url_site, usuario_id=None):
     """Ponto de entrada das rotas /api/botpai/* (chamado pelo webapp.py).
 
     usuario_id = conta logada na loja principal (initData/sessão), ou None. As rotas do painel
     aceitam a chave do link OU essa sessão quando ela é do dono já verificado do bot."""
     acao_rota = rota.rsplit('/', 1)[-1]
+    equipe_login = {'equipe-codigo': equipe_codigo, 'equipe-entrar': equipe_entrar, 'equipe-sair': equipe_sair}
+    if acao_rota in equipe_login:
+        return equipe_login[acao_rota](d, ip)
+    if acao_rota == 'equipe-filho':
+        _limitar(f'equipe_filho:{ip}:{str(d.get("bot_id"))[:20]}', 30, 60)
+        return equipe_filho_api(d, url_site)
+    painel_rotas = {'vincular-codigo': vincular_codigo, 'vincular-confirmar': vincular_confirmar,
+                    'painel': painel, 'acao': acao, 'editar': editar, 'renovar': renovar,
+                    'clientes': clientes, 'comando': comando, 'comandos': comandos, 'eventos': eventos}
+    if 'equipe_sessao' in d:
+        # Membro da equipe do filho: só as rotas/ações mapeadas para as permissões dele.
+        return _tratar_membro(acao_rota, d, ip, painel_rotas)
+    if acao_rota == 'equipe':
+        return equipe_painel(d, ip, usuario_id, url_site)
     if acao_rota == 'resgatar':
         return resgatar(d, ip, url_site, usuario_id)
     if acao_rota == 'vincular-dono':
         return vincular_dono(d, ip, usuario_id)
-    painel_rotas = {'vincular-codigo': vincular_codigo, 'vincular-confirmar': vincular_confirmar,
-                    'painel': painel, 'acao': acao, 'editar': editar, 'renovar': renovar,
-                    'clientes': clientes, 'comando': comando, 'comandos': comandos, 'eventos': eventos}
     if acao_rota in painel_rotas:
         return painel_rotas[acao_rota](d, ip, usuario_id=usuario_id)
     if acao_rota == 'runner':
