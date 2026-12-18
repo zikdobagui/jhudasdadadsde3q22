@@ -2168,6 +2168,39 @@ class _H(BaseHTTPRequestHandler):
                 out = _gift(u, d.get('codigo'))
             elif rota == '/api/ranking':
                 out = _ranking()
+            elif rota == '/api/cupom/validar':
+                import coupons
+                token = d.get('token', '')
+                codigo = d.get('codigo', '')
+
+                # Busca user_id do token checkout
+                user_id = None
+                try:
+                    import pix_checkout
+                    data = pix_checkout.publico(token)
+                    if data:
+                        user_id = data.get('uid')
+                except Exception:
+                    pass
+
+                if not user_id:
+                    try:
+                        import virtualpay
+                        db = virtualpay._db().__enter__()
+                        row = db.execute('SELECT uid FROM checkouts WHERE token=?', (token,)).fetchone()
+                        if row:
+                            user_id = row[0]
+                        db.close()
+                    except Exception:
+                        pass
+
+                if not user_id:
+                    raise Erro('Token de pagamento inválido.', 400)
+
+                resultado = coupons.validar_cupom(codigo, user_id)
+                if not resultado['valido']:
+                    raise Erro(resultado['mensagem'], 400)
+                out = {'desconto': resultado['desconto']}
             elif rota.startswith('/api/ent/'):
                 import webapp_entretenimento as went
                 _iv = went.intervalo(rota)

@@ -63,12 +63,24 @@ footer{text-align:center;color:#8fa3b5;font-size:13px;margin-top:16px}
 <p id="estado" role="status" aria-live="polite">Carregando pagamento...</p>
 <section id="sucesso" hidden><div class="icone" aria-hidden="true">🎁</div><h2>Pagamento confirmado!</h2><p>Seu saldo já foi atualizado no bot. Boas festas!</p></section>
 <nav id="metodos" aria-label="Forma de pagamento" hidden><button id="escolher-pix" type="button" class="secondary">Pagar com Pix</button><button id="escolher-cartao" type="button" class="secondary">Pagar com cartão de crédito</button></nav>
-<section id="pix" hidden>
-<div class="qr-card"><img id="qr" alt="QR Code para pagar com Pix" width="290" height="290"></div>
-<p class="dica">Abra o app do banco › Pix › Ler QR Code<br>ou copie o código abaixo e use “Pix copia e cola”.</p>
-<label for="copia">Código Pix copia e cola</label><textarea id="copia" readonly rows="4"></textarea>
-<button id="copiar" type="button">Copiar codigo Pix</button>
-<p class="small dica">A confirmação é automática. Pode deixar esta tela aberta.</p>
+<section id=”pix” hidden>
+<div class=”qr-card”><img id=”qr” alt=”QR Code para pagar com Pix” width=”290” height=”290”></div>
+<p class=”dica”>Abra o app do banco › Pix › Ler QR Code<br>ou copie o código abaixo e use “Pix copia e cola”.</p>
+<fieldset>
+<legend>Cupom (opcional)</legend>
+<label for=”cupom-codigo”>Tem um cupom? Cole aqui:</label>
+<div style=”display: flex; gap: 8px; margin: 8px 0;”>
+<input id=”cupom-codigo” placeholder=”Cole seu cupom” style=”flex: 1;”>
+<button id=”aplicar-cupom” type=”button” class=”secondary” style=”width: auto; margin-top: 0; padding: 12px 16px;”>Aplicar</button>
+</div>
+<p id=”cupom-resultado” class=”small” style=”margin: 8px 0;”></p>
+<div id=”cupom-info” hidden style=”background: rgba(57, 255, 140, 0.1); border-left: 3px solid #39ff8c; padding: 8px; margin: 8px 0; border-radius: 4px;”>
+<p style=”margin: 0; font-size: 14px; color: var(--verde);”>✓ Cupom aplicado! Desconto de <span id=”desconto-valor”>R$ 0,00</span></p>
+</div>
+</fieldset>
+<label for=”copia”>Código Pix copia e cola</label><textarea id=”copia” readonly rows=”4”></textarea>
+<button id=”copiar” type=”button”>Copiar codigo Pix</button>
+<p class=”small dica”>A confirmação é automática. Pode deixar esta tela aberta.</p>
 </section>
 <form id="cartao" hidden autocomplete="off"><fieldset><legend>Dados do titular</legend>
 <label for="name">Nome completo</label><input id="name" name="name" minlength="3" maxlength="150" required>
@@ -93,7 +105,7 @@ footer{text-align:center;color:#8fa3b5;font-size:13px;margin-top:16px}
 const token=location.pathname.split('/').pop();
 const $=id=>document.getElementById(id);
 const estado=$('estado'),pix=$('pix'),copia=$('copia'),cartao=$('cartao'),metodos=$('metodos'),enviar=$('enviar-cartao'),tempo=$('tempo'),aguardando=$('aguardando');
-let terminou=false,bloqueado=false,enviando=false,metodo=null,temCartao=false,fim=null,relogio=null;
+let terminou=false,bloqueado=false,enviando=false,metodo=null,temCartao=false,fim=null,relogio=null,cupomAplicado=null,desconto=0;
 function ocultar(){pix.hidden=true;cartao.hidden=true;metodos.hidden=true;aguardando.hidden=true;tempo.textContent='';if(relogio){clearInterval(relogio);relogio=null;}}
 function escolher(value){if(bloqueado||terminou||enviando)return;metodo=value;pix.hidden=value!=='pix';cartao.hidden=value!=='cartao';}
 $('escolher-pix').onclick=()=>escolher('pix');
@@ -145,5 +157,13 @@ cartao.onsubmit=async(event)=>{
  finally{dados=null;cartao.reset();enviando=false;enviar.disabled=false;}
 };
 $('copiar').onclick=async()=>{try{await navigator.clipboard.writeText(copia.value);estado.textContent='Código copiado! Cole no aplicativo do banco.';}catch(e){copia.focus();copia.select();try{document.execCommand('copy');estado.textContent='Código copiado! Cole no aplicativo do banco.';}catch(_){estado.textContent='Selecione e copie o código acima.';}}};
+async function aplicarCupom(){const codigo=($('cupom-codigo').value||'').trim();if(!codigo){$('cupom-resultado').textContent='Digite um cupom.';return;}
+$('cupom-resultado').textContent='Validando...';
+try{const r=await fetch('/api/cupom/validar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,codigo})});const d=await r.json();
+if(r.ok){cupomAplicado=codigo;desconto=d.desconto;$('cupom-info').hidden=false;$('desconto-valor').textContent=Number(d.desconto).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});$('cupom-resultado').textContent='✓ Cupom válido!';}
+else{$('cupom-resultado').textContent=d.erro||'Cupom inválido.';}
+}catch(e){$('cupom-resultado').textContent='Erro ao validar cupom.';}
+}
+$('aplicar-cupom').onclick=aplicarCupom;
 atualizar();
 </script></body></html>

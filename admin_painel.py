@@ -1075,6 +1075,52 @@ def _eventos_acao(u, d):
     return r if isinstance(r, dict) else {'ok': True}
 
 
+def _cupom_criar(u, d):
+    import coupons
+    codigo = str(d.get('codigo') or '').strip().upper()
+    valor = float(d.get('valor') or 0)
+    descricao = str(d.get('descricao') or '').strip()[:300]
+    dias_validade = int(d.get('dias_validade') or 30)
+
+    if not codigo or len(codigo) > 100:
+        raise ErroAdmin('Código do cupom inválido (máx 100 caracteres).')
+    if valor <= 0:
+        raise ErroAdmin('Valor do desconto deve ser maior que zero.')
+
+    try:
+        resultado = coupons.criar_cupom(
+            codigo=codigo,
+            valor_desconto=valor,
+            descricao=descricao,
+            dias_validade=dias_validade
+        )
+        _registrar(u, 'cupom_criar', f'Cupom {codigo} - R$ {valor:.2f}')
+        return resultado
+    except ValueError as e:
+        raise ErroAdmin(str(e), 400)
+
+
+def _cupom_remover(u, d):
+    import coupons
+    codigo = str(d.get('codigo') or '').strip().upper()
+
+    if not codigo:
+        raise ErroAdmin('Código do cupom não informado.')
+
+    try:
+        with coupons._lock:
+            c = coupons._con()
+            cur = c.execute('UPDATE coupons SET ativo=0 WHERE codigo=?', (codigo,))
+            c.commit()
+            if cur.rowcount == 0:
+                raise ErroAdmin('Cupom não encontrado.')
+            c.close()
+        _registrar(u, 'cupom_remover', f'Cupom {codigo}')
+        return {'ok': True}
+    except Exception as e:
+        raise ErroAdmin(f'Erro ao remover cupom: {str(e)}', 500)
+
+
 def tratar(G, cfg, wb, rota, d, u):
     """Chamado pelo webapp para /api/admin/*. Só admins chegam aqui."""
     r = rota[len('/api/admin/'):]
@@ -1156,6 +1202,21 @@ def tratar(G, cfg, wb, rota, d, u):
                 'integracao_estoque': _integracao_estoque_estado()}
     if r == 'config/manutencao':
         return _manutencao_definir(u, bool(d.get('on')))
+    if r in ('promocoes/estado', 'promocoes/salvar'):
+        import promocoes_automaticas as promocoes
+        try:
+            if r == 'promocoes/estado':
+                return promocoes.estado()
+            campos = ('ativo', 'texto', 'intervalo_min_minutos', 'intervalo_max_minutos',
+                      'limite_diario', 'intervalo_cliente_horas', 'hora_inicio', 'hora_fim')
+            resultado = promocoes.salvar_config({k: d[k] for k in campos if k in d})
+            config = resultado.get('config') or {}
+            _registrar(u, 'promocoes_automaticas_salvar',
+                       f'ativo={bool(config.get("ativo"))} limite_diario={config.get("limite_diario", "")} '
+                       f'intervalo_cliente_horas={config.get("intervalo_cliente_horas", "")}')
+            return resultado
+        except ValueError as erro:
+            raise ErroAdmin(str(erro))
     if r == 'integracao_estoque/salvar':
         return _integracao_estoque_salvar(u, d)
     if r == 'integracao_estoque/desconectar':
@@ -1196,4 +1257,13 @@ def tratar(G, cfg, wb, rota, d, u):
         return _eventos_estado()
     if r == 'eventos/acao':
         return _eventos_acao(u, d)
+    if r == 'cupons/listar':
+        import coupons
+        return {'cupons': coupons.listar_cupons()}
+    if r == 'cupons/criar':
+        import coupons
+        return _cupom_criar(u, d)
+    if r == 'cupons/remover':
+        import coupons
+        return _cupom_remover(u, d)
     raise ErroAdmin('Rota inexistente.', 404)
