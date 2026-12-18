@@ -536,6 +536,7 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
       <button class="navitem" type="button" data-tab="messages"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><span>Mensagens</span></button>
       <button class="navitem" type="button" data-tab="natal"><span class="emo" aria-hidden="true">🎄</span><span>Natal</span><span class="nbadge" id="navNatalN" aria-label="pedidos pendentes"></span></button>
       <button class="navitem" type="button" data-tab="sac"><span class="emo" aria-hidden="true">💬</span><span>SAC</span><span class="nbadge" id="navSacN" aria-label="mensagens em aberto"></span></button>
+      <button class="navitem" type="button" data-tab="promo"><span class="emo" aria-hidden="true">📣</span><span>Promoções automáticas</span></button>
       <button class="navitem" type="button" data-tab="store"><svg class="i" aria-hidden="true"><use href="#i-store"/></svg><span>Loja</span></button>
       <button class="navitem" type="button" data-tab="teamtab"><svg class="i" aria-hidden="true"><use href="#i-mega"/></svg><span>Equipe e canais</span></button>
       <button class="navitem" type="button" data-tab="welcome"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>Boas-vindas</span></button>
@@ -865,6 +866,40 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
         </div>
 
         <!-- Loja -->
+        <div class="pane" data-pane="promo">
+          <div class="phead"><div><div class="eyebrow">Vendas</div><h1>📣 Promoções automáticas</h1><p>Mantém o bot ativo falando com os clientes: de tempos em tempos o bot sorteia <b>um</b> cliente e manda para ele uma mensagem de promoção (ex.: “Que tal comprar um produto hoje?”). Não é transmissão em massa e não faz spam.</p></div><div class="evbar" data-evbar></div></div>
+          <div data-evoffline class="callout warn hide" style="margin:0 0 18px"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><div><b>Seu bot está offline.</b> O que você salvar fica na fila e é aplicado quando ele voltar.</div></div>
+          <div data-evpend></div>
+          <div data-evempty class="empty hide"></div>
+          <div data-evbody class="hide">
+            <div class="card">
+              <div class="cardhead"><div><div class="ttl"><span class="emo" aria-hidden="true">🧭</span><h2>Como gerenciar</h2></div></div></div>
+              <ol style="margin:0;padding-left:20px;line-height:1.7">
+                <li><b>Escreva as mensagens</b>: uma por linha. A cada envio o bot sorteia uma linha diferente. Use <code>{nome}</code> para o nome do cliente.</li>
+                <li><b>Ajuste a frequência</b>: intervalo entre envios, limite por dia, horário e a pausa mínima para o mesmo cliente (padrão: 72 horas).</li>
+                <li><b>Ligue a chave</b>: começa desligado. Ao ligar, o primeiro envio é agendado (não sai na hora).</li>
+              </ol>
+              <p class="mut" style="margin:10px 0 0;font-size:13px">Cada mensagem traz o botão “Parar promoções”; o cliente também pode usar /pararpromocoes. Banidos e quem bloqueou o bot nunca recebem.</p>
+            </div>
+            <div class="card" style="margin-top:18px">
+              <div class="cardhead"><div><div class="ttl"><span class="emo" aria-hidden="true">📣</span><h2>Programação</h2></div><p id="prStatus">—</p></div><label class="toggle"><input type="checkbox" id="prAtivo"><span></span><b id="prAtivoText">Desligadas</b></label></div>
+              <label for="prTexto">Mensagens (uma por linha — o bot sorteia uma a cada envio)</label>
+              <textarea id="prTexto" rows="8" style="min-height:170px" placeholder="🛍️ Que tal comprar um produto hoje, {nome}?&#10;🔥 Ofertas da semana no ar!"></textarea>
+              <p class="dlgcount" id="prCount"></p>
+              <div class="evgrid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
+                <div><label for="prMin">Intervalo mínimo (min)</label><input id="prMin" type="number" min="15" max="1440" step="1"></div>
+                <div><label for="prMax">Intervalo máximo (min)</label><input id="prMax" type="number" min="15" max="1440" step="1"></div>
+                <div><label for="prLimite">Limite de envios por dia</label><input id="prLimite" type="number" min="1" max="100" step="1"></div>
+                <div><label for="prPausa">Pausa p/ o mesmo cliente (h)</label><input id="prPausa" type="number" min="24" max="720" step="1"></div>
+                <div><label for="prInicio">Início (hora de Brasília)</label><input id="prInicio" type="number" min="0" max="23" step="1"></div>
+                <div><label for="prFim">Fim (hora de Brasília)</label><input id="prFim" type="number" min="0" max="23" step="1"></div>
+              </div>
+              <div class="formactions"><button type="button" class="btn primary" id="prSalvar">💾 Salvar programação</button></div>
+              <label style="margin-top:16px">Prévia das mensagens sorteadas</label>
+              <div id="prPrevia" style="white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line,#333);border-radius:12px;padding:14px;line-height:1.55"></div>
+            </div>
+          </div>
+        </div>
         <div class="pane" data-pane="store">
           <div class="phead"><div><div class="eyebrow">Configuração</div><h1>Loja</h1><p>Nome, dono, hospedagem e aparência do seu bot.</p></div></div>
           <form id="settings" class="card">
@@ -1277,7 +1312,7 @@ function showTab(name){
   if(info){
     if(name==='clients'){loadClientes(!!cli.data);loadComandos();}
     if(name==='messages')loadComandos();
-    if(name==='natal'||name==='sac'){renderEventos();evTick();}
+    if(name==='natal'||name==='sac'||name==='promo'){renderEventos();evTick();}
   }
 }
 document.querySelectorAll('#nav [data-tab]').forEach(b=>b.onclick=()=>{showTab(b.dataset.tab);if(window.scrollY>200)window.scrollTo({top:0});});
@@ -1423,11 +1458,11 @@ async function loadComandos(){
 $('cmdReload').onclick=loadComandos;
 
 /* ---------- eventos: Natal, caixa surpresa e SAC (comando 'evento' + retrato do bot) ---------- */
-const ev={data:null,ts:null,online:false,comandos:[],pend:{},known:{},loaded:false,loading:false,err:'',timer:null,dirty:{natal:false,caixa:false},limite:{natal:30,sac:30}};
+const ev={data:null,ts:null,online:false,comandos:[],pend:{},known:{},loaded:false,loading:false,err:'',timer:null,dirty:{natal:false,caixa:false,promo:false},limite:{natal:30,sac:30}};
 const NATAL_PADRAO='🎄 <b>O Natal chegou!</b>\n\nEste ano o Papai Noel passa por aqui também. 🎅\nToque no botão abaixo e conte o que você gostaria de ganhar: vamos escolher alguns pedidos para realizar! 🎁\n\n✨ Boas festas e obrigado por estar com a gente!';
 const PREMIO={saldo:['💰','Saldo'],gift:['🎟️','Gift card'],cupom:['🏷️','Cupom'],desconto:['💸','Desconto'],produto:['📦','Produto']};
 const ABERTO=s=>s==='pendente'||s==='enviado';
-function evOn(){return currentTab==='natal'||currentTab==='sac';}
+function evOn(){return currentTab==='natal'||currentTab==='sac'||currentTab==='promo';}
 function evActive(){return !!info&&!document.hidden&&evOn()&&!$('panel').classList.contains('hide');}
 function ago(v){const t=toTs(v);if(t==null)return null;const s=Math.max(0,Math.round((now()-t)/1000));if(s<45)return '';const m=Math.round(s/60);if(m<60)return m+' min';const h=Math.round(m/60);if(h<24)return h+' h';const d=Math.round(h/24);return d+(d>1?' dias':' dia');}
 function evAge(){if(!ev.ts)return 'Ainda sem dados do bot';const a=ago(ev.ts);return a?'Dados de '+a+' atrás':'Dados atualizados agora';}
@@ -1506,7 +1541,7 @@ function renderEventos(){
   const n=ev.data?.natal?.contagem?.pendente,s=ev.data?.sac?.contagem?.aberto;
   $('navNatalN').textContent=n>0?(n>99?'99+':String(n)):'';$('navSacN').textContent=s>0?(s>99?'99+':String(s)):'';
   if(!tem)return;
-  try{renderNatal();renderCaixa();renderCupons();renderSac();}catch(e){console.error(e);}
+  try{renderNatal();renderCaixa();renderCupons();renderSac();renderPromo();}catch(e){console.error(e);}
 }
 function evEmptyHtml(){
   let t,p;
@@ -1641,6 +1676,41 @@ $('evPedidos').addEventListener('click',async e=>{
     }
   }catch(err){message(err.message,true);}
 });
+
+/* promoções automáticas (promocoes_automaticas.py do filho) */
+const PR_CAMPOS=[['prMin','intervalo_min_minutos',30],['prMax','intervalo_max_minutos',90],['prLimite','limite_diario',20],['prPausa','intervalo_cliente_horas',72],['prInicio','hora_inicio',9],['prFim','hora_fim',20]];
+function prLinhas(){return $('prTexto').value.split('\n').map(l=>l.trim()).filter(Boolean);}
+function prPrevia(){
+  const l=prLinhas(),longa=l.some(x=>x.length>1500);
+  $('prCount').textContent=l.length+(l.length===1?' mensagem':' mensagens')+' (máx. 50, até 1500 caracteres cada)'+(longa?' — uma linha passou de 1500!':'');
+  $('prPrevia').textContent=l.length?l.map((x,i)=>(i+1)+'. '+x.replace(/\{nome\}/g,'Cliente')).join('\n\n'):'Escreva uma mensagem para ver a prévia.';
+}
+function renderPromo(){
+  const pd=ev.data&&ev.data.promocoes,body=$('prSalvar').closest('[data-evbody]');
+  if(!pd){$('prStatus').textContent='Reinicie o bot pela Visão geral para ativar as promoções nesta versão.';$('prAtivo').disabled=true;$('prSalvar').disabled=true;return;}
+  $('prSalvar').disabled=evPendKey('promo:salvar');
+  const cf=pd.config||{},st=pd.status||{};
+  const on=setToggle('prAtivo',cf.ativo,'cfg:promo_ativo');$('prAtivoText').textContent=on?'Ligadas':'Desligadas';
+  if(!ev.dirty.promo&&!body.contains(document.activeElement)){$('prTexto').value=cf.texto||'';PR_CAMPOS.forEach(([id,k,pad])=>{$(id).value=cf[k]??pad;});prPrevia();}
+  const prox=Number(st.proximo_envio)>0?new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(st.proximo_envio*1000)):'';
+  $('prStatus').textContent=(cf.ativo?(prox?'Próximo envio: '+prox+' · ':'Agendando o próximo envio · '):'Desligadas · ')+int(st.enviados_hoje||0)+' enviadas hoje · '+int(st.optouts||0)+' clientes pediram para parar';
+}
+$('prTexto').addEventListener('input',()=>{ev.dirty.promo=true;prPrevia();});
+PR_CAMPOS.forEach(([id])=>$(id).addEventListener('input',()=>{ev.dirty.promo=true;}));
+$('prSalvar').onclick=async()=>{
+  const l=prLinhas();
+  if(!l.length)return message('Escreva pelo menos uma mensagem.',true);
+  if(l.length>50)return message('Use no máximo 50 mensagens (uma por linha).',true);
+  if(l.some(x=>x.length>1500))return message('Cada mensagem (cada linha) deve ter até 1500 caracteres.',true);
+  const dados={texto:l.join('\n')};
+  for(const [id,k] of PR_CAMPOS){const n=Number($(id).value);if(!Number.isInteger(n))return message('Preencha os intervalos e horários com números inteiros.',true);dados[k]=n;}
+  if(dados.intervalo_min_minutos>dados.intervalo_max_minutos)return message('O intervalo mínimo não pode ser maior que o máximo.',true);
+  if(dados.hora_inicio>=dados.hora_fim)return message('O horário final deve ser maior que o inicial.',true);
+  const b=$('prSalvar');b.disabled=true;
+  try{await sendEvento('promocoes_salvar',dados,{key:'promo:salvar',label:'Salvar promoções automáticas',ok:()=>{ev.dirty.promo=false;return 'Programação das promoções salva.';}});}
+  catch(e){message(e.message,true);b.disabled=false;}
+};
+$('prAtivo').addEventListener('change',async()=>{const el=$('prAtivo'),v=el.checked;$('prAtivoText').textContent=v?'Ligadas':'Desligadas';try{await sendEvento('promocoes_salvar',{ativo:v},{key:'cfg:promo_ativo',label:v?'Ligar promoções automáticas':'Desligar promoções automáticas',ok:()=>v?'Promoções automáticas ligadas. O primeiro envio será agendado.':'Promoções automáticas desligadas.'});}catch(e){el.checked=!v;message(e.message,true);}renderEventos();});
 
 /* cupons de desconto (coupons.py do filho) */
 function renderCupons(){

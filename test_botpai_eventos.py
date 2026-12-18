@@ -197,7 +197,11 @@ class WorkerEventosTests(unittest.TestCase):
         self.post.return_value = self.resposta([
             {'id': 1, 'tipo': 'evento', 'dados': {'acao': 'natal_anunciar', 'dados': {'texto': 'Oi'}}}])
         self.assertEqual(self.sinc.ciclo(), 1)  # o retrato novo sobe já no próximo ciclo
-        self.assertEqual(self.corpo()['eventos'], self.estado)  # primeiro ciclo sempre manda
+        eventos = dict(self.corpo()['eventos'])  # primeiro ciclo sempre manda
+        self.assertIn('cupons', eventos)       # cupons e promoções do filho sobem junto
+        self.assertIn('promocoes', eventos)
+        eventos.pop('cupons'); eventos.pop('promocoes')
+        self.assertEqual(eventos, self.estado)
         self.fake.acao.assert_called_once_with('natal_anunciar', {'texto': 'Oi'}, autor='painel')
         self.assertEqual(self.sinc.resultados, [{'id': 1, 'status': 'feito', 'resultado': {'ok': True, 'total': 12}}])
         self.post.return_value = self.resposta()

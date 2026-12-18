@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 import pytz
 
 import coupons
+import promocoes_automaticas
 
 ROTA = '/api/botpai/filho-sync'
 INTERVALO_PADRAO = 15
@@ -36,6 +37,18 @@ def _cupons_painel():
     except Exception as erro:
         _log(f'falha ao ler os cupons ({type(erro).__name__}).')
         return []
+
+
+def _promocoes_painel():
+    try:
+        return promocoes_automaticas.estado()
+    except Exception as erro:
+        _log(f'falha ao ler as promoções automáticas ({type(erro).__name__}).')
+        return None
+
+
+CAMPOS_PROMOCOES = ('ativo', 'texto', 'intervalo_min_minutos', 'intervalo_max_minutos',
+                    'limite_diario', 'intervalo_cliente_horas', 'hora_inicio', 'hora_fim')
 
 
 def _log(texto):
@@ -201,10 +214,12 @@ class Sincronizador:
         try:
             estado = mod.estado()
             estado['cupons'] = _cupons_painel()
+            estado['promocoes'] = _promocoes_painel()
             texto = json.dumps(estado, ensure_ascii=False, sort_keys=True, default=str)
             if len(texto.encode('utf-8')) > EVENTOS_MAX_BYTES:
                 estado = mod.estado(limite=50)
                 estado['cupons'] = _cupons_painel()[:50]
+                estado['promocoes'] = _promocoes_painel()
                 texto = json.dumps(estado, ensure_ascii=False, sort_keys=True, default=str)
                 if len(texto.encode('utf-8')) > EVENTOS_MAX_BYTES:
                     return None
@@ -224,6 +239,8 @@ class Sincronizador:
         params = dados.get('dados') if isinstance(dados.get('dados'), dict) else {}
         if acao in ('cupom_criar', 'cupom_desativar'):
             return self._cupom(cid, acao, params)
+        if acao == 'promocoes_salvar':
+            return self._promocoes(cid, params)
         erro_evento = getattr(mod, 'ErroEvento', None)
         try:
             resultado = mod.acao(acao, params, autor='painel')
@@ -258,6 +275,19 @@ class Sincronizador:
         except Exception as erro:
             _log(f'falha no cupom {acao} ({type(erro).__name__}: {str(erro)[:120]}).')
             return self._resultado(cid, 'erro', {'erro': 'Falha ao salvar o cupom no bot. Tente de novo.'})
+        finally:
+            self.forcar_eventos = True
+        self._resultado(cid, 'feito', {'ok': True})
+
+    def _promocoes(self, cid, params):
+        """Promoções automáticas ficam em settings/ e database/ deste bot filho."""
+        try:
+            promocoes_automaticas.salvar_config({k: params[k] for k in CAMPOS_PROMOCOES if k in params})
+        except (ValueError, TypeError) as erro:
+            return self._resultado(cid, 'erro', {'erro': str(erro)[:300] or 'Configuração inválida.'})
+        except Exception as erro:
+            _log(f'falha ao salvar promoções ({type(erro).__name__}: {str(erro)[:120]}).')
+            return self._resultado(cid, 'erro', {'erro': 'Falha ao salvar as promoções no bot. Tente de novo.'})
         finally:
             self.forcar_eventos = True
         self._resultado(cid, 'feito', {'ok': True})

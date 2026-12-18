@@ -1305,7 +1305,10 @@ _TIPOS_COMANDO = ('mensagem', 'saldo', 'banir', 'desbanir', 'sincronizar', 'even
 # Comando 'evento': o filho roda eventos_loja.acao(acao, dados) (Natal, caixa surpresa e SAC).
 _EVENTO_ACOES = ('config', 'natal_anunciar', 'natal_responder', 'natal_remover', 'premio_salvar',
                  'premio_remover', 'caixa_enviar', 'sac_responder', 'sac_status',
-                 'cupom_criar', 'cupom_desativar')   # cupons: coupons.py do filho
+                 'cupom_criar', 'cupom_desativar',   # cupons: coupons.py do filho
+                 'promocoes_salvar')                 # promocoes_automaticas.py do filho
+_PROMOCOES_CAMPOS = ('ativo', 'texto', 'intervalo_min_minutos', 'intervalo_max_minutos',
+                     'limite_diario', 'intervalo_cliente_horas', 'hora_inicio', 'hora_fim')
 _EVENTO_ENVIOS = ('natal_anunciar', 'caixa_enviar')   # um de cada por vez
 EVENTO_DADOS_MAX = 120_000          # bytes do JSON de dados (prêmio "produto" leva uma linha por unidade)
 EVENTOS_ENVIOS_DIA = 10             # anúncios de Natal + caixas em massa em 24 h (limite próprio)
@@ -1472,6 +1475,12 @@ def _resumo_evento(dados):
         return f'SAC: responder{ref}'
     if acao == 'sac_status':
         return f'SAC: {"reabrir" if d.get("status") == "aberto" else "arquivar"}{ref}'
+    if acao in ('cupom_criar', 'cupom_desativar'):
+        return f'Cupom {_texto_curto(d.get("codigo"), 40)}: {"criar" if acao == "cupom_criar" else "desativar"}'
+    if acao == 'promocoes_salvar':
+        if set(d) == {'ativo'}:
+            return f'Promoções automáticas {"ligadas" if d["ativo"] else "desligadas"}'
+        return 'Promoções automáticas: salvar programação'
     return 'Evento'
 
 
@@ -1533,6 +1542,17 @@ def _validar_evento(d):
         if valor <= 0 or (dados.get('percentual') and valor > 100):
             raise ErroBotPai('Informe um desconto válido (percentual até 100%).')
         dados['valor'] = valor
+    if acao == 'promocoes_salvar':
+        dados = {k: dados[k] for k in _PROMOCOES_CAMPOS if k in dados}
+        if not dados:
+            raise ErroBotPai('Nada para salvar nas promoções.')
+        if 'ativo' in dados and not isinstance(dados['ativo'], bool):
+            raise ErroBotPai('Ligado/desligado inválido.')
+        if 'texto' in dados and (not isinstance(dados['texto'], str) or not dados['texto'].strip()):
+            raise ErroBotPai('Escreva pelo menos uma mensagem.')
+        for campo in _PROMOCOES_CAMPOS[2:]:
+            if campo in dados and (isinstance(dados[campo], bool) or not isinstance(dados[campo], (int, float))):
+                raise ErroBotPai('Os intervalos e horários devem ser números inteiros.')
     if acao == 'caixa_enviar':
         alvo = dados.get('alvo')
         if alvo not in ('todos', 'aleatorio', 'cliente'):
