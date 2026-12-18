@@ -25,6 +25,8 @@ NOVIDADES = [
      'texto': 'Os botões do carrinho (como <b>Finalizar compra</b>) voltaram a responder normalmente.'},
     {'id': '2026-12-17-loja-filho-ajustes', 'tipo': 'correcao',
      'texto': 'Na loja web do bot filho, o link de revenda (que não abria) foi escondido, e o /admin do filho não mostra mais um link de painel que não funcionava.'},
+    {'id': '2026-12-17-loja-filho-paginas', 'tipo': 'correcao',
+     'texto': 'A loja web dos bots filhos agora abre normalmente (antes aparecia o erro "index.html não encontrado").'},
 ]
 
 TITULOS = {'novo': '🆕 <b>Novo</b>', 'melhoria': '✨ <b>Melhorado</b>', 'correcao': '🔧 <b>Corrigido</b>'}

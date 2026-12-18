@@ -595,7 +595,8 @@ class GerenciadorTests(unittest.TestCase):
         self.assertEqual(cred['token_mp'], '')
         self.assertEqual(cred['central_stock_api_key'], '')
         self.assertFalse((path/'image.jpg').exists())
-        self.assertFalse((path/'webapp_static').exists())
+        self.assertTrue((path/'webapp_static'/'index.html').is_file())   # loja web do filho
+        self.assertFalse((path/'webapp_static'/'admin.html').exists())
         self.assertEqual(json.loads((path/'database/acessos.json').read_text()), {'acessos': []})
         self.assertEqual(list((path/'database/users').glob('*')), [])
         (path/'database/users/1.json').write_text('{"saldo": 10}')

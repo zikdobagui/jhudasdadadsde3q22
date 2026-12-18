@@ -109,6 +109,26 @@ def _copiar_codigo(path, dono_id):
             texto = ast.unparse(ast.fix_missing_locations(LimparIDs().visit(tree)))
         (path / arquivo.name).write_text(texto, encoding='utf-8')
     shutil.copyfile(SOURCE / 'bot_pai' / 'filho_bootstrap.py', path / 'filho_bootstrap.py')
+    _copiar_loja_web(path)
+
+
+# Só as páginas da loja: admin.html, botpai.html e revenda.html não são servidas no filho.
+LOJA_WEB_ARQUIVOS = ('index.html', 'checkout.html')
+
+
+def _copiar_loja_web(path):
+    origem, destino = SOURCE / 'webapp_static', path / 'webapp_static'
+    (destino / 'pwa').mkdir(parents=True, exist_ok=True)
+    arquivos = [origem / n for n in LOJA_WEB_ARQUIVOS] + sorted((origem / 'pwa').iterdir())
+    for arquivo in arquivos:
+        if not arquivo.is_file() or arquivo.is_symlink():
+            continue
+        alvo = destino / arquivo.relative_to(origem)
+        if arquivo.suffix in ('.html', '.webmanifest', '.js'):
+            texto = arquivo.read_text(encoding='utf-8-sig')
+            alvo.write_text(texto.replace('RAMON STORE', 'MINHA LOJA').replace('Ramon Store', 'Minha loja'), encoding='utf-8')
+        else:
+            shutil.copyfile(arquivo, alvo)
 
 
 def exportar_pacote(destino):
