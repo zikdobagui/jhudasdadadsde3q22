@@ -786,6 +786,24 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
               <div id="evPremios" class="prizes"></div>
             </div>
 
+            <div class="card" style="margin-top:18px">
+              <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-gift"/></svg><h2>Cupons de desconto</h2></div><p>O cliente digita o código no carrinho do bot (botão “🏷️ Adicionar Cupom”) e paga menos. Cada cupom vale só no seu bot.</p></div></div>
+              <form id="evCupomForm" novalidate>
+                <div class="evgrid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+                  <div><label for="evCupCodigo">Código</label><input id="evCupCodigo" maxlength="40" placeholder="Ex.: NATAL10" autocomplete="off" style="text-transform:uppercase"></div>
+                  <div><label for="evCupTipo">Tipo</label><select id="evCupTipo"><option value="fixo">Valor fixo (R$)</option><option value="pct">Percentual (%)</option></select></div>
+                  <div><label for="evCupValor">Desconto</label><input id="evCupValor" inputmode="decimal" placeholder="Ex.: 10"></div>
+                  <div><label for="evCupMax">Teto em R$ (só %)</label><input id="evCupMax" inputmode="decimal" placeholder="Opcional"></div>
+                  <div><label for="evCupUsos">Usos no total</label><input id="evCupUsos" type="number" min="1" step="1" placeholder="Sem limite"></div>
+                  <div><label for="evCupCliente">Usos por cliente</label><input id="evCupCliente" type="number" min="1" step="1" value="1"></div>
+                  <div><label for="evCupDias">Validade (dias)</label><input id="evCupDias" type="number" min="1" step="1" value="30"></div>
+                </div>
+                <label for="evCupDesc">Descrição (opcional)</label><input id="evCupDesc" maxlength="300">
+                <div class="formactions"><button type="submit" class="btn primary" id="evCupCriar"><svg class="i sm" aria-hidden="true"><use href="#i-plus"/></svg>Criar cupom</button></div>
+              </form>
+              <div id="evCupons" class="prizes" style="margin-top:14px"></div>
+            </div>
+
             <div class="evgrid" style="margin-top:18px">
               <form id="evCaixaForm" class="card" novalidate>
                 <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><h2>Enviar caixas</h2></div><p>O cliente recebe “🎁 Você ganhou uma Caixa Surpresa!” com o botão ABRIR CAIXA.</p></div></div>
@@ -1488,7 +1506,7 @@ function renderEventos(){
   const n=ev.data?.natal?.contagem?.pendente,s=ev.data?.sac?.contagem?.aberto;
   $('navNatalN').textContent=n>0?(n>99?'99+':String(n)):'';$('navSacN').textContent=s>0?(s>99?'99+':String(s)):'';
   if(!tem)return;
-  try{renderNatal();renderCaixa();renderSac();}catch(e){console.error(e);}
+  try{renderNatal();renderCaixa();renderCupons();renderSac();}catch(e){console.error(e);}
 }
 function evEmptyHtml(){
   let t,p;
@@ -1622,6 +1640,38 @@ $('evPedidos').addEventListener('click',async e=>{
       await sendEvento('natal_remover',{id:idv},{key:'natal:'+id,label:'Remover pedido de '+nome,ok:()=>'Pedido removido.'});
     }
   }catch(err){message(err.message,true);}
+});
+
+/* cupons de desconto (coupons.py do filho) */
+function renderCupons(){
+  const lista=Array.isArray(ev.data.cupons)?ev.data.cupons:null,box=$('evCupons');
+  if(!lista){box.innerHTML='<div class="empty" style="grid-column:1/-1;padding:20px 16px"><p>Reinicie o bot pela Visão geral para ativar os cupons nesta versão.</p></div>';return;}
+  const agora=now()/1000;
+  box.innerHTML=lista.length?lista.map(c=>{
+    const pend=evPendKey('cupom:'+c.codigo),venc=c.vencimento&&c.vencimento<agora,ativo=c.ativo&&!venc;
+    const esgot=c.usos_maximos&&Number(c.usos||0)>=Number(c.usos_maximos);
+    const val=c.percentual?num(c.valor).toLocaleString('pt-BR')+'%'+(c.valor_maximo?' até '+money(c.valor_maximo):''):money(c.valor);
+    const badge=pend?'<span class="badge info">Aguardando</span>':!c.ativo?'<span class="badge">Desativado</span>':venc?'<span class="badge warn">Expirado</span>':esgot?'<span class="badge warn">Esgotado</span>':'<span class="badge ok">Ativo</span>';
+    return `<div class="prize${ativo?'':' off'}${pend?' pend':''}"><div class="ptop"><span class="pico" aria-hidden="true">🏷️</span><div style="min-width:0;flex:1"><b>${esc(c.codigo)}</b><small>${esc(val)}${c.descricao?' · '+esc(c.descricao):''}</small></div>${badge}</div>
+<div class="pstats"><div><span>Usos</span><b>${int(c.usos||0)}${c.usos_maximos?' / '+int(c.usos_maximos):''}</b></div><div><span>Descontado</span><b>${money(c.total_desconto||0)}</b></div><div><span>Vence</span><b>${c.vencimento?new Date(c.vencimento*1000).toLocaleDateString('pt-BR'):'Nunca'}</b></div></div>
+${c.ativo?`<div class="pacts"><button type="button" class="btn sm ghost rm" data-cup="${esc(c.codigo)}"${pend?' disabled':''}>${ico('trash')}Desativar</button></div>`:''}</div>`;
+  }).join(''):'<div class="empty" style="grid-column:1/-1;padding:20px 16px"><div class="emicon">🏷️</div><h2>Nenhum cupom ainda</h2><p>Crie um código acima e divulgue para seus clientes.</p></div>';
+}
+$('evCupomForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const codigo=$('evCupCodigo').value.trim().toUpperCase(),pct=$('evCupTipo').value==='pct',valor=num($('evCupValor').value);
+  if(!/^[A-Z0-9_-]{3,40}$/.test(codigo))return message('Código: de 3 a 40 letras, números, _ ou -.',true);
+  if(!(valor>0)||(pct&&valor>100))return message('Informe um desconto válido'+(pct?' (até 100%).':'.'),true);
+  const inteiro=id=>{const n=parseInt($(id).value,10);return n>0?n:null;};
+  const dados={codigo,valor,percentual:pct,valor_maximo:pct&&num($('evCupMax').value)>0?num($('evCupMax').value):null,usos_maximos:inteiro('evCupUsos'),usos_por_cliente:inteiro('evCupCliente'),dias_validade:inteiro('evCupDias'),descricao:$('evCupDesc').value.trim()};
+  const b=$('evCupCriar');b.disabled=true;
+  try{await sendEvento('cupom_criar',dados,{key:'cupom:'+codigo,label:'Criar cupom '+codigo,ok:()=>'Cupom '+codigo+' criado.'});$('evCupomForm').reset();}
+  catch(err){message(err.message,true);}finally{b.disabled=false;}
+});
+$('evCupons').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-cup]');if(!b)return;const codigo=b.dataset.cup;
+  if(!(await ask({title:'Desativar o cupom '+codigo+'?',text:'Clientes não conseguem mais usar esse código. Usos já feitos não mudam.',icon:'trash',danger:true,ok:'Desativar'})))return;
+  try{await sendEvento('cupom_desativar',{codigo},{key:'cupom:'+codigo,label:'Desativar cupom '+codigo,ok:()=>'Cupom '+codigo+' desativado.'});}catch(err){message(err.message,true);}
 });
 
 /* caixa surpresa */

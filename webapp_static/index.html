@@ -606,6 +606,11 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 <div class="ov" id="ovCart"><div class="sheet"><div class="grab"></div>
   <div class="sh"><b>🛒 Carrinho</b><button class="x" data-fechar>✕</button></div>
   <div id="linhas"></div>
+  <div id="cCupomBox" style="display:flex;gap:8px;margin-top:12px">
+    <input id="cupomInp" placeholder="🏷️ Cupom de desconto" maxlength="40" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0;padding:12px 14px;border-radius:13px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:14px;outline:0;text-transform:uppercase">
+    <button class="btn ghost" id="bCupom" type="button" style="width:auto;padding:12px 16px">Aplicar</button>
+  </div>
+  <div class="tot" id="cCupomOk" style="display:none;margin:10px 0 0;font-size:14px"><span>🏷️ Cupom <b id="cCupomCod"></b> <button type="button" id="bCupomX" style="border:0;background:none;color:var(--mut);font-size:13px;text-decoration:underline;padding:0 4px">remover</button></span><b id="cDesc" style="color:var(--gr)"></b></div>
   <div class="tot"><span>Total</span><b id="cTotal"></b></div>
   <div class="tot" style="margin-top:0"><span style="color:var(--mut);font-size:13px">Seu saldo</span><span id="cSaldo" style="font-size:14px"></span></div>
   <button class="btn" id="bComprar" style="margin-top:12px"></button>
@@ -1086,12 +1091,24 @@ function contagem() {
 /* ---------- carrinho ---------- */
 function itens() { return Object.keys(carrinho).map(n => ({nome:n, qtd:carrinho[n], preco:achar(n).preco})); }
 function totalCarrinho() { return itens().reduce((s, i) => s + i.qtd * i.preco, 0); }
+let cupomCart = null;
+function cupomAtual() { return !!cupomCart && Math.abs(cupomCart.total - Math.round(totalCarrinho() * 100) / 100) < 0.001; }
+function descontoCarrinho() { return cupomAtual() ? cupomCart.desconto : 0; }
+function totalFinal() { return Math.max(0, Math.round((totalCarrinho() - descontoCarrinho()) * 100) / 100); }
+async function aplicarCupom(codigo, silencioso) {
+  codigo = String(codigo || '').trim().toUpperCase();
+  if (!codigo) { if (!silencioso) toast('Digite o código do cupom.', 'err'); return; }
+  const b = $('bCupom'); b.disabled = true;
+  try { const r = await chamar('/api/cupom', {codigo, itens: itens()}); cupomCart = r; if (!silencioso) { hap(); toast('Cupom aplicado: -' + brl(r.desconto), 'ok'); } }
+  catch (e) { cupomCart = null; toast(e.message, 'err'); }
+  finally { b.disabled = false; abrirCarrinho(); }
+}
 function barra() {
   const q = itens().reduce((s, i) => s + i.qtd, 0);
   $('bar').classList.toggle('on', q > 0); $('qtdCart').textContent = q;
   $('txtItens').textContent = q + (q === 1 ? ' item' : ' itens'); $('totCart').textContent = brl(totalCarrinho());
 }
-function faltaCarrinho() { return Math.max(0, Math.round((totalCarrinho() - saldo) * 100) / 100); }
+function faltaCarrinho() { return Math.max(0, Math.round((totalFinal() - saldo) * 100) / 100); }
 function removerItem(p) {
   hap(); delete carrinho[p.nome]; render();
   if (!itens().length) { fechar(); toast('Item removido do carrinho', 'ok'); } else { abrirCarrinho(); toast('Item removido', 'ok'); }
@@ -1102,7 +1119,11 @@ function abrirCarrinho() {
     return el('div', {class:'lin'}, foto(p, 'th', '22px'), el('div', {class:'tx'}, el('b', {}, nm), el('small', {}, i.qtd + ' × ' + brl(i.preco))),
       el('div', {class:'step', style:'min-width:116px'}, el('button', {onclick:() => mudar(p, -1)}, '−'), el('b', {}, String(i.qtd)), el('button', {onclick:() => mudar(p, +1)}, '+')),
       el('button', {class:'del', type:'button', 'aria-label':'Remover do carrinho', onclick:() => removerItem(p)}, '🗑️')); }));
-  const t = totalCarrinho(); $('cTotal').textContent = brl(t); $('cSaldo').textContent = brl(saldo);
+  if (cupomCart && !cupomAtual()) { const c = cupomCart.codigo; cupomCart = null; aplicarCupom(c, true); }
+  const d = descontoCarrinho(), t = totalFinal();
+  $('cCupomBox').style.display = cupomCart ? 'none' : 'flex'; $('cCupomOk').style.display = cupomCart ? '' : 'none';
+  if (cupomCart) { $('cCupomCod').textContent = cupomCart.codigo; $('cDesc').textContent = '- ' + brl(d); }
+  $('cTotal').textContent = brl(t); $('cSaldo').textContent = brl(saldo);
   const b = $('bComprar'); b.disabled = false;
   const b2 = $('bOutroValor');
   if (saldo + 0.001 < t) { b.textContent = '⚡ Gerar PIX de ' + brl(faltaCarrinho()) + ' (o que falta)'; b.className = 'btn or'; b.dataset.m = 'pix'; b2.style.display = ''; }
@@ -1114,13 +1135,16 @@ function fechar() { fecharTodos(); nav('loja', true); }
 function copiar(txt) { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Copiado!', 'ok'), () => {
   const t = el('textarea'); t.value = txt; document.body.append(t); t.select(); try { document.execCommand('copy'); toast('Copiado!', 'ok'); } catch(e) {} t.remove(); }); }
 
+$('bCupom').onclick = () => aplicarCupom($('cupomInp').value);
+$('cupomInp').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); aplicarCupom($('cupomInp').value); } };
+$('bCupomX').onclick = () => { hap(); cupomCart = null; $('cupomInp').value = ''; abrirCarrinho(); };
 $('bOutroValor').onclick = () => { fechar(); abrirSaldo(Math.max(10, Math.ceil(faltaCarrinho()))); };
 $('bComprar').onclick = async function () {
   if (this.dataset.m === 'pix') { const f = faltaCarrinho(); fechar(); abrirSaldo(f); return gerarPix(f); }
   this.disabled = true; this.textContent = 'Processando...'; pedirNotificacao();
   try {
-    const r = await chamar('/api/comprar', {itens: itens()});
-    carrinho = {}; aplicar(r); fechar(); mostrarResultado(r); notificarCompra(r);
+    const r = await chamar('/api/comprar', Object.assign({itens: itens()}, cupomAtual() ? {cupom: cupomCart.codigo} : {}));
+    carrinho = {}; cupomCart = null; $('cupomInp').value = ''; aplicar(r); fechar(); mostrarResultado(r); notificarCompra(r);
   } catch (e) { toast(e.message, 'err'); if (e.status === 409) { await carregar(); } abrirCarrinho(); }
 };
 function credenciais(nome, valor, email, senha, desc) {

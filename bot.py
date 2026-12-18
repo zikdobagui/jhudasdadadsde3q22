@@ -2305,9 +2305,16 @@ def exibir_carrinho(call_or_message):
         texto += f"{'='*30}\n"
         texto += f"â€¢ <b>Total de itens:</b> {qtd_total}\n"
         texto += f"â€¢ <b>Valor total:</b> R$ {total:.2f}\n"
-        
+        codigo_cupom, desconto_cupom = desconto_cupom_carrinho(user_id, total)
+        if codigo_cupom:
+            texto += f"🏷️ <b>Cupom {html.escape(codigo_cupom)}:</b> - R$ {desconto_cupom:.2f}\n"
+            texto += f"💳 <b>Total com desconto:</b> R$ {total - desconto_cupom:.2f}\n"
+
         markup = InlineKeyboardMarkup()
-        markup.row(InlineKeyboardButton('ðŸ·ï¸ Adicionar Cupom', callback_data='aplicar_cupom_carrinho'))
+        if codigo_cupom:
+            markup.row(InlineKeyboardButton('❌ Remover Cupom', callback_data='remover_cupom_carrinho'))
+        else:
+            markup.row(InlineKeyboardButton('🏷️ Adicionar Cupom', callback_data='aplicar_cupom_carrinho'))
         markup.row(InlineKeyboardButton('âœ… FINALIZAR COMPRA', callback_data='finalizar_carrinho'))
         markup.row(InlineKeyboardButton('âœ… Adicionar Mais', callback_data='servicos'),
                    InlineKeyboardButton('â€¢ Limpar Carrinho', callback_data='limpar_carrinho'))
@@ -2611,6 +2618,7 @@ def importar_carrinho_miniapp_start(message, payload):
         database.update_quantidade_carrinho(user_id, servico, quantidade)
 
     total = database.get_carrinho_total(user_id)
+    total -= desconto_cupom_carrinho(user_id, total)[1]
     saldo = database.get_user_balance(user_id)
     if saldo < total:
         markup = InlineKeyboardMarkup()
@@ -8646,18 +8654,33 @@ def executar_compra_carrinho(message, user_id):
         return
 
     total = database.get_carrinho_total(user_id)
+    codigo_cupom, desconto = desconto_cupom_carrinho(user_id, total)
     saldo = database.get_user_balance(user_id)
 
-    if saldo < total:
+    if saldo < total - desconto:
         bot.send_message(
             message.chat.id,
-            f"Saldo insuficiente!\nTotal: R$ {total:.2f}\nSeu saldo: R$ {saldo:.2f}"
+            f"Saldo insuficiente!\nTotal: R$ {total - desconto:.2f}\nSeu saldo: R$ {saldo:.2f}"
         )
         return
 
-    try:
-        total_comprado = 0
+    referencia_cupom = None
+    if codigo_cupom:
+        import coupons
+        referencia_cupom = f"carrinho:{user_id}:{time.time_ns()}"
+        try:
+            desconto = coupons.resgatar_cupom(codigo_cupom, user_id, total, referencia_cupom)
+        except ValueError as e:
+            _cupons_aplicados.pop(user_id, None)
+            bot.send_message(message.chat.id, f"❌ Cupom {codigo_cupom}: {e}\nO carrinho não foi cobrado.")
+            exibir_carrinho(message)
+            return
+        # Os itens são debitados pelo preço cheio; o desconto entra antes como crédito.
+        api.InfoUser.add_saldo(user_id, desconto)
 
+    total_comprado = 0
+    valor_comprado = 0.0
+    try:
         for item in carrinho:
             servico = item['servico']
             quantidade = item['quantidade']
@@ -8673,6 +8696,7 @@ def executar_compra_carrinho(message, user_id):
 
                 nome, valor, email, senha, descricao, duracao = resultado
                 api.InfoUser.tirar_saldo(user_id, valor)
+                valor_comprado += float(valor)
                 entregar_carrinho(message, nome, valor, email, senha, descricao, duracao)
                 total_comprado += 1
                 time.sleep(0.5)
@@ -8687,10 +8711,15 @@ def executar_compra_carrinho(message, user_id):
             except Exception as e:
                 print(f"[MINIAPP] Erro ao atualizar catálogo: {e}")
 
+        desconto = _acertar_cupom_carrinho(user_id, referencia_cupom, desconto, total, valor_comprado)
+        referencia_cupom = None
         saldo_atual = database.get_user_balance(user_id)
         texto = "âœ… <b>COMPRA FINALIZADA COM SUCESSO!</b>\n\n"
         texto += f"â€¢ <b>Itens comprados:</b> {total_comprado}\n"
-        texto += f"â€¢ <b>Valor total:</b> R$ {total:.2f}\n"
+        texto += f"â€¢ <b>Valor total:</b> R$ {valor_comprado:.2f}\n"
+        if desconto > 0:
+            texto += f"🏷️ <b>Desconto do cupom {html.escape(codigo_cupom)}:</b> - R$ {desconto:.2f}\n"
+            texto += f"💳 <b>Total pago:</b> R$ {valor_comprado - desconto:.2f}\n"
         texto += f"â€¢ <b>Saldo restante:</b> R$ {saldo_atual:.2f}\n\n"
         texto += "âš™ï¸ Os logins foram enviados acima!"
 
@@ -8704,7 +8733,29 @@ def executar_compra_carrinho(message, user_id):
             reply_markup=markup
         )
     except Exception as e:
+        if referencia_cupom:
+            try:
+                _acertar_cupom_carrinho(user_id, referencia_cupom, desconto, total, valor_comprado)
+            except Exception as erro_cupom:
+                print(f"[CUPOM] Falha ao acertar cupom {referencia_cupom}: {erro_cupom}")
         bot.send_message(message.chat.id, f"Erro ao processar compra: {e}")
+
+
+def _acertar_cupom_carrinho(user_id, referencia, desconto, total, valor_comprado):
+    """Ajusta o crédito do cupom ao que foi entregue. Nada entregue: devolve o crédito e estorna o uso."""
+    if not referencia:
+        return 0.0
+    _cupons_aplicados.pop(user_id, None)
+    if valor_comprado <= 0:
+        api.InfoUser.tirar_saldo(user_id, desconto)
+        import coupons
+        coupons.estornar_cupom(referencia)
+        return 0.0
+    if valor_comprado >= total:
+        return desconto
+    proporcional = round(desconto * valor_comprado / total, 2)
+    api.InfoUser.tirar_saldo(user_id, round(desconto - proporcional, 2))
+    return proporcional
 
 
 def executar_compra_inline(user_id, servico):
@@ -9658,20 +9709,38 @@ def callback_cancelar_inline(call):
     handle_start(call.message)
 
 
+def desconto_cupom_carrinho(user_id, total):
+    """(codigo, desconto) do cupom aplicado ao carrinho; descarta o cupom se não valer mais."""
+    codigo = _cupons_aplicados.get(user_id)
+    if not codigo:
+        return None, 0.0
+    try:
+        import coupons
+        validacao = coupons.validar_cupom(codigo, user_id, total)
+    except Exception as e:
+        print(f"[CUPOM] Erro ao validar {codigo}: {e}")
+        return None, 0.0
+    if not validacao['valido']:
+        _cupons_aplicados.pop(user_id, None)
+        return None, 0.0
+    return codigo, validacao['desconto']
+
+
 def processar_cupom_carrinho(message, user_id):
     try:
         import coupons
         codigo = (message.text or '').strip().upper()
-        if not codigo:
-            bot.send_message(message.chat.id, "❌ Código vazio. Tente novamente.")
+        if not codigo or codigo.startswith('/'):
+            bot.send_message(message.chat.id, "❌ Nenhum cupom informado.")
             exibir_carrinho(message)
             return
-        validacao = coupons.validar_cupom(codigo, user_id)
+        total = database.get_carrinho_total(user_id)
+        validacao = coupons.validar_cupom(codigo, user_id, total)
         if not validacao['valido']:
             bot.send_message(message.chat.id, f"❌ {validacao['mensagem']}")
             exibir_carrinho(message)
             return
-        _cupons_aplicados[user_id] = codigo
+        _cupons_aplicados[user_id] = validacao['codigo']
         bot.send_message(message.chat.id, f"✅ Cupom aplicado!\n🏷️ Desconto: R$ {validacao['desconto']:.2f}")
         exibir_carrinho(message)
     except Exception as e:
@@ -11050,8 +11119,15 @@ def callback_query(call):
 
     if call.data == 'aplicar_cupom_carrinho':
         user_id = call.from_user.id
-        msg = bot.send_message(call.message.chat.id, "Digite o código do cupom:")
+        bot.answer_callback_query(call.id)
+        msg = bot.send_message(call.message.chat.id, "🏷️ Digite o código do cupom:")
         bot.register_next_step_handler(msg, lambda m: processar_cupom_carrinho(m, user_id))
+        return
+
+    if call.data == 'remover_cupom_carrinho':
+        _cupons_aplicados.pop(call.from_user.id, None)
+        bot.answer_callback_query(call.id, "Cupom removido.")
+        exibir_carrinho(call)
         return
 
     if call.data == 'finalizar_carrinho':
@@ -11061,10 +11137,11 @@ def callback_query(call):
         if not carrinho:
             bot.answer_callback_query(call.id, "Carrinho vazio!", show_alert=True)
             return
-        
+
         total = database.get_carrinho_total(user_id)
+        total -= desconto_cupom_carrinho(user_id, total)[1]
         saldo = database.get_user_balance(user_id)
-        
+
         if saldo < total:
             bot.answer_callback_query(
                 call.id,

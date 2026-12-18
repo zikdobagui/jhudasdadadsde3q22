@@ -18,6 +18,8 @@ from datetime import datetime, timedelta
 
 import pytz
 
+import coupons
+
 ROTA = '/api/botpai/filho-sync'
 INTERVALO_PADRAO = 15
 SNAPSHOT_SEG = 60
@@ -26,6 +28,14 @@ EVENTOS_MAX_BYTES = 900_000  # o servidor ignora retratos acima de 1 MB
 MAX_CLIENTES = 5000
 MSGS_POR_SEGUNDO = 20
 FUSO = pytz.timezone('America/Sao_Paulo')
+
+
+def _cupons_painel():
+    try:
+        return coupons.listar_cupons(incluir_inativos=True)[:200]
+    except Exception as erro:
+        _log(f'falha ao ler os cupons ({type(erro).__name__}).')
+        return []
 
 
 def _log(texto):
@@ -189,9 +199,13 @@ class Sincronizador:
         if mod is None:
             return None
         try:
-            texto = json.dumps(mod.estado(), ensure_ascii=False, sort_keys=True, default=str)
+            estado = mod.estado()
+            estado['cupons'] = _cupons_painel()
+            texto = json.dumps(estado, ensure_ascii=False, sort_keys=True, default=str)
             if len(texto.encode('utf-8')) > EVENTOS_MAX_BYTES:
-                texto = json.dumps(mod.estado(limite=50), ensure_ascii=False, sort_keys=True, default=str)
+                estado = mod.estado(limite=50)
+                estado['cupons'] = _cupons_painel()[:50]
+                texto = json.dumps(estado, ensure_ascii=False, sort_keys=True, default=str)
                 if len(texto.encode('utf-8')) > EVENTOS_MAX_BYTES:
                     return None
         except Exception as erro:
@@ -208,6 +222,8 @@ class Sincronizador:
             return self._resultado(cid, 'erro', {'erro': 'Este bot ainda não tem Natal/SAC. Atualize o bot.'})
         acao = str(dados.get('acao') or '')
         params = dados.get('dados') if isinstance(dados.get('dados'), dict) else {}
+        if acao in ('cupom_criar', 'cupom_desativar'):
+            return self._cupom(cid, acao, params)
         erro_evento = getattr(mod, 'ErroEvento', None)
         try:
             resultado = mod.acao(acao, params, autor='painel')
@@ -223,6 +239,28 @@ class Sincronizador:
         extra = {k: v for k, v in (resultado or {}).items()
                  if isinstance(v, (str, int, float, bool)) or v is None} if isinstance(resultado, dict) else {}
         self._resultado(cid, 'feito', {'ok': True, **extra})
+
+    def _cupom(self, cid, acao, params):
+        """Cupons ficam no database/coupons.db deste bot filho; o painel só manda a ação."""
+        try:
+            if acao == 'cupom_criar':
+                coupons.criar_cupom(
+                    params.get('codigo'), params.get('valor'), params.get('descricao') or '',
+                    percentual=bool(params.get('percentual')),
+                    valor_maximo=params.get('valor_maximo') or None,
+                    usos_maximos=params.get('usos_maximos') or None,
+                    usos_por_cliente=params.get('usos_por_cliente') or None,
+                    dias_validade=params.get('dias_validade') or None)
+            elif not coupons.desativar_cupom(params.get('codigo')):
+                return self._resultado(cid, 'erro', {'erro': 'Cupom não encontrado ou já desativado.'})
+        except (ValueError, TypeError) as erro:
+            return self._resultado(cid, 'erro', {'erro': str(erro)[:300] or 'Dados do cupom inválidos.'})
+        except Exception as erro:
+            _log(f'falha no cupom {acao} ({type(erro).__name__}: {str(erro)[:120]}).')
+            return self._resultado(cid, 'erro', {'erro': 'Falha ao salvar o cupom no bot. Tente de novo.'})
+        finally:
+            self.forcar_eventos = True
+        self._resultado(cid, 'feito', {'ok': True})
 
     # ---------------------------------------------------------------- rede
     def ciclo(self):

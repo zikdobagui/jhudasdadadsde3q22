@@ -1304,7 +1304,8 @@ _RESUMO_CAMPOS = ('clientes', 'clientes_7d', 'saldo_total', 'vendas_qtd', 'venda
 _TIPOS_COMANDO = ('mensagem', 'saldo', 'banir', 'desbanir', 'sincronizar', 'evento')
 # Comando 'evento': o filho roda eventos_loja.acao(acao, dados) (Natal, caixa surpresa e SAC).
 _EVENTO_ACOES = ('config', 'natal_anunciar', 'natal_responder', 'natal_remover', 'premio_salvar',
-                 'premio_remover', 'caixa_enviar', 'sac_responder', 'sac_status')
+                 'premio_remover', 'caixa_enviar', 'sac_responder', 'sac_status',
+                 'cupom_criar', 'cupom_desativar')   # cupons: coupons.py do filho
 _EVENTO_ENVIOS = ('natal_anunciar', 'caixa_enviar')   # um de cada por vez
 EVENTO_DADOS_MAX = 120_000          # bytes do JSON de dados (prêmio "produto" leva uma linha por unidade)
 EVENTOS_ENVIOS_DIA = 10             # anúncios de Natal + caixas em massa em 24 h (limite próprio)
@@ -1522,6 +1523,16 @@ def _validar_evento(d):
         raise ErroBotPai('Status do SAC inválido.')
     if acao == 'sac_responder' and not 1 <= len(str(dados.get('mensagem') or '').strip()) <= 2000:
         raise ErroBotPai('A resposta deve ter entre 1 e 2000 caracteres.')
+    if acao in ('cupom_criar', 'cupom_desativar'):
+        codigo = str(dados.get('codigo') or '').strip().upper()
+        if not re.fullmatch(r'[A-Z0-9_-]{3,40}', codigo):
+            raise ErroBotPai('Código do cupom: de 3 a 40 letras, números, _ ou -.')
+        dados['codigo'] = codigo
+    if acao == 'cupom_criar':
+        valor = _num(dados.get('valor'))
+        if valor <= 0 or (dados.get('percentual') and valor > 100):
+            raise ErroBotPai('Informe um desconto válido (percentual até 100%).')
+        dados['valor'] = valor
     if acao == 'caixa_enviar':
         alvo = dados.get('alvo')
         if alvo not in ('todos', 'aleatorio', 'cliente'):

@@ -1075,50 +1075,45 @@ def _eventos_acao(u, d):
     return r if isinstance(r, dict) else {'ok': True}
 
 
+def _vazio(v):
+    return v is None or str(v).strip() == ''
+
+
+def _cupons_listar(d):
+    import coupons
+    return {'cupons': coupons.listar_cupons(incluir_inativos=bool(d.get('incluir_inativos')))}
+
+
 def _cupom_criar(u, d):
     import coupons
-    codigo = str(d.get('codigo') or '').strip().upper()
-    valor = float(d.get('valor') or 0)
-    descricao = str(d.get('descricao') or '').strip()[:300]
-    dias_validade = int(d.get('dias_validade') or 30)
-
-    if not codigo or len(codigo) > 100:
-        raise ErroAdmin('Código do cupom inválido (máx 100 caracteres).')
-    if valor <= 0:
-        raise ErroAdmin('Valor do desconto deve ser maior que zero.')
-
+    codigo = _texto(d.get('codigo'), 40).upper()
+    if not re.match(r'^[A-Z0-9_-]{3,40}$', codigo):
+        raise ErroAdmin('Código inválido (use 3 a 40 letras, números, _ ou -).')
+    percentual = bool(d.get('percentual'))
+    valor = _num(d.get('valor'), 0.01, 100 if percentual else 100000, 'valor')
+    valor_maximo = None if _vazio(d.get('valor_maximo')) else _num(d.get('valor_maximo'), 0.01, 100000, 'teto')
+    usos_maximos = None if _vazio(d.get('usos_maximos')) else _inteiro(d.get('usos_maximos'), 'limite de usos', 1, 1000000)
+    usos_por_cliente = None if _vazio(d.get('usos_por_cliente')) else _inteiro(d.get('usos_por_cliente'), 'usos por cliente', 1, 1000)
+    dias = _inteiro(d.get('dias_validade') or 30, 'validade (dias)', 1, 3650)
     try:
-        resultado = coupons.criar_cupom(
-            codigo=codigo,
-            valor_desconto=valor,
-            descricao=descricao,
-            dias_validade=dias_validade
-        )
-        _registrar(u, 'cupom_criar', f'Cupom {codigo} - R$ {valor:.2f}')
-        return resultado
+        r = coupons.criar_cupom(codigo, valor, descricao=_texto(d.get('descricao'), 300), percentual=percentual,
+                                valor_maximo=valor_maximo if percentual else None, usos_maximos=usos_maximos,
+                                usos_por_cliente=usos_por_cliente, dias_validade=dias)
     except ValueError as e:
         raise ErroAdmin(str(e), 400)
+    _registrar(u, 'cupom_criar', f'{codigo} {valor}{"%" if percentual else " R$"}')
+    return r if isinstance(r, dict) else {'ok': True, 'codigo': codigo}
 
 
 def _cupom_remover(u, d):
     import coupons
-    codigo = str(d.get('codigo') or '').strip().upper()
-
+    codigo = _texto(d.get('codigo'), 40).upper()
     if not codigo:
-        raise ErroAdmin('Código do cupom não informado.')
-
-    try:
-        with coupons._lock:
-            c = coupons._con()
-            cur = c.execute('UPDATE coupons SET ativo=0 WHERE codigo=?', (codigo,))
-            c.commit()
-            if cur.rowcount == 0:
-                raise ErroAdmin('Cupom não encontrado.')
-            c.close()
-        _registrar(u, 'cupom_remover', f'Cupom {codigo}')
-        return {'ok': True}
-    except Exception as e:
-        raise ErroAdmin(f'Erro ao remover cupom: {str(e)}', 500)
+        raise ErroAdmin('Informe o código do cupom.')
+    if not coupons.desativar_cupom(codigo):
+        raise ErroAdmin('Cupom não encontrado.', 404)
+    _registrar(u, 'cupom_remover', codigo)
+    return {'ok': True}
 
 
 def tratar(G, cfg, wb, rota, d, u):
@@ -1258,12 +1253,9 @@ def tratar(G, cfg, wb, rota, d, u):
     if r == 'eventos/acao':
         return _eventos_acao(u, d)
     if r == 'cupons/listar':
-        import coupons
-        return {'cupons': coupons.listar_cupons()}
+        return _cupons_listar(d)
     if r == 'cupons/criar':
-        import coupons
         return _cupom_criar(u, d)
     if r == 'cupons/remover':
-        import coupons
         return _cupom_remover(u, d)
     raise ErroAdmin('Rota inexistente.', 404)

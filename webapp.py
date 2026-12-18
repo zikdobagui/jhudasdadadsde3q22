@@ -1789,11 +1789,43 @@ def _debitar(uid, valor):
         return True
 
 
-def _comprar(u, itens):
+def _total_itens(itens):
+    if not isinstance(itens, list) or not itens or len(itens) > 30:
+        raise Erro('Carrinho vazio.')
+    cat = {g['nome']: g for g in _catalogo()}
+    total = 0.0
+    for it in itens:
+        g = cat.get(it.get('nome'))
+        if not g:
+            raise Erro(f'{it.get("nome")} esgotou.', 409)
+        total += g['preco'] * max(0, int(it.get('qtd', 0)))
+    return round(total, 2)
+
+
+def _cupom(u, codigo, itens=None, total=None):
+    import coupons
+    if itens is not None:
+        total = _total_itens(itens)
+    try:
+        total = round(float(total), 2)
+    except (TypeError, ValueError):
+        raise Erro('Valor inválido.')
+    if total <= 0:
+        raise Erro('Carrinho vazio.')
+    r = coupons.validar_cupom(codigo, u.id, total)
+    if not r.get('valido'):
+        raise Erro(r.get('mensagem') or 'Cupom inválido.')
+    desconto = round(min(float(r.get('desconto') or 0), total), 2)
+    return {'codigo': r.get('codigo') or str(codigo).strip().upper(), 'desconto': desconto,
+            'total': total, 'total_final': round(total - desconto, 2), 'mensagem': r.get('mensagem') or ''}
+
+
+def _comprar(u, itens, cupom=None):
     api = G['api']
     _manutencao()
     if not isinstance(itens, list) or not itens or len(itens) > 30:
         raise Erro('Carrinho vazio.')
+    cupom = str(cupom or '').strip()
     with _LOCK_COMPRA:
         cat = {g['nome']: g for g in _catalogo()}
         plano, total = [], 0.0
@@ -1813,8 +1845,27 @@ def _comprar(u, itens):
             plano.append((g, qtd))
             total += g['preco'] * qtd
         total = round(total, 2)
+        desconto, ref_cupom = 0.0, None
+        if cupom:
+            prev = _cupom(u, cupom, total=total)
+            saldo = round(float(api.InfoUser.saldo(u.id)), 2)
+            if saldo < prev['total_final']:
+                raise Erro(f'Saldo insuficiente. Faltam R$ {prev["total_final"] - saldo:.2f}.', 402)
+            import coupons
+            ref_cupom = f'web-{u.id}-{int(time.time() * 1000)}-{secrets.token_hex(4)}'
+            try:
+                desconto = round(min(float(coupons.resgatar_cupom(cupom, u.id, total, ref_cupom)), total), 2)
+            except ValueError as e:
+                raise Erro(str(e) or 'Cupom inválido.')
+            # O desconto entra antes como saldo para os débitos por unidade passarem; se a compra não fechar, volta.
+            if desconto > 0:
+                api.InfoUser.add_saldo(u.id, desconto)
         saldo = round(float(api.InfoUser.saldo(u.id)), 2)
         if saldo < total:
+            if desconto > 0:
+                _debitar(u.id, desconto)
+            if ref_cupom:
+                coupons.estornar_cupom(ref_cupom)
             raise Erro(f'Saldo insuficiente. Faltam R$ {total - saldo:.2f}.', 402)
 
         entregues, aviso, msg = [], '', _fake_msg(u)
@@ -1855,6 +1906,13 @@ def _comprar(u, itens):
                                   'descricao': str(desc or ''), 'duracao': duracao, 'valor': g['preco']})
             if aviso:
                 break
+        if ref_cupom and aviso:
+            # Pedido incompleto: o cupom volta a valer e o crédito do desconto é desfeito.
+            if desconto > 0 and not _debitar(u.id, desconto):
+                print(f'[WEBAPP] cupom {cupom}: não deu para retirar o desconto de R$ {desconto:.2f} uid={u.id}')
+            coupons.estornar_cupom(ref_cupom)
+            aviso += ' O cupom não foi usado e continua disponível.'
+            desconto = 0.0
         if entregues:
             try:
                 total_ent = round(sum(e['valor'] for e in entregues), 2)
@@ -1867,7 +1925,7 @@ def _comprar(u, itens):
                                       parse_mode='HTML')
             except Exception:
                 pass
-        return {'entregues': entregues, 'aviso': aviso,
+        return {'entregues': entregues, 'aviso': aviso, 'desconto': desconto,
                 'saldo': round(float(api.InfoUser.saldo(u.id)), 2), 'produtos': _catalogo()}
 
 
@@ -2140,7 +2198,7 @@ class _H(BaseHTTPRequestHandler):
                 out = _loja(u)
             elif rota == '/api/comprar':
                 _limitar(u, rota)
-                out = _comprar(u, d.get('itens'))
+                out = _comprar(u, d.get('itens'), d.get('cupom'))
             elif rota == '/api/pix':
                 _limitar(u, rota, 2.0)
                 out = _gerar_pix(u, d.get('valor'))
@@ -2168,39 +2226,9 @@ class _H(BaseHTTPRequestHandler):
                 out = _gift(u, d.get('codigo'))
             elif rota == '/api/ranking':
                 out = _ranking()
-            elif rota == '/api/cupom/validar':
-                import coupons
-                token = d.get('token', '')
-                codigo = d.get('codigo', '')
-
-                # Busca user_id do token checkout
-                user_id = None
-                try:
-                    import pix_checkout
-                    data = pix_checkout.publico(token)
-                    if data:
-                        user_id = data.get('uid')
-                except Exception:
-                    pass
-
-                if not user_id:
-                    try:
-                        import virtualpay
-                        db = virtualpay._db().__enter__()
-                        row = db.execute('SELECT uid FROM checkouts WHERE token=?', (token,)).fetchone()
-                        if row:
-                            user_id = row[0]
-                        db.close()
-                    except Exception:
-                        pass
-
-                if not user_id:
-                    raise Erro('Token de pagamento inválido.', 400)
-
-                resultado = coupons.validar_cupom(codigo, user_id)
-                if not resultado['valido']:
-                    raise Erro(resultado['mensagem'], 400)
-                out = {'desconto': resultado['desconto']}
+            elif rota == '/api/cupom':
+                _limitar(u, rota, 0.5)
+                out = _cupom(u, d.get('codigo'), d.get('itens') if d.get('itens') is not None else None, d.get('total'))
             elif rota.startswith('/api/ent/'):
                 import webapp_entretenimento as went
                 _iv = went.intervalo(rota)

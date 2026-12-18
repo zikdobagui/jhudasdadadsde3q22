@@ -174,6 +174,14 @@ textarea.txn{font-family:inherit;font-size:14px;line-height:1.45;min-height:110p
 .seg{display:flex;gap:4px;background:#000;border:1px solid var(--line2);border-radius:12px;padding:4px;margin-bottom:12px}
 .seg button{flex:1;border:0;background:none;color:var(--mut);padding:9px 6px;border-radius:9px;font-weight:700;font-size:13px;white-space:nowrap}
 .seg button.on{background:var(--card2);color:var(--or);box-shadow:inset 0 0 0 1px #ffb02040}
+.promo-auto{grid-column:1/-1;min-width:0}.promo-auto h3{margin:0}.promo-auto-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.promo-auto-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;align-items:start}.promo-auto-layout>*{min-width:0}
+.promo-auto-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.promo-auto-fields input{min-width:0;min-height:44px}
+.promo-auto .sw,.promo-auto .btn{min-height:44px}.promo-auto .sw{width:62px;min-width:62px;flex:0 0 62px}.promo-auto .sw::after{top:10px}.promo-auto .sw.on::after{left:35px}
+.promo-auto :focus-visible{outline:2px solid var(--or);outline-offset:3px}.promo-auto .mut{line-height:1.5}.promo-auto-preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#000;border:1px solid var(--line2);border-radius:14px;padding:16px;min-height:110px;margin:8px 0 12px;line-height:1.55}
+.promo-auto-info{font-size:12.5px;line-height:1.55;margin:8px 0 14px}.promo-auto .promo-auto-feedback{margin:12px 0 0;font-size:13px;min-height:20px}.promo-auto fieldset{border:0;margin:0;padding:0;min-width:0}
+@media(max-width:700px){.promo-auto-layout{grid-template-columns:1fr;gap:12px}}
+@media(max-width:380px){.promo-auto-fields{grid-template-columns:1fr}}
 /* mobile */
 @media(max-width:820px){
   #app{flex-direction:column}
@@ -287,7 +295,7 @@ async function iniciar() {
 /* ---------- navegação ---------- */
 let manut = false, atual = 'dash';
 const ABAS = [['dash', '📊', 'Resumo'], ['botpai', '🤖', 'Bot Pai / Keys'], ['estoque', '📦', 'Estoque'], ['imagens', '🖼️', 'Imagens'], ['clientes', '👥', 'Clientes'], ['vendas', '🧾', 'Vendas'], ['pagamentos', '💳', 'Pagamentos'],
-  ['ofertas', '⚡', 'Ofertas'], ['gifts', '🎁', 'Gift cards'], ['natal', '🎄', 'Natal'], ['tickets', '💬', 'Tickets'], ['sac', '💬', 'SAC'], ['admins', '🕵️', 'Admins'], ['config', '⚙️', 'Ajustes']];
+  ['ofertas', '⚡', 'Ofertas'], ['gifts', '🎁', 'Gift cards'], ['cupons', '🏷️', 'Cupons'], ['natal', '🎄', 'Natal'], ['tickets', '💬', 'Tickets'], ['sac', '💬', 'SAC'], ['admins', '🕵️', 'Admins'], ['config', '⚙️', 'Ajustes']];
 function montar() {
   $('nav').replaceChildren(el('div', {class: 'brand'}, el('img', {src: '/pwa/logo-96.png', alt: ''}), 'RAMON STORE', el('small', {}, 'PAINEL ADM')),
     ...ABAS.map(([k, ic, nm]) => el('button', {class: 'nv', 'data-k': k, onclick: () => ir(k)}, el('i', {}, ic), nm, el('span', {class: 'bd hide', id: 'bd_' + k}))),
@@ -529,6 +537,40 @@ VIEWS.gifts = async () => {
       el('button', {class: 'btn sm', onclick: () => copiar(g.codigo)}, 'Copiar'), el('button', {class: 'btn sm rd', onclick: () => { if (confirmar('Apagar este gift card?')) acao(null, async () => { await api('gifts/remover', {codigo: g.codigo}); toast('Apagado.', 'ok'); ir('gifts'); }); }}, '🗑️')))) : el('div', {class: 'vazio'}, 'Nenhum gift card.'))));
 };
 
+/* ---------- cupons ---------- */
+let cpInativos = false;
+const cpData = ts => ts ? new Intl.DateTimeFormat('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit'}).format(new Date(ts * 1000)) : 'sem validade';
+VIEWS.cupons = async () => {
+  const d = await api('cupons/listar', {incluir_inativos: cpInativos});
+  $('acts').replaceChildren(el('button', {class: 'btn sm' + (cpInativos ? ' pr' : ''), onclick: () => { cpInativos = !cpInativos; ir('cupons'); }}, cpInativos ? 'Ocultar desativados' : 'Mostrar desativados'));
+  const cod = el('input', {placeholder: 'Ex.: NATAL10', maxlength: '40', style: 'text-transform:uppercase'}),
+    tipo = el('select', {}, el('option', {value: 'fixo'}, 'Valor fixo (R$)'), el('option', {value: 'pct'}, 'Percentual (%)')),
+    valor = el('input', {inputmode: 'decimal', placeholder: 'Ex.: 10,00'}), teto = el('input', {inputmode: 'decimal', placeholder: 'Opcional'}),
+    usos = el('input', {inputmode: 'numeric', placeholder: 'Vazio = ilimitado'}), porCli = el('input', {inputmode: 'numeric', value: '1', placeholder: 'Vazio = ilimitado'}),
+    dias = el('input', {inputmode: 'numeric', value: '30'}), desc = el('input', {maxlength: '300', placeholder: 'Opcional (só para você)'});
+  const campoTeto = campo('Desconto máximo (R$)', teto); campoTeto.classList.add('hide');
+  tipo.onchange = () => { const pct = tipo.value === 'pct'; valor.placeholder = pct ? 'Ex.: 15' : 'Ex.: 10,00'; campoTeto.classList.toggle('hide', !pct); };
+  const b = el('button', {class: 'btn pr', style: 'width:100%'}, '🏷️ Criar cupom');
+  b.onclick = () => acao(b, async () => {
+    const pct = tipo.value === 'pct';
+    await api('cupons/criar', {codigo: cod.value.trim(), percentual: pct, valor: valor.value, valor_maximo: pct ? teto.value : '', usos_maximos: usos.value, usos_por_cliente: porCli.value, dias_validade: dias.value, descricao: desc.value});
+    toast(`🏷️ Cupom ${cod.value.trim().toUpperCase()} criado`, 'ok'); ir('cupons');
+  });
+  const agora = Date.now() / 1000;
+  const status = c => !c.ativo ? el('span', {class: 'tag rd'}, 'desativado') : (c.vencimento && c.vencimento < agora) ? el('span', {class: 'tag rd'}, 'expirado')
+    : (c.usos_maximos && (c.usos ?? c.usos_atuais ?? 0) >= c.usos_maximos) ? el('span', {class: 'tag or'}, 'esgotado') : el('span', {class: 'tag gr'}, 'ativo');
+  const descTxt = c => c.percentual ? `${Number(c.valor).toLocaleString('pt-BR')}% OFF${c.valor_maximo ? ' (até ' + brl(c.valor_maximo) + ')' : ''}` : brl(c.valor) + ' OFF';
+  $('main').replaceChildren(el('div', {class: 'grid g2'},
+    el('div', {class: 'card'}, el('h3', {}, 'Criar cupom'), campo('Código', cod), el('div', {class: 'row'}, campo('Tipo', tipo), campo('Valor', valor)), campoTeto,
+      el('div', {class: 'row'}, campo('Usos totais', usos), campo('Usos por cliente', porCli)), el('div', {class: 'row'}, campo('Validade (dias)', dias), campo('Descrição', desc)), b),
+    el('div', {class: 'card'}, el('h3', {}, `${d.cupons.length} cupo${d.cupons.length === 1 ? 'm' : 'ns'}`), d.cupons.length ? el('div', {class: 'ls'}, d.cupons.map(c => el('div', {class: 'it'},
+      el('div', {class: 'm'}, el('b', {style: 'font-family:ui-monospace,monospace'}, c.codigo),
+        el('small', {}, `${descTxt(c)} · usos ${c.usos ?? c.usos_atuais ?? 0}${c.usos_maximos ? '/' + c.usos_maximos : ''}${c.usos_por_cliente ? ' · ' + c.usos_por_cliente + '/cliente' : ''} · até ${cpData(c.vencimento)}${c.total_desconto ? ' · ' + brl(c.total_desconto) + ' em descontos' : ''}${c.descricao ? ' · ' + c.descricao : ''}`)),
+      status(c), el('button', {class: 'btn sm', onclick: () => copiar(c.codigo)}, 'Copiar'),
+      c.ativo ? el('button', {class: 'btn sm rd', onclick: () => { if (confirmar(`Desativar o cupom ${c.codigo}?`)) acao(null, async () => { await api('cupons/remover', {codigo: c.codigo}); toast('Cupom desativado.', 'ok'); ir('cupons'); }); }}, 'Desativar') : '')))
+      : el('div', {class: 'vazio'}, 'Nenhum cupom.'))));
+};
+
 /* ---------- licenças de bots filhos ---------- */
 VIEWS.botpai = async () => {
   const d = await api('botpai/listar');
@@ -598,6 +640,7 @@ VIEWS.config = async () => {
   if (desconectarApi) desconectarApi.onclick = () => { if (confirmar('Desconectar a API? A loja voltará a usar o estoque local.')) acao(desconectarApi, async () => { await api('integracao_estoque/desconectar'); toast('API desconectada.', 'ok'); ir('config'); }); };
   const cardApi = el('div', {class: 'card'}, el('h3', {}, '🔗 API de estoque'), el('p', {class: 'mut', style: 'line-height:1.5'}, ie.conectada ? 'Conectada. A key fica protegida no servidor e não é exibida aqui.' : 'Conecte sua API para a lojinha puxar catálogo, estoque e entregar acessos por ela.'), campo('URL da API', apiUrl), campo('API key', apiKey), el('div', {class: 'row', style: 'margin-top:10px'}, salvarApi, testarApi, desconectarApi || ''));
   $('main').replaceChildren(el('div', {class: 'grid g2'},
+    cardPromocoesAutomaticas(),
     el('div', {class: 'card'}, el('h3', {}, 'Modo manutenção'), el('div', {class: 'row', style: 'flex-wrap:nowrap'}, el('div', {}, el('b', {}, 'Loja em manutenção'), el('div', {class: 'mut', style: 'font-size:12.5px;margin-top:3px'}, 'Bloqueia compras no bot e no site.')), el('div', {class: 'nf'}, sw))),
     el('div', {class: 'card'}, el('h3', {}, 'Transmissão'), txt, el('div', {style: 'height:10px'}), env, status),
     cardApi,
@@ -610,6 +653,108 @@ VIEWS.config = async () => {
 };
 
 /* ---------- helpers de configuração ---------- */
+function cardPromocoesAutomaticas() {
+  const card = el('section', {class: 'card promo-auto', id: 'promocoesAutomaticas', 'aria-label': 'Promoções automáticas'});
+  const titulo = () => el('h3', {}, '📣 Promoções automáticas');
+  const carregar = async () => {
+    card.replaceChildren(titulo(), el('p', {class: 'mut', role: 'status'}, 'Carregando programação…'));
+    try {
+      const estado = await api('promocoes/estado');
+      if (!card.isConnected) return;
+      pintar(estado);
+    } catch (e) {
+      if (!card.isConnected) return;
+      card.replaceChildren(titulo(), el('p', {class: 'rd', role: 'alert'}, e.message),
+        el('button', {class: 'btn', type: 'button', onclick: carregar}, 'Tentar novamente'));
+    }
+  };
+  const pintar = estado => {
+    let config = estado.config || {}, ocupado = false;
+    const marca = el('span', {class: 'pill'}), resumo = el('p', {class: 'mut promo-auto-info', id: 'promoAutoResumo', role: 'status'});
+    const feedback = el('p', {class: 'promo-auto-feedback', role: 'status', 'aria-live': 'polite'});
+    const chave = el('button', {class: 'sw gr', type: 'button', role: 'switch', 'aria-label': 'Ativar promoções automáticas', 'aria-checked': 'false', 'aria-describedby': 'promoAutoDescricao'});
+    const txt = el('textarea', {id: 'promoAutoTexto', class: 'txn', maxlength: 1500, required: true, placeholder: 'Escreva a mensagem promocional…', 'aria-describedby': 'promoAutoTextoAjuda promoAutoContador'});
+    txt.value = config.texto || '';
+    const contador = el('div', {class: 'cnt', id: 'promoAutoContador'}), previa = el('div', {class: 'promo-auto-preview', id: 'promoAutoPrevia', 'aria-label': 'Prévia da mensagem'});
+    const atualizarPrevia = () => {
+      contador.textContent = `${txt.value.length}/1500 caracteres`;
+      previa.textContent = txt.value.trim() ? txt.value.replace(/\{nome\}/g, 'Cliente') : 'Escreva uma mensagem para visualizar aqui.';
+    };
+    txt.oninput = () => { atualizarPrevia(); feedback.className = 'promo-auto-feedback mut'; feedback.textContent = 'Texto alterado. Salve para aplicar.'; };
+    const numero = (id, valor, min, max) => el('input', {id, type: 'number', min, max, step: 1, value: valor, required: true, inputmode: 'numeric'});
+    const minimo = numero('promoAutoMin', config.intervalo_min_minutos ?? 30, 15, 1440);
+    const maximo = numero('promoAutoMax', config.intervalo_max_minutos ?? 90, 15, 1440);
+    const limite = numero('promoAutoLimite', config.limite_diario ?? 20, 1, 100);
+    const descanso = numero('promoAutoDescanso', config.intervalo_cliente_horas ?? 72, 24, 720);
+    const inicio = numero('promoAutoInicio', config.hora_inicio ?? 9, 0, 23);
+    const fim = numero('promoAutoFim', config.hora_fim ?? 20, 0, 23);
+    const salvar = el('button', {class: 'btn pr', type: 'submit'}, '💾 Salvar programação');
+    const atualizar = el('button', {class: 'btn', type: 'button'}, '↻ Atualizar estado');
+    const fieldset = el('fieldset');
+    const atualizarEstado = dados => {
+      config = dados.config || config;
+      const st = dados.status || {};
+      chave.classList.toggle('on', !!config.ativo); chave.setAttribute('aria-checked', String(!!config.ativo));
+      marca.className = 'pill ' + (config.ativo ? 'grn' : ''); marca.textContent = config.ativo ? '● Ativadas' : '○ Desativadas';
+      const proximo = Number(st.proximo_envio);
+      const data = proximo > 0 ? new Intl.DateTimeFormat('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}).format(new Date(proximo * 1000)) : '';
+      resumo.textContent = `${Number(st.enviados_hoje) || 0} enviados hoje · ${Number(st.optouts) || 0} clientes optaram por não receber. ` +
+        (!config.ativo ? 'Programação pausada.' : data ? `Próxima verificação: ${data} (Brasília).` : 'Aguardando o próximo agendamento.');
+    };
+    const executar = async fn => {
+      if (ocupado) return;
+      ocupado = true; fieldset.disabled = true; chave.disabled = true; atualizar.disabled = true;
+      feedback.className = 'promo-auto-feedback mut'; feedback.textContent = 'Salvando…';
+      try { await fn(); }
+      catch (e) { feedback.className = 'promo-auto-feedback rd'; feedback.textContent = e.message; }
+      finally { ocupado = false; fieldset.disabled = false; chave.disabled = false; atualizar.disabled = false; }
+    };
+    chave.onclick = () => executar(async () => {
+      const dados = await api('promocoes/salvar', {ativo: !config.ativo}); atualizarEstado(dados);
+      feedback.className = 'promo-auto-feedback gr'; feedback.textContent = config.ativo ? 'Promoções ativadas. O primeiro envio será agendado.' : 'Promoções desativadas.';
+    });
+    atualizar.onclick = () => executar(async () => {
+      atualizarEstado(await api('promocoes/estado'));
+      feedback.className = 'promo-auto-feedback mut'; feedback.textContent = 'Estado atualizado. As edições do formulário foram mantidas.';
+    });
+    const form = el('form', {id: 'promoAutoForm'});
+    form.onsubmit = e => {
+      e.preventDefault();
+      minimo.setCustomValidity(''); fim.setCustomValidity(''); txt.setCustomValidity('');
+      if (Number(minimo.value) > Number(maximo.value)) minimo.setCustomValidity('O intervalo mínimo não pode ser maior que o máximo.');
+      if (Number(inicio.value) >= Number(fim.value)) fim.setCustomValidity('O horário final deve ser maior que o inicial.');
+      if (!txt.value.trim()) txt.setCustomValidity('Escreva a mensagem promocional.');
+      if (!form.reportValidity()) return;
+      executar(async () => {
+        const dados = await api('promocoes/salvar', {ativo: !!config.ativo, texto: txt.value,
+          intervalo_min_minutos: Number(minimo.value), intervalo_max_minutos: Number(maximo.value),
+          limite_diario: Number(limite.value), intervalo_cliente_horas: Number(descanso.value),
+          hora_inicio: Number(inicio.value), hora_fim: Number(fim.value)});
+        atualizarEstado(dados); txt.value = config.texto || ''; atualizarPrevia();
+        feedback.className = 'promo-auto-feedback gr'; feedback.textContent = 'Programação salva. Os envios seguem os limites configurados.';
+      });
+    };
+    [txt, minimo, maximo, limite, descanso, inicio, fim].forEach(i => i.addEventListener('input', () => {
+      txt.setCustomValidity(''); minimo.setCustomValidity(''); fim.setCustomValidity('');
+    }));
+    fieldset.append(campo('Texto da promoção', txt), contador,
+      el('p', {class: 'mut promo-auto-info', id: 'promoAutoTextoAjuda'}, 'Texto simples, com emojis. Use {nome} para o nome do cliente. A prévia abaixo usa “Cliente”.'),
+      el('div', {class: 'promo-auto-fields'}, campo('Intervalo mínimo (minutos)', minimo), campo('Intervalo máximo (minutos)', maximo),
+        campo('Limite total de envios por dia', limite), campo('Pausa para o mesmo cliente (horas)', descanso),
+        campo('Início dos envios (hora de Brasília)', inicio), campo('Fim dos envios (hora de Brasília)', fim)),
+      el('div', {class: 'row'}, salvar, atualizar));
+    form.append(fieldset, feedback);
+    card.replaceChildren(el('div', {class: 'promo-auto-head'}, titulo(), marca),
+      el('div', {class: 'row', style: 'flex-wrap:nowrap;justify-content:space-between;margin-bottom:12px'},
+        el('div', {}, el('b', {}, 'Enviar promoções automaticamente'), el('div', {class: 'mut promo-auto-info', id: 'promoAutoDescricao', style: 'margin-bottom:0'}, 'Começa desativado. Um cliente é sorteado por intervalo, dentro do horário escolhido.')), chave),
+      el('div', {class: 'promo-auto-layout'}, form, el('aside', {}, el('b', {}, 'Prévia da mensagem'), previa,
+        el('p', {class: 'mut promo-auto-info'}, 'Cada cliente pode parar de receber pelo botão da própria promoção. O limite diário é o total da loja, e a pausa por cliente evita mensagens repetidas.'), resumo)));
+    atualizarPrevia(); atualizarEstado(estado);
+  };
+  carregar();
+  return card;
+}
+
 function interruptor(on, fn) {
   const b = el('button', {class: 'sw gr' + (on ? ' on' : '')});
   b.onclick = () => acao(b, async () => { const novo = !b.classList.contains('on'); await fn(novo); b.classList.toggle('on', novo); });
