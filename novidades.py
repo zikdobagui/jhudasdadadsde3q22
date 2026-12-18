@@ -23,6 +23,8 @@ NOVIDADES = [
      'texto': '<b>Loja web nos bots filhos.</b> Cada bot filho tem a própria loja no site, aberta pelo botão 🛍️ ABRIR LOJA no /start.'},
     {'id': '2026-12-17-carrinho-botoes', 'tipo': 'correcao',
      'texto': 'Os botões do carrinho (como <b>Finalizar compra</b>) voltaram a responder normalmente.'},
+    {'id': '2026-12-17-loja-filho-ajustes', 'tipo': 'correcao',
+     'texto': 'Na loja web do bot filho, o link de revenda (que não abria) foi escondido, e o /admin do filho não mostra mais um link de painel que não funcionava.'},
 ]
 
 TITULOS = {'novo': '🆕 <b>Novo</b>', 'melhoria': '✨ <b>Melhorado</b>', 'correcao': '🔧 <b>Corrigido</b>'}

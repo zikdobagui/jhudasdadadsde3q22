@@ -20,6 +20,11 @@ BF = 'BF-1234ABCD'
 
 class _FilhoFalso(BaseHTTPRequestHandler):
     pedidos = []
+    bot = BF
+
+    def end_headers(self):
+        self.send_header('X-Loja-Bot', _FilhoFalso.bot)
+        super().end_headers()
 
     def log_message(self, *a):
         pass
@@ -80,6 +85,7 @@ class ProxyLojaFilhoTests(unittest.TestCase):
 
     def setUp(self):
         _FilhoFalso.pedidos.clear()
+        _FilhoFalso.bot = BF
         webapp._loja_cache.clear()
         self.porta = self.filho.server_address[1]
         p = patch.object(webapp, '_loja_porta', side_effect=lambda b: self.porta if b == BF else None)
@@ -154,6 +160,12 @@ class ProxyLojaFilhoTests(unittest.TestCase):
         status, _, corpo = self.pedir('GET', f'/loja/{BF}/')
         self.assertEqual(status, 503)
         self.assertNotIn(str(self.porta), corpo.decode())
+
+    def test_porta_com_loja_de_outro_bot_da_503(self):
+        _FilhoFalso.bot = 'BF-FFFF0000'   # outro filho pegou a porta depois de um reinício
+        status, _, corpo = self.pedir('GET', f'/loja/{BF}/')
+        self.assertEqual(status, 503)
+        self.assertNotIn(b'filho', corpo)
 
     def test_id_invalido_nao_e_loja(self):
         with patch('whatsapp_api.handle', return_value=False):

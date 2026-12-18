@@ -305,9 +305,7 @@ class Sincronizador:
     def ciclo(self):
         """Uma ida e volta ao site. Devolve quantos segundos esperar até a próxima."""
         corpo = {k: self.lic[k] for k in ('bot_id', 'segredo', 'runner_id')}
-        porta = loja_porta()
-        if porta:
-            corpo['loja_porta'] = porta
+        corpo['loja_porta'] = loja_porta() or 0  # 0 = loja desligada: o Pai esquece a porta antiga
         with self.lock:
             enviando = list(self.resultados)
         if enviando:

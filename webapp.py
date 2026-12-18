@@ -76,6 +76,11 @@ def _eh_filho():
     return os.environ.get('BOTPAI_FILHO') == '1'
 
 
+def _loja_bot_id():
+    m = re.search(r'/loja/(BF-[A-F0-9]{8})/', os.environ.get('BOTPAI_LOJA_URL') or '')
+    return m.group(1) if m else ''
+
+
 def url_publica():
     """URL do site (usada pelo botão 'Abrir Loja'). None = botão não aparece.
     No bot filho é o endereço /loja/<BF-ID>/ servido pelo site do Bot Pai (BOTPAI_LOJA_URL)."""
@@ -743,7 +748,7 @@ _links_painel = {}     # links antigos de uso único (hash -> dados); mantido s�
 def link_painel_admin(uid):
     """Link permanente do painel ADM web para este admin (o mesmo do /painel). None se o site nao estiver configurado."""
     base = url_publica()
-    if not base or 'api' not in G:
+    if not base or 'api' not in G or _eh_filho():  # o filho não serve /admin; o dono usa o painel do Bot Pai
         return None
     uid = int(uid)
     return f'{base.rstrip("/")}/admin#k={uid}.{_adm_chave(uid, _adm_versao(uid))}'
@@ -2066,6 +2071,11 @@ class _H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def end_headers(self):
+        if _eh_filho():
+            self.send_header('X-Loja-Bot', _loja_bot_id())
+        super().end_headers()
+
     def _resp(self, status, corpo, ctype='application/json; charset=utf-8', cache='no-store'):
         if not isinstance(corpo, bytes):
             corpo = json.dumps(corpo, ensure_ascii=False).encode('utf-8')
@@ -2131,6 +2141,9 @@ class _H(BaseHTTPRequestHandler):
                 tipo = r.getheader('Content-Type')
                 cache = r.getheader('Cache-Control')
                 destino = r.getheader('Location')
+                if r.getheader('X-Loja-Bot') != bot_id:
+                    # A porta foi reaproveitada por outro processo (ex.: outro filho após reinício).
+                    raise OSError('loja de outro bot nesta porta')
             except (OSError, http.client.HTTPException):
                 _loja_cache.pop(bot_id, None)
                 self._loja_indisponivel()
