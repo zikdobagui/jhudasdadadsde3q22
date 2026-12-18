@@ -228,6 +228,13 @@ if BOTPAI_FILHO:
     REQUIRED_GROUP_ID = 0
     JOIN_GROUP_LINK = ''
     MINIAPP_URL = os.environ.get('BOTPAI_PAINEL_URL', '')
+
+
+def loja_web_filho_url():
+    """No filho: URL da loja web dele no domínio do Pai, definida pelo site_ponte só se a loja subiu."""
+    return os.environ.get('BOTPAI_LOJA_URL', '') if BOTPAI_FILHO else ''
+
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MINIAPP_IMAGES_FILE = os.path.join(BASE_DIR, 'database', 'miniapp_images.json')
 MINIAPP_CATALOG_FILE = os.path.join(BASE_DIR, 'miniapp', 'catalog.json')
@@ -1538,60 +1545,21 @@ bot.edit_message_caption = _safe_bot_edit_message_caption
 bot.answer_callback_query = _safe_bot_answer_callback_query
 
 def notificar_versao_atual_aos_admins():
+    """Ao iniciar, avisa os admins das novidades (novidades.py) que ainda não foram avisadas."""
     try:
-        commit_result = subprocess.run(
-            ['git', 'rev-parse', 'HEAD'],
-            cwd=os.path.dirname(os.path.abspath(__file__)),
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=10
-        )
-        if commit_result.returncode != 0:
-            return
-
-        commit = commit_result.stdout.strip()
-        marcador = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.last_admin_update_commit')
-        if os.path.exists(marcador):
-            with open(marcador, 'r', encoding='utf-8') as arquivo:
-                if arquivo.read().strip() == commit:
-                    return
-
-        subject_result = subprocess.run(
-            ['git', 'log', '-1', '--pretty=%s'],
-            cwd=os.path.dirname(os.path.abspath(__file__)),
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=10
-        )
-        assunto = subject_result.stdout.strip() if subject_result.returncode == 0 else 'Sem detalhes'
+        import novidades
         admin_ids = {int(api.CredentialsChange.id_dono())}
         admins_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'database', 'admins.json')
         if os.path.exists(admins_path):
             with open(admins_path, 'r', encoding='utf-8') as arquivo:
                 admins = json.load(arquivo).get('admins', [])
             admin_ids.update(int(admin['id']) for admin in admins if admin.get('id'))
-        texto = (
-            '<b>Bot atualizado e iniciado com sucesso!</b>\n\n'
-            f'<b>Versão:</b> <code>{commit[:7]}</code>\n'
-            f'<b>Novidades:</b> {html.escape(assunto)}\n'
-            f'<b>Horário:</b> {datetime.datetime.now().strftime("%d/%m/%Y %H:%M:%S")}'
+        novidades.avisar_admins(
+            lambda chat_id, texto: bot.send_message(chat_id, texto, parse_mode='HTML', disable_web_page_preview=True),
+            sorted(admin_ids)
         )
-
-        enviado = False
-        for admin_id in admin_ids:
-            try:
-                bot.send_message(admin_id, texto, parse_mode='HTML')
-                enviado = True
-            except Exception as error:
-                print(f'Falha ao avisar atualização ao admin {admin_id}: {error}', flush=True)
-
-        if enviado:
-            with open(marcador, 'w', encoding='utf-8') as arquivo:
-                arquivo.write(commit)
     except Exception as error:
-        print(f'Falha ao verificar aviso da versão atual: {error}', flush=True)
+        print(f'Falha ao avisar novidades aos admins: {error}', flush=True)
 
 notificar_versao_atual_aos_admins()
 
@@ -2686,8 +2654,9 @@ def notificar_abastecimento_estoque(abastecidos):
             + f'\n\n{custom_emoji(MENU_PREMIUM_EMOJI_IDS["carrinho"], "🛒")} <i>Acesse a loja e garanta o seu!</i>'
         )
         markup = InlineKeyboardMarkup()
-        botao_loja = (InlineKeyboardButton('VER CATÁLOGO', callback_data='servicos') if BOTPAI_FILHO
-                      else InlineKeyboardButton('ABRIR LOJA', url=MINIAPP_URL))
+        botao_loja = (InlineKeyboardButton('VER CATÁLOGO', callback_data='servicos')
+                      if BOTPAI_FILHO and not loja_web_filho_url()
+                      else InlineKeyboardButton('ABRIR LOJA', url=loja_web_filho_url() or MINIAPP_URL))
         botao_loja.icon_custom_emoji_id = MENU_PREMIUM_EMOJI_IDS["carrinho"]
         markup.row(botao_loja)
         bot.send_message(
@@ -6209,14 +6178,15 @@ def sync_telegram_username(user):
 
 
 def miniapp_url_for_user(user_id=None):
+    base = loja_web_filho_url() if BOTPAI_FILHO else MINIAPP_URL
     if not user_id:
-        return MINIAPP_URL
+        return base
     query = urllib.parse.urlencode({
         'user_id': str(user_id),
         'bot_username': get_current_bot_username(),
     })
-    separator = '&' if '?' in MINIAPP_URL else '?'
-    return f'{MINIAPP_URL}{separator}{query}'
+    separator = '&' if '?' in base else '?'
+    return f'{base}{separator}{query}'
 
 
 def gerar_menu_principal(user_id=None):
@@ -6230,7 +6200,7 @@ def gerar_menu_principal(user_id=None):
 
     # Menu enxuto: so o essencial no /start; o resto fica em "MAIS OPCOES".
     markup = InlineKeyboardMarkup(row_width=2)
-    if not BOTPAI_FILHO:
+    if not BOTPAI_FILHO or loja_web_filho_url():
         markup.row(InlineKeyboardButton(
             botao_personalizado('abrir_loja', '🛍️ ABRIR LOJA'),
             web_app=types.WebAppInfo(url=miniapp_url_for_user(user_id))))
@@ -6399,7 +6369,7 @@ def gerar_menu_grupos():
 
 def markup_inatividade_cliente(terms_callback='termos_inatividade', user_id=None):
     markup = InlineKeyboardMarkup()
-    botao_loja = (InlineKeyboardButton('VER CATÁLOGO', callback_data='servicos') if BOTPAI_FILHO else
+    botao_loja = (InlineKeyboardButton('VER CATÁLOGO', callback_data='servicos') if BOTPAI_FILHO and not loja_web_filho_url() else
                   InlineKeyboardButton('[cor:azul] ABRIR LOJA', web_app=types.WebAppInfo(url=miniapp_url_for_user(user_id))))
     markup.row(
         set_menu_premium_icon(botao_loja, 'carrinho'),
@@ -12966,6 +12936,7 @@ import nexget
 nexget.retomar(globals())
 
 lembrete_carrinho.iniciar(globals())
+promocoes_automaticas.definir_url_loja(miniapp_url_for_user)
 promocoes_automaticas.iniciar(bot)
 
 if BOTPAI_FILHO:

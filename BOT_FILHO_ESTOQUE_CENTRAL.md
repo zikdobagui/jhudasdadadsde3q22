@@ -21,3 +21,23 @@ Quando esses campos estiverem preenchidos:
 - `database/acessos.json` local deixa de ser necessario para venda.
 
 O bot central continua usando o estoque local normalmente. Nele, deixe `central_stock_api_url` e `central_stock_api_key` vazios.
+
+## Loja web dos filhos gerenciados
+
+Filhos executados na mesma máquina do Pai usam o domínio HTTPS existente em
+`/loja/BF-XXXXXXXX/`. O gerenciador fornece `BOTPAI_PAINEL_URL`; o filho inicia
+uma porta interna em `127.0.0.1` e a informa ao Pai durante a sincronização.
+O botão **ABRIR LOJA** aparece no `/start` depois que a loja inicia.
+
+O proxy bloqueia os painéis de administração e revenda. Cada loja usa suas próprias
+contas, saldo, estoque e configuração de pagamento; login e cache do navegador
+ficam separados por loja. Sem sincronização por 120 segundos, com licença inativa
+ou com o filho desligado, o endereço mostra uma página de indisponibilidade.
+A consulta de disponibilidade tem cache de até cinco segundos.
+
+Filhos hospedados em outra máquina continuam com o catálogo do Telegram e não
+anunciam portas ao proxy local. A loja web compartilhada exige o gerenciador local.
+
+As novidades para os administradores ficam em `novidades.py`. Acrescente um item
+com ID único a cada mudança; o estado de envio fica em `database/novidades_avisadas.json`,
+fora do Git. O aviso técnico antigo do atualizador foi removido.

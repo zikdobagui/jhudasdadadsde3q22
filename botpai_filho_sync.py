@@ -55,6 +55,15 @@ def _log(texto):
     print(f'[BOTPAI SYNC] {texto}', flush=True)
 
 
+def loja_porta():
+    """Porta interna (127.0.0.1) da loja web deste filho, definida pelo site_ponte; None se a loja não subiu."""
+    try:
+        porta = int(os.environ.get('BOTPAI_LOJA_PORTA') or 0)
+    except ValueError:
+        return None
+    return porta if 1024 <= porta <= 65535 else None
+
+
 def _licenca(caminho='licenca.json'):
     try:
         with open(caminho, encoding='utf-8-sig') as f:
@@ -296,6 +305,9 @@ class Sincronizador:
     def ciclo(self):
         """Uma ida e volta ao site. Devolve quantos segundos esperar até a próxima."""
         corpo = {k: self.lic[k] for k in ('bot_id', 'segredo', 'runner_id')}
+        porta = loja_porta()
+        if porta:
+            corpo['loja_porta'] = porta
         with self.lock:
             enviando = list(self.resultados)
         if enviando:

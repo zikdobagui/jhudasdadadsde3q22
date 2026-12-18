@@ -91,6 +91,7 @@ footer{text-align:center;color:#8fa3b5;font-size:13px;margin-top:16px}
  for(let i=0;i<28;i++){const f=document.createElement('b');f.textContent=i%3?'•':'❄';f.style.left=Math.random()*100+'vw';f.style.fontSize=(8+Math.random()*12)+'px';f.style.opacity=(.35+Math.random()*.55).toFixed(2);f.style.setProperty('--x',(Math.random()*80-40)+'px');f.style.animationDuration=(9+Math.random()*12)+'s';f.style.animationDelay=(-Math.random()*20)+'s';neve.appendChild(f);}
 })();
 const token=location.pathname.split('/').pop();
+const BASE=(location.pathname.match(/^\/loja\/BF-[A-F0-9]{8}(?=\/|$)/)||[''])[0];
 const $=id=>document.getElementById(id);
 const estado=$('estado'),pix=$('pix'),copia=$('copia'),cartao=$('cartao'),metodos=$('metodos'),enviar=$('enviar-cartao'),tempo=$('tempo'),aguardando=$('aguardando');
 let terminou=false,bloqueado=false,enviando=false,metodo=null,temCartao=false,fim=null,relogio=null;
@@ -108,7 +109,7 @@ function contar(){
 function encerrar(texto){terminou=true;ocultar();estado.textContent=texto;}
 async function atualizar(){
  try{
-  const r=await fetch('/api/checkout/'+encodeURIComponent(token),{cache:'no-store'});
+  const r=await fetch(BASE+'/api/checkout/'+encodeURIComponent(token),{cache:'no-store'});
   if(!r.ok){if(r.status===404){encerrar('Pagamento não encontrado. Gere um novo Pix no bot.');}else throw Error();return;}
   const d=await r.json();
   if(d.loja){$('loja').textContent=d.loja;document.title='Pagamento · '+d.loja;}
@@ -136,7 +137,7 @@ cartao.onsubmit=async(event)=>{
  for(const key of ['street','number','neighborhood','city','state','postal_code']){dados.address[key]=dados[key];delete dados[key];}
  dados.address.state=dados.address.state.toUpperCase();
  try{
-  const response=await fetch('/api/checkout/'+encodeURIComponent(token)+'/cartao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dados)});
+  const response=await fetch(BASE+'/api/checkout/'+encodeURIComponent(token)+'/cartao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dados)});
   const result=await response.json();
   if(response.ok){bloqueado=true;ocultar();estado.textContent='Pagamento enviado. Aguardando confirmação da operadora.';}
   else if(response.status===400||response.status===503){estado.textContent=result.erro||'Confira os dados e tente novamente.';metodos.hidden=false;}

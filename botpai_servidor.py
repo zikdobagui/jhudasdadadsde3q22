@@ -24,7 +24,7 @@ Rotas (POST JSON, atendidas pelo webapp.py):
   /api/botpai/comando    {bot_id, chave, tipo, ...}           (painel: mensagem/saldo/banir/desbanir/sincronizar/evento)
   /api/botpai/comandos   {bot_id, chave}                      (painel: ultimos 30 comandos)
   /api/botpai/eventos    {bot_id, chave}                      (painel: Natal, caixa surpresa e SAC do filho)
-  /api/botpai/filho-sync {bot_id, segredo, runner_id, resumo?, clientes?, eventos?, resultados?}  (bot filho)
+  /api/botpai/filho-sync {bot_id, segredo, runner_id, resumo?, clientes?, eventos?, resultados?, loja_porta?}  (bot filho)
 As rotas do painel aceitam a chave do link ou a sessao da loja principal do dono verificado.
 """
 import hashlib
@@ -125,7 +125,8 @@ def _con():
     for nome, tipo in {'config_json': "TEXT DEFAULT '{}'", 'runner_id': "TEXT DEFAULT ''",
                        'lease_ate': 'REAL DEFAULT 0', 'dados_removidos': 'INTEGER DEFAULT 0',
                        'hospedagem': "TEXT DEFAULT 'gerenciada'",
-                       'dono_verificado': 'INTEGER DEFAULT 0'}.items():
+                       'dono_verificado': 'INTEGER DEFAULT 0',
+                       'loja_porta': 'INTEGER DEFAULT 0', 'loja_visto_em': 'REAL DEFAULT 0'}.items():
         if nome not in colunas:
             con.execute(f'ALTER TABLE bots ADD COLUMN {nome} {tipo}')
             if nome == 'dono_verificado':
@@ -1786,6 +1787,38 @@ def _eventos_json(eventos):
     return texto if len(texto.encode('utf-8')) <= EVENTOS_SNAPSHOT_MAX else None
 
 
+LOJA_VALIDA_SEGUNDOS = 120   # sem filho-sync nesse tempo, a loja web do filho fica indisponível
+
+
+def _loja_porta_valida(valor):
+    if isinstance(valor, bool):
+        return None
+    try:
+        porta = int(valor)
+    except (TypeError, ValueError):
+        return None
+    return porta if 1024 <= porta <= 65535 and str(valor).strip() == str(porta) else None
+
+
+def loja_porta(bot_id):
+    """Porta local da loja web do filho, ou None se o bot não existe, não está ativo/ligado ou sumiu."""
+    bot_id = str(bot_id or '').strip().upper()
+    if not re.fullmatch(r'BF-[A-F0-9]{8}', bot_id):
+        return None
+    with _lock:
+        con = _con()
+        try:
+            row = con.execute('SELECT * FROM bots WHERE id=?', (bot_id,)).fetchone()
+        finally:
+            con.close()
+    if row is None or _status(row) != 'ativo' or row['desejado'] != 'ligado':
+        return None
+    porta = row['loja_porta'] or 0
+    if not porta or not 0 <= time.time() - (row['loja_visto_em'] or 0) < LOJA_VALIDA_SEGUNDOS:
+        return None
+    return int(porta)
+
+
 def filho_sync(d):
     """O bot filho manda o retrato dos clientes e os resultados; recebe os comandos pendentes."""
     if not isinstance(d, dict):
@@ -1800,10 +1833,14 @@ def filho_sync(d):
         lista = [c for c in (_limpar_cliente(x) for x in d['clientes'][:CLIENTES_MAX]) if c]
     resultados = d.get('resultados') if isinstance(d.get('resultados'), list) else []
     eventos_json = _eventos_json(d.get('eventos')) if 'eventos' in d else None
+    loja = _loja_porta_valida(d.get('loja_porta')) if 'loja_porta' in d else None
     agora = time.time()
     with _lock:
         con = _con()
         try:
+            if 'loja_porta' in d:
+                con.execute('UPDATE bots SET loja_porta=?, loja_visto_em=? WHERE id=?',
+                            (loja or 0, agora if loja else 0, bot_id))
             if eventos_json is not None:
                 con.execute('INSERT INTO filho_eventos (bot_id, atualizado_em, eventos_json) VALUES (?,?,?) '
                             'ON CONFLICT(bot_id) DO UPDATE SET atualizado_em=excluded.atualizado_em, '

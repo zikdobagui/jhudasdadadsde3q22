@@ -197,8 +197,57 @@ def instalar(g):
     import webapp
     if os.environ.get('BOTPAI_FILHO') != '1':
         webapp.iniciar(g)
+    else:
+        _iniciar_loja_filho(webapp, g)
     import virtualpay
     virtualpay.retomar(g)
+
+
+def _loja_filho_config():
+    """(porta, url) da loja web deste filho, servida pelo site do Pai em <dominio>/loja/<BF-ID>/; None se não der.
+    Só vale para filho rodando na mesma máquina do Pai: o Pai repassa para 127.0.0.1:<porta>."""
+    import re
+    import socket
+    from urllib.parse import urlsplit
+    base = os.environ.get('BOTPAI_PAINEL_URL', '').strip().rstrip('/')
+    if base.endswith('/botpai'):
+        base = base[:-len('/botpai')]
+    if not base.startswith('https://'):
+        print('[LOJA FILHO] sem URL https do Pai (BOTPAI_PAINEL_URL); loja web desligada.', flush=True)
+        return None
+    try:
+        with open('licenca.json', encoding='utf-8-sig') as f:
+            lic = json.load(f)
+    except Exception:
+        lic = {}
+    bot_id = str(lic.get('bot_id') or '')
+    if not re.fullmatch(r'BF-[A-F0-9]{8}', bot_id):
+        print('[LOJA FILHO] licenca.json sem bot_id válido; loja web desligada.', flush=True)
+        return None
+    if (urlsplit(str(lic.get('api_url') or '')).hostname or '') not in ('127.0.0.1', 'localhost'):
+        print('[LOJA FILHO] filho fora do servidor do Pai; loja web desligada.', flush=True)
+        return None
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(('127.0.0.1', 0))
+        porta = s.getsockname()[1]
+    return porta, f'{base}/loja/{bot_id}/'
+
+
+def _iniciar_loja_filho(webapp, g):
+    """Sobe a loja web do filho só em 127.0.0.1. Qualquer falha deixa o filho sem loja web, nunca derruba o bot."""
+    try:
+        cfg = _loja_filho_config()
+        if not cfg:
+            return
+        porta, url = cfg
+        os.environ['BOTPAI_LOJA_PORTA'] = str(porta)
+        os.environ['BOTPAI_LOJA_URL'] = url
+        webapp.iniciar(g)
+        print(f'[LOJA FILHO] loja web em 127.0.0.1:{porta} -> {url}', flush=True)
+    except Exception:
+        os.environ.pop('BOTPAI_LOJA_PORTA', None)
+        os.environ.pop('BOTPAI_LOJA_URL', None)
+        print('[LOJA FILHO] a loja web não iniciou (o bot segue normal):\n' + traceback.format_exc(), flush=True)
 
 
 def instalar_seguro(g):

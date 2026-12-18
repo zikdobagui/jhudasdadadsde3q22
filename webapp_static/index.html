@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="rl-versao" content="__RL_VERSAO__">
+<script>/* Loja do bot filho: /loja/BF-XXXXXXXX/ ; loja principal: raiz (RL_BASE vazio). */window.RL_BASE=(location.pathname.match(/^\/loja\/BF-[A-F0-9]{8}(?=\/|$)/)||[''])[0];window.RLK=function(k){return window.RL_BASE?k+':'+window.RL_BASE:k;};window.RLU=function(u){return (window.RL_BASE&&typeof u==='string'&&u.charAt(0)==='/'&&u.charAt(1)!=='/')?window.RL_BASE+u:u;};</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="RAMON STORE">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script>(function(){try{var m=localStorage.getItem("rl_tema")||"preto";var l=m==="claro"||(m==="auto"&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches);if(l)document.documentElement.setAttribute("data-theme","light")}catch(e){}})()</script>
+<script>(function(){try{var m=localStorage.getItem(RLK("rl_tema"))||"preto";var l=m==="claro"||(m==="auto"&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches);if(l)document.documentElement.setAttribute("data-theme","light")}catch(e){}})()</script>
 <script>
 /* ===== DECORAÇÃO DE NATAL — chave única para ligar/desligar =====
    NATAL = 'auto' -> liga sozinho de 1º de dezembro a 6 de janeiro (pela data do aparelho do cliente)
@@ -22,6 +23,7 @@ var NATAL = 'auto';
 (function(){try{var d=new Date(),m=d.getMonth(),on=NATAL===true||(NATAL==='auto'&&(m===11||(m===0&&d.getDate()<=6)));if(on)document.documentElement.classList.add('natal')}catch(e){}})();
 </script>
 <title>RAMON STORE</title><link rel="icon" type="image/png" sizes="32x32" href="/pwa/favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="/pwa/favicon-16.png"><link rel="icon" sizes="any" href="/favicon.ico"><link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
+<script>if(window.RL_BASE)document.querySelectorAll('link[rel="manifest"],link[rel="icon"],link[rel="apple-touch-icon"]').forEach(function(l){l.setAttribute('href',RLU(l.getAttribute('href')));});if(window.RL_BASE)document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('img[src^="/"],a[href^="/"]').forEach(function(e){var a=e.tagName==='IMG'?'src':'href';e.setAttribute(a,RLU(e.getAttribute(a)));});});</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{
@@ -727,7 +729,7 @@ const tg = window.Telegram && Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch(e){} }
 const $ = id => document.getElementById(id);
 const brl = n => 'R$ ' + Number(n || 0).toFixed(2).replace('.', ',');
-const LS = {get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch(e) {} }};
+const LS = {get(k, d) { try { const v = localStorage.getItem(RLK(k)); return v === null ? d : v; } catch(e) { return d; } }, set(k, v) { try { localStorage.setItem(RLK(k), v); } catch(e) {} }};
 /* ---------- tema: preto / claro / auto ---------- */
 let modoTema = LS.get('rl_tema', 'preto');
 function temaClaro() { return modoTema === 'claro' || (modoTema === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches); }
@@ -827,13 +829,13 @@ function notificarCompra(r) {
 function pedirNotificacao() { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch(e) {} }
 function hap(t) { if (t === 'ok' || t === 'err') som(t); vib(t === 'ok' || t === 'err' ? t : 'tap'); }
 const NO_TG = !(tg && tg.initData);   // aberto num navegador comum
-let token = ''; try { token = localStorage.getItem('rl_token') || ''; } catch(e) {}
+let token = ''; try { token = localStorage.getItem(RLK('rl_token')) || ''; } catch(e) {}
 async function chamar(rota, dados) {
-  const r = await fetch(rota, {method:'POST', headers:{'Content-Type':'application/json'},
+  const r = await fetch(RLU(rota), {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify(Object.assign({initData: tg ? tg.initData : '', token: NO_TG ? token : ''}, dados || {}))});
   const j = await r.json().catch(() => ({erro:'Resposta inválida.'}));
   if (!r.ok) {
-    if (r.status === 401 && NO_TG && !rota.startsWith('/api/login') && !rota.startsWith('/api/conta/')) { token = ''; try { localStorage.removeItem('rl_token'); } catch(e) {} mostrarLogin(); }
+    if (r.status === 401 && NO_TG && !rota.startsWith('/api/login') && !rota.startsWith('/api/conta/')) { token = ''; try { localStorage.removeItem(RLK('rl_token')); } catch(e) {} mostrarLogin(); }
     const e = new Error(j.erro || 'Erro'); e.status = r.status; throw e;
   }
   return j;
@@ -854,7 +856,7 @@ function modoConta(criar) {
   $('lEsqueci').style.display = criar ? 'none' : '';
 }
 function logou(r) {
-  token = r.token; try { localStorage.setItem('rl_token', token); } catch(e) {}
+  token = r.token; try { localStorage.setItem(RLK('rl_token'), token); } catch(e) {}
   $('login').classList.remove('on'); $('cSenha').value = ''; carregar();
 }
 $('tbEntrar').onclick = () => modoConta(false);
@@ -912,7 +914,7 @@ $('lEntrar').onclick = async function () {
 $('lVoltar').onclick = () => telaLogin('l1');
 $('lCod').oninput = e => { e.target.value = e.target.value.replace(/\D/g, ''); if (e.target.value.length === 6) $('lEntrar').click(); };
 $('lTg').onkeydown = e => { if (e.key === 'Enter') $('lEnviar').click(); };
-async function sair() { try { await chamar('/api/logout', {token}); } catch(e) {} token = ''; try { localStorage.removeItem('rl_token'); } catch(e) {} fecharTodos(); produtos = []; carrinho = {}; ehSite = false; PF = null; eu.nome = ''; eu.avatar = null; applyAccent(0); $('hAv').replaceChildren(el('div', {class:'avt', style:'width:44px;height:44px;background:var(--card2)'}, '👤')); $('navAv').className = ''; $('navAv').textContent = '👤'; $('saud').textContent = 'Olá 👋'; modoConta(false); mostrarLogin(); }
+async function sair() { try { await chamar('/api/logout', {token}); } catch(e) {} token = ''; try { localStorage.removeItem(RLK('rl_token')); } catch(e) {} fecharTodos(); produtos = []; carrinho = {}; ehSite = false; PF = null; eu.nome = ''; eu.avatar = null; applyAccent(0); $('hAv').replaceChildren(el('div', {class:'avt', style:'width:44px;height:44px;background:var(--card2)'}, '👤')); $('navAv').className = ''; $('navAv').textContent = '👤'; $('saud').textContent = 'Olá 👋'; modoConta(false); mostrarLogin(); }
 function toast(msg, tipo) {
   const t = $('toast'); t.textContent = msg; t.className = 'toast ' + (tipo || ''); t.style.display = 'block';
   if (tipo) hap(tipo);
@@ -920,7 +922,7 @@ function toast(msg, tipo) {
 }
 function el(tag, props, ...kids) {
   const e = document.createElement(tag);
-  for (const k in (props || {})) { if (k === 'class') e.className = props[k]; else if (k.startsWith('on')) e[k] = props[k]; else e.setAttribute(k, props[k]); }
+  for (const k in (props || {})) { if (k === 'class') e.className = props[k]; else if (k.startsWith('on')) e[k] = props[k]; else e.setAttribute(k, (k === 'src' || k === 'href') ? RLU(props[k]) : props[k]); }
   kids.forEach(c => { if (c !== '' && c != null) e.append(c); }); return e;
 }
 function partes(nome) {
@@ -1349,11 +1351,11 @@ function desenharPerfil() {
         if (tg && tg.openTelegramLink) tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(ind.link) + '&text=' + encodeURIComponent('Compre seus streamings baratos na RAMON STORE 🔥'));
         else if (navigator.share) navigator.share({text: msg}).catch(() => {}); else copiar(msg); }}, '📤 Compartilhar link'),
       el('div', {class: 'mini2'}, el('div', {}, el('b', {}, String(ind.indicados)), el('small', {}, 'Indicados')), el('div', {}, el('b', {}, brl(ind.ganho)), el('small', {}, 'Ganho'))),
-      el('button', {class: 'btn or', type: 'button', onclick: () => location.assign('/revenda')}, '🛍️ Área de revenda')));
+      ...(window.RL_BASE ? [] : [el('button', {class: 'btn or', type: 'button', onclick: () => location.assign('/revenda')}, '🛍️ Área de revenda')])));
   } else {
     nos.push(el('div', {class: 'pcard'}, el('div', {class: 'ptit'}, '👥 Afiliados e revenda'),
       el('div', {class: 'psm'}, 'Gerencie seus produtos, preços e solicite seu bot de vendas.'),
-      el('button', {class: 'btn or', type: 'button', onclick: () => location.assign('/revenda')}, '🛍️ Área de revenda')));
+      ...(window.RL_BASE ? [] : [el('button', {class: 'btn or', type: 'button', onclick: () => location.assign('/revenda')}, '🛍️ Área de revenda')])));
   }
   /* histórico */
   const lista = el('div'), tabs = el('div', {class: 'tabs'});
@@ -1530,8 +1532,8 @@ async function abrirRanking() {
 
 /* ---------- 🎮 entretenimento (filmes, séries e jogos — igual ao bot) ---------- */
 const ENT = {tab: 'filmes', ini: null, f: {k: 'c'}, s: {p: 0, s: 'p'}, j: {m: 'top', off: 0, pais: ''}, req: 0, tempo: null, tj: null, atual: null};
-const entLer = () => { try { return JSON.parse(localStorage.getItem('rl_ent_times') || '[]').filter(x => typeof x === 'string').slice(0, 10); } catch (e) { return []; } };
-const entGravar = l => { try { localStorage.setItem('rl_ent_times', JSON.stringify(l.slice(0, 10))); } catch (e) {} };
+const entLer = () => { try { return JSON.parse(localStorage.getItem(RLK('rl_ent_times')) || '[]').filter(x => typeof x === 'string').slice(0, 10); } catch (e) { return []; } };
+const entGravar = l => { try { localStorage.setItem(RLK('rl_ent_times'), JSON.stringify(l.slice(0, 10))); } catch (e) {} };
 const entAberto = () => $('ovEnt').classList.contains('on');
 const entGrad = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.codePointAt(0)) % 360; return 'linear-gradient(135deg,hsl(' + h + ' 55% 30%),hsl(' + ((h + 50) % 360) + ' 60% 13%))'; };
 const entCorpo = () => $('entBody');
@@ -1859,7 +1861,7 @@ setInterval(() => { if (!document.querySelector('.ov.on') && !$('login').classLi
   var standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
   var tg=!!(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData);
   var ev=null, pill=null, A=window.RLApp={standalone:standalone,tg:tg,ios:ios};
-  if('serviceWorker' in navigator&&location.protocol==='https:') addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});
+  if('serviceWorker' in navigator&&location.protocol==='https:') addEventListener('load',function(){(window.RL_BASE?navigator.serviceWorker.register(RL_BASE+'/sw.js',{scope:RL_BASE+'/'}):navigator.serviceWorker.register('/sw.js')).catch(function(){});});
   A.aviso=function(t,k){try{if(window.toast)return toast(t,k);}catch(e){} alert(t);};
   function modal(titulo,passos){
     if(document.getElementById('rlMd'))return;
@@ -1876,19 +1878,19 @@ setInterval(() => { if (!document.querySelector('.ov.on') && !$('login').classLi
   function sumirPill(){if(pill){pill.remove();pill=null;}}
   A.baixar=function(){
     if(standalone) return A.aviso('O app já está instalado neste aparelho ✅','ok');
-    if(tg){try{Telegram.WebApp.openLink(location.origin+'/');return;}catch(e){}}
+    if(tg){try{Telegram.WebApp.openLink(location.origin+RL_BASE+'/');return;}catch(e){}}
     if(ev){var e=ev; ev=null; e.prompt(); e.userChoice.then(function(r){if(r&&r.outcome==='accepted')sumirPill();}); return;}
     if(ios) return modal('Instalar no iPhone',['Abra este site no Safari','Toque em Compartilhar (□↑)','Escolha "Adicionar à Tela de Início"','Toque em Adicionar']);
     if(android) return modal('Instalar no Android',['Abra este site no Chrome','Toque no menu ⋮ (canto superior)','Escolha "Instalar app" ou "Adicionar à tela inicial"']);
     modal('Instalar no computador',['No Chrome ou Edge, clique no ícone de instalar na barra de endereço','Ou abra o menu ⋮ e escolha "Instalar RAMON STORE"']);
   };
-  var escondido=false; try{escondido=Date.now()<+localStorage.getItem('rl_pwa_off');}catch(e){}
+  var escondido=false; try{escondido=Date.now()<+localStorage.getItem(RLK('rl_pwa_off'));}catch(e){}
   function mostrarPill(){
     if(document.getElementById('installBanner')||pill||standalone||tg||escondido) return;
     pill=document.createElement('button'); pill.id='rlInstalar'; pill.innerHTML='📲 Baixar o app<i id="rlX">✕</i>';
     document.body.appendChild(pill); pill.style.display='flex';
     pill.onclick=function(e){
-      if(e.target.id==='rlX'){try{localStorage.setItem('rl_pwa_off',Date.now()+7*864e5)}catch(_){} sumirPill(); return;}
+      if(e.target.id==='rlX'){try{localStorage.setItem(RLK('rl_pwa_off'),Date.now()+7*864e5)}catch(_){} sumirPill(); return;}
       A.baixar();
     };
   }
@@ -1899,7 +1901,7 @@ setInterval(() => { if (!document.querySelector('.ov.on') && !$('login').classLi
   if(banner){
     if(standalone||escondido)banner.hidden=true;
     document.getElementById('installStore').onclick=A.baixar;
-    document.getElementById('installDismiss').onclick=function(){banner.hidden=true;try{localStorage.setItem('rl_pwa_off',Date.now()+7*864e5);}catch(e){}};
+    document.getElementById('installDismiss').onclick=function(){banner.hidden=true;try{localStorage.setItem(RLK('rl_pwa_off'),Date.now()+7*864e5);}catch(e){}};
   }
   /* botão fixo na tela de login (site no navegador) */
   function botaoLogin(){
@@ -1924,22 +1926,22 @@ setInterval(() => { if (!document.querySelector('.ov.on') && !$('login').classLi
   }
   function recarregar(){
     var fim=function(){location.reload();}, p=[];
-    try{ if(window.caches) p.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));})); }catch(e){}
-    try{ if(navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.update();}));})); }catch(e){}
+    try{ if(window.caches) p.push(caches.keys().then(function(ks){ks=ks.filter(function(k){return window.RL_BASE?k.slice(-RL_BASE.length)===RL_BASE:k.indexOf('/loja/')<0;});return Promise.all(ks.map(function(k){return caches.delete(k);}));})); }catch(e){}
+    try{ if(navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then(function(rs){rs=rs.filter(function(r){return new URL(r.scope).pathname===RL_BASE+'/';});return Promise.all(rs.map(function(r){return r.update();}));})); }catch(e){}
     Promise.all(p).then(fim,fim); setTimeout(fim,2500);
   }
   /* botão "Atualizar app" (Perfil): confere a versão e atualiza */
   (window.RLApp=window.RLApp||{}).atualizar=function(){
     var av=function(t,k){(window.RLApp.aviso||alert)(t,k);};
     av('Procurando atualização…','ok');
-    fetch('/versao.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+    fetch(RLU('/versao.json?t='+Date.now()),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
       if(j&&j.v&&j.v!=='0'&&atual&&j.v===atual) av('O app já está na versão mais recente ✅','ok');
       else {av('Atualizando o app…','ok'); setTimeout(recarregar,600);}
     }).catch(function(){av('Sem conexão. Tente de novo.','err');});
   };
   function checar(){
     if(aviso||document.hidden) return;
-    fetch('/versao.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+    fetch(RLU('/versao.json?t='+Date.now()),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
       if(!j||!j.v||j.v==='0') return;
       if(!atual){atual=j.v;return;}
       if(j.v!==atual) mostrar();
@@ -1960,8 +1962,8 @@ setInterval(() => { if (!document.querySelector('.ov.on') && !$('login').classLi
   /* faixa: ao fechar, fica escondida até a próxima temporada */
   var fita=document.getElementById('natalFita'),fx=document.getElementById('natalFitaX');
   var hoje=new Date(),chave='rl_natal_fita_'+(hoje.getMonth()===0?hoje.getFullYear()-1:hoje.getFullYear());
-  try{if(fita&&localStorage.getItem(chave)==='1')fita.classList.add('fechada')}catch(e){}
-  if(fx)fx.addEventListener('click',function(){if(fita)fita.classList.add('fechada');try{localStorage.setItem(chave,'1')}catch(e){}});
+  try{if(fita&&localStorage.getItem(RLK(chave))==='1')fita.classList.add('fechada')}catch(e){}
+  if(fx)fx.addEventListener('click',function(){if(fita)fita.classList.add('fechada');try{localStorage.setItem(RLK(chave),'1')}catch(e){}});
   /* neve: canvas leve, não bloqueia cliques, pausa com a aba oculta e respeita "reduzir movimento" */
   var mq=window.matchMedia?matchMedia('(prefers-reduced-motion: reduce)'):null;
   if(mq&&mq.matches)return;

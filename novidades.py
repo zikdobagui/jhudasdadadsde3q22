@@ -1,0 +1,80 @@
+# -*- coding: utf-8 -*-
+"""Novidades do bot, escritas para o ADM. Ao reiniciar, o bot avisa os admins só do que ainda não avisou.
+
+Para cada função nova, melhoria ou correção, acrescente um item NO FIM da lista, com um id novo e único.
+tipo: 'novo', 'melhoria' ou 'correcao'. O texto aceita <b> e <i>.
+"""
+import html
+import json
+import os
+
+NOVIDADES = [
+    {'id': '2026-12-17-cupons', 'tipo': 'novo',
+     'texto': '<b>Cupons de desconto.</b> Crie na aba 🏷️ Cupons do painel web (valor fixo ou %, limite de usos e validade). '
+              'O cliente usa no carrinho, na tela do produto (botão 🏷️ Usar Cupom) e no site.'},
+    {'id': '2026-12-17-promocoes', 'tipo': 'novo',
+     'texto': '<b>Promoções automáticas.</b> Na aba 📣 Promoções automáticas do painel web: o bot manda, de tempos em tempos, '
+              'uma mensagem de promoção para um cliente por vez, sem spam. Escreva várias mensagens (uma por linha) e ligue a chave. Começa desligado.'},
+    {'id': '2026-12-17-promocoes-botoes', 'tipo': 'melhoria',
+     'texto': 'As promoções automáticas agora saem com os botões <b>🛒 Abrir loja</b> e <b>🛍️ Ver catálogo</b>, para o cliente comprar na hora.'},
+    {'id': '2026-12-17-painel-filhos', 'tipo': 'novo',
+     'texto': 'Os donos dos bots filhos também gerenciam <b>cupons</b> e <b>promoções automáticas</b> pelo próprio painel.'},
+    {'id': '2026-12-17-loja-web-filhos', 'tipo': 'novo',
+     'texto': '<b>Loja web nos bots filhos.</b> Cada bot filho tem a própria loja no site, aberta pelo botão 🛍️ ABRIR LOJA no /start.'},
+    {'id': '2026-12-17-carrinho-botoes', 'tipo': 'correcao',
+     'texto': 'Os botões do carrinho (como <b>Finalizar compra</b>) voltaram a responder normalmente.'},
+]
+
+TITULOS = {'novo': '🆕 <b>Novo</b>', 'melhoria': '✨ <b>Melhorado</b>', 'correcao': '🔧 <b>Corrigido</b>'}
+ARQ_ESTADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'database', 'novidades_avisadas.json')
+
+
+def _avisadas():
+    try:
+        with open(ARQ_ESTADO, 'r', encoding='utf-8') as f:
+            return set(json.load(f))
+    except Exception:
+        return set()
+
+
+def _salvar(ids):
+    os.makedirs(os.path.dirname(ARQ_ESTADO), exist_ok=True)
+    tmp = ARQ_ESTADO + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(sorted(ids), f)
+    os.replace(tmp, ARQ_ESTADO)
+
+
+def pendentes():
+    ja = _avisadas()
+    return [n for n in NOVIDADES if n['id'] not in ja]
+
+
+def montar_texto(itens, nome_loja=''):
+    partes = ['🚀 <b>Bot atualizado!</b>' + (f' · {html.escape(nome_loja)}' if nome_loja else ''),
+              'Veja o que mudou:']
+    for tipo in ('novo', 'melhoria', 'correcao'):
+        do_tipo = [n for n in itens if n.get('tipo') == tipo]
+        if do_tipo:
+            partes.append('\n' + TITULOS[tipo])
+            partes.extend('• ' + n['texto'] for n in do_tipo)
+    return '\n'.join(partes)
+
+
+def avisar_admins(enviar, admin_ids, nome_loja=''):
+    """Manda as novidades ainda não avisadas. enviar(chat_id, texto) deve lançar exceção se falhar.
+    Só marca como avisado se pelo menos um admin recebeu."""
+    itens = pendentes()
+    if not itens or not admin_ids:
+        return 0
+    texto = montar_texto(itens, nome_loja)
+    recebidos = 0
+    for aid in admin_ids:
+        try:
+            enviar(aid, texto)
+            recebidos += 1
+        except Exception as erro:
+            print(f'[NOVIDADES] Falha ao avisar o admin {aid}: {erro}', flush=True)
+    if recebidos:
+        _salvar(_avisadas() | {n['id'] for n in itens})
+    return recebidos

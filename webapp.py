@@ -72,8 +72,15 @@ def _cfg():
         return {}
 
 
+def _eh_filho():
+    return os.environ.get('BOTPAI_FILHO') == '1'
+
+
 def url_publica():
-    """URL do site (usada pelo botão 'Abrir Loja'). None = botão não aparece."""
+    """URL do site (usada pelo botão 'Abrir Loja'). None = botão não aparece.
+    No bot filho é o endereço /loja/<BF-ID>/ servido pelo site do Bot Pai (BOTPAI_LOJA_URL)."""
+    if _eh_filho():
+        return (os.environ.get('BOTPAI_LOJA_URL') or '').strip() or None
     return (os.environ.get('WEBAPP_URL') or _cfg().get('url') or '').strip() or None
 
 
@@ -2008,6 +2015,51 @@ def _status_pix(u, id_pag):
 
 
 # ------------------------------------------------------------------- HTTP
+# ------------------------------------------- loja web dos bots filhos (/loja/<BF-ID>/)
+# O filho sobe este mesmo webapp.py em 127.0.0.1:<porta> e informa a porta no filho-sync.
+# O site do Bot Pai repassa só as rotas da loja; painel ADM, Bot Pai e revenda ficam de fora.
+_RE_LOJA = re.compile(r'^/loja/(BF-[A-F0-9]{8})(/.*)?$')
+_LOJA_EXATOS = {'/', '/index.html', '/versao.json', '/manifest.webmanifest', '/sw.js', '/favicon.ico', '/img'}
+_LOJA_PREFIXOS = ('/pwa/', '/avatar/', '/api/', '/pagar/')
+_LOJA_BLOQUEADOS = ('/api/admin/', '/api/botpai/', '/api/revenda/')
+_LOJA_BLOQ_EXATOS = {'/api/admin', '/api/botpai', '/api/revenda', '/api/pix-checkout/filho'}
+_LOJA_REQ_HEADERS = ('Content-Type', 'Cookie', 'Authorization', 'Accept', 'Accept-Language', 'User-Agent', 'Origin')
+_LOJA_TIMEOUT = 20
+_LOJA_POST_MAX = {'/api/perfil/foto': 450_000}   # mesmos limites do do_POST para as rotas que a loja usa
+_loja_cache = {}          # bot_id -> (porta ou None, instante)
+_LOJA_CACHE_SEG = 5
+_LOJA_INDISPONIVEL = ('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
+                      '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                      '<title>Loja indisponível</title></head><body style="margin:0;min-height:100vh;display:flex;'
+                      'align-items:center;justify-content:center;background:#07121f;color:#f5f7fa;'
+                      'font:16px system-ui,sans-serif;text-align:center;padding:24px">'
+                      '<main><h1 style="font-size:22px">Loja temporariamente indisponível</h1>'
+                      '<p style="color:#c9d6e2">Tente novamente em alguns minutos.</p></main></body></html>').encode('utf-8')
+
+
+def _loja_caminho_ok(resto):
+    if '\\' in resto or '//' in resto or '..' in resto.split('/'):
+        return False
+    if resto in _LOJA_BLOQ_EXATOS or resto.startswith(_LOJA_BLOQUEADOS):
+        return False
+    return resto in _LOJA_EXATOS or resto.startswith(_LOJA_PREFIXOS)
+
+
+def _loja_porta(bot_id):
+    agora = time.time()
+    em_cache = _loja_cache.get(bot_id)
+    if em_cache and agora - em_cache[1] < _LOJA_CACHE_SEG:
+        return em_cache[0]
+    try:
+        import botpai_servidor
+        porta = botpai_servidor.loja_porta(bot_id)
+    except Exception as e:
+        print(f'[WEBAPP] loja {bot_id}: falha ao consultar a porta: {e}')
+        porta = None
+    _loja_cache[bot_id] = (porta, agora)
+    return porta
+
+
 class _H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
@@ -2025,7 +2077,87 @@ class _H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(corpo)
 
+    def _loja_indisponivel(self):
+        self._resp(503, _LOJA_INDISPONIVEL, 'text/html; charset=utf-8')
+
+    def _proxy_loja(self, metodo):
+        """Repassa /loja/<BF-ID>/<resto> para a loja web do filho em 127.0.0.1. True = tratado."""
+        if _eh_filho():
+            return False
+        caminho, _, query = self.path.partition('?')
+        m = _RE_LOJA.match(caminho)
+        if not m:
+            return False
+        bot_id, resto = m.group(1), m.group(2)
+        # Rejeições antes de ler o corpo não podem deixar bytes para o próximo pedido.
+        if metodo == 'POST':
+            self.close_connection = True
+        try:
+            if resto is None:
+                self.send_response(301)
+                self.send_header('Location', f'/loja/{bot_id}/' + (f'?{query}' if query else ''))
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return True
+            if not _loja_caminho_ok(resto):
+                self._resp(404, {'erro': 'não encontrado'})
+                return True
+            corpo = None
+            if metodo == 'POST':
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                except ValueError:
+                    self._resp(400, {'erro': 'Pedido inválido.'})
+                    return True
+                if n < 0 or n > _LOJA_POST_MAX.get(resto, 20000):
+                    self._resp(413, {'erro': 'Pedido grande demais.'})
+                    return True
+                corpo = self.rfile.read(n) if n else b''
+            porta = _loja_porta(bot_id)
+            if not porta:
+                self._loja_indisponivel()
+                return True
+            ip = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
+            cabecalhos = {k: self.headers[k] for k in _LOJA_REQ_HEADERS if self.headers.get(k)}
+            cabecalhos['X-Forwarded-For'] = ip
+            cabecalhos['X-Forwarded-Prefix'] = f'/loja/{bot_id}'
+            import http.client
+            conn = http.client.HTTPConnection('127.0.0.1', porta, timeout=_LOJA_TIMEOUT)
+            try:
+                conn.request(metodo, resto + (f'?{query}' if query else ''), body=corpo, headers=cabecalhos)
+                r = conn.getresponse()
+                dados = r.read()
+                status = r.status
+                tipo = r.getheader('Content-Type')
+                cache = r.getheader('Cache-Control')
+                destino = r.getheader('Location')
+            except (OSError, http.client.HTTPException):
+                _loja_cache.pop(bot_id, None)
+                self._loja_indisponivel()
+                return True
+            finally:
+                conn.close()
+            self.send_response(status)
+            if tipo:
+                self.send_header('Content-Type', tipo)
+            self.send_header('Cache-Control', cache or 'no-store')
+            if destino:
+                self.send_header('Location', f'/loja/{bot_id}{destino}' if destino.startswith('/') and not destino.startswith('//') else destino)
+            self.send_header('Content-Length', str(len(dados)))
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            self.wfile.write(dados)
+        except Exception:
+            print(f'[WEBAPP] erro no proxy da loja {bot_id}:\n{traceback.format_exc()}')
+            try:
+                self._loja_indisponivel()
+            except Exception:
+                pass
+        return True
+
     def do_GET(self):
+        if self.path.startswith('/loja/') and self._proxy_loja('GET'):
+            return
         import whatsapp_api
         if whatsapp_api.handle(self, _catalogo, {'comprar': _comprar, 'pix': _gerar_pix, 'status_pix': _status_pix}):
             return
@@ -2103,6 +2235,8 @@ class _H(BaseHTTPRequestHandler):
         return self._resp(404, {'erro': 'não encontrado'})
 
     def do_POST(self):
+        if self.path.startswith('/loja/') and self._proxy_loja('POST'):
+            return
         import whatsapp_api
         if whatsapp_api.handle(self, _catalogo, {'comprar': _comprar, 'pix': _gerar_pix, 'status_pix': _status_pix}):
             return
@@ -2121,6 +2255,11 @@ class _H(BaseHTTPRequestHandler):
                 import botpai_servidor
                 if not isinstance(d, dict):
                     raise Erro('Envie um objeto JSON.')
+                # Só o processo local pode anunciar uma porta de loopback.
+                # Filhos hospedados fora não podem apontar o proxy para serviços do Pai.
+                if rota == '/api/botpai/filho-sync' and (
+                        self.client_address[0] not in ('127.0.0.1', '::1') or ip not in ('127.0.0.1', '::1')):
+                    d.pop('loja_porta', None)
                 usuario_id = None
                 if rota == '/api/botpai/vincular-dono':
                     usuario_id = _auth(d.get('initData'), d.get('sessao')).id
@@ -2285,21 +2424,34 @@ def iniciar(g):
     try:
         _init_contas()
         _blindar_bot(G['bot'])
-        try:
-            import eventos_admin
-            eventos_admin.instalar(G['bot'], G['api'])
-        except Exception as e:
-            print(f'[WEBAPP] sininho do ADM não iniciou: {e}')
-        _comando_resetsenha(g)
-        _comando_painel(g)
+        if not _eh_filho():   # comandos e avisos do painel ADM do site são só do Bot Pai
+            try:
+                import eventos_admin
+                eventos_admin.instalar(G['bot'], G['api'])
+            except Exception as e:
+                print(f'[WEBAPP] sininho do ADM não iniciou: {e}')
+            _comando_resetsenha(g)
+            _comando_painel(g)
     except Exception as e:
         print(f'[WEBAPP] contas por e-mail não iniciaram: {e}\n{traceback.format_exc()}')
     for gw in ('promissepay', 'misticpay', 'mercadopago', 'pushinpay', 'virtualpay', 'nexget'):
         if 'verificar_pagamento_' + gw in g:
             G['verificar_pagamento_' + gw] = g['verificar_pagamento_' + gw]
-    porta = int(os.environ.get('PORT') or _cfg().get('porta') or 8080)
+    if _eh_filho():
+        # A loja do filho só é acessível pelo proxy /loja/<BF-ID>/ do Bot Pai, nunca direto da internet.
+        try:
+            porta = int(os.environ.get('BOTPAI_LOJA_PORTA') or 0)
+        except ValueError:
+            porta = 0
+        if not 1024 <= porta <= 65535:
+            print('[WEBAPP] Loja web do filho não iniciada: BOTPAI_LOJA_PORTA ausente ou inválida.')
+            return
+        host = '127.0.0.1'
+    else:
+        porta = int(os.environ.get('PORT') or _cfg().get('porta') or 8080)
+        host = '0.0.0.0'
     ThreadingHTTPServer.request_queue_size = 128      # aguenta vários acessos ao mesmo tempo (padrão é 5)
-    srv = ThreadingHTTPServer(('0.0.0.0', porta), _H)
+    srv = ThreadingHTTPServer((host, porta), _H)
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True, name='webapp').start()
     print(f'[WEBAPP] Site no ar na porta {porta} (URL do botão: {url_publica() or "não configurada"})')

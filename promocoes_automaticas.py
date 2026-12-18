@@ -379,8 +379,11 @@ def ciclo(bot, agora=None):
                 return {'acao': 'cancelado', 'proximo_envio': proximo}
         finally:
             con.close()
-        from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
+        from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
         markup = InlineKeyboardMarkup()
+        url_loja = _url_loja(uid)
+        if url_loja:
+            markup.row(InlineKeyboardButton('🛒 Abrir loja', web_app=WebAppInfo(url=url_loja)))
         markup.row(InlineKeyboardButton('🛍️ Ver catálogo', callback_data='servicos'))
         markup.row(InlineKeyboardButton('Parar promoções', callback_data='promo_auto:parar'))
         texto = _renderizar(random.choice(_mensagens(atual['texto']) or _mensagens(PADRAO['texto'])), nome)
@@ -407,6 +410,25 @@ def ciclo(bot, agora=None):
         finally:
             con.close()
         return {'acao': status, 'proximo_envio': proximo, 'cliente_id': uid}
+
+
+_url_loja_fn = None
+
+
+def definir_url_loja(fn):
+    """O bot informa como montar o link da loja web do cliente (Pai ou filho)."""
+    global _url_loja_fn
+    _url_loja_fn = fn
+
+
+def _url_loja(uid):
+    if _url_loja_fn is None:
+        return None
+    try:
+        url = str(_url_loja_fn(uid) or '').strip()
+    except Exception:
+        return None
+    return url if url.startswith('https://') else None
 
 
 def instalar_handlers(bot):
