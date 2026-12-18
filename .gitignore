@@ -11,6 +11,7 @@ log/
 .last_update_notify
 settings/credenciais.json
 settings/button_overrides.json
+settings/promocoes_automaticas.json
 .last_admin_update_commit
 settings/webapp_sessoes.json
 settings/integracao_estoque.json

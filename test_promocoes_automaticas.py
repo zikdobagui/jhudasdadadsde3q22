@@ -1,0 +1,350 @@
+"""Agenda promocional com relógio controlado, usuários temporários e Telegram simulado."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import json
+import importlib.util
+from pathlib import Path
+import sqlite3
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+import promocoes_automaticas as promo
+
+
+def instante(iso):
+    return datetime.fromisoformat(iso).timestamp()
+
+
+class ErroTelegram(Exception):
+    def __init__(self, codigo, descricao, retry_after=None):
+        super().__init__(descricao)
+        self.error_code = codigo
+        self.description = descricao
+        self.result_json = {'error_code': codigo, 'description': descricao}
+        if retry_after is not None:
+            self.result_json['parameters'] = {'retry_after': retry_after}
+
+
+class PromocoesAutomaticasTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.users = self.root/'users'
+        self.users.mkdir()
+        self.agora = instante('2026-12-16T15:00:00+00:00')  # 12h em Brasília
+        for nome, valor in (('CONFIG_PATH', self.root/'config.json'),
+                            ('DB_PATH', self.root/'estado.db'), ('USERS_DIR', self.users)):
+            p = patch.object(promo, nome, valor)
+            p.start()
+            self.addCleanup(p.stop)
+        p = patch.object(promo.time, 'time', side_effect=lambda: self.agora)
+        p.start()
+        self.addCleanup(p.stop)
+        p = patch.object(promo.random, 'uniform', side_effect=lambda a, b: a)
+        p.start()
+        self.addCleanup(p.stop)
+        p = patch.object(promo.random, 'choice', side_effect=lambda lista: lista[0])
+        p.start()
+        self.addCleanup(p.stop)
+        self.bot = Mock()
+
+    def usuario(self, uid=123456789, **dados):
+        dados = {'id': uid, 'nome': 'Ana', 'username': 'ana_teste', 'banned': 'False', **dados}
+        (self.users/f'{uid}.json').write_text(json.dumps(dados), encoding='utf-8')
+
+    def ativar(self, **dados):
+        return promo.salvar_config({'ativo': True, **dados})
+
+    def status(self):
+        return promo.estado(agora=self.agora)['status']
+
+    def vencer_agenda(self):
+        agenda = self.status().get('proximo_envio')
+        self.assertIsNotNone(agenda)
+        self.agora = max(self.agora, float(agenda))
+        return promo.ciclo(self.bot, agora=self.agora)
+
+    def test_desativado_por_padrao_e_sem_envios_ao_ativar(self):
+        self.usuario()
+        self.assertIs(promo.configuracao()['ativo'], False)
+        promo.ciclo(self.bot, agora=self.agora)
+        self.bot.send_message.assert_not_called()
+        self.ativar()
+        self.assertGreater(self.status()['proximo_envio'], self.agora)
+        promo.ciclo(self.bot, agora=self.agora)
+        self.bot.send_message.assert_not_called()
+        self.vencer_agenda()
+        self.bot.send_message.assert_called_once()
+
+    def test_um_cliente_por_intervalo_e_agenda_persistida(self):
+        self.usuario(123456789)
+        self.usuario(987654321)
+        self.ativar()
+        agenda = self.status()['proximo_envio']
+        self.assertEqual(promo.estado(agora=self.agora)['status']['proximo_envio'], agenda)
+        self.vencer_agenda()
+        self.bot.send_message.assert_called_once()
+        proxima = self.status()['proximo_envio']
+        self.assertGreater(proxima, self.agora)
+        promo.ciclo(self.bot, agora=self.agora)
+        self.bot.send_message.assert_called_once()
+        # Novo objeto bot simula a nova instância; agenda vem do banco, sem rajada.
+        outro = Mock()
+        promo.ciclo(outro, agora=self.agora)
+        outro.send_message.assert_not_called()
+
+    def test_cliente_nao_recebe_novamente_antes_do_cooldown(self):
+        self.usuario()
+        self.ativar(intervalo_cliente_horas=24)
+        self.vencer_agenda()
+        self.vencer_agenda()
+        self.bot.send_message.assert_called_once()
+        self.agora += 24*3600
+        promo.ciclo(self.bot, agora=self.agora)
+        self.assertEqual(self.bot.send_message.call_count, 2)
+
+    def test_limite_diario_e_dia_calculado_em_brasilia(self):
+        for uid in (123456789, 223456789, 323456789):
+            self.usuario(uid)
+        self.ativar(limite_diario=1)
+        self.vencer_agenda()
+        self.vencer_agenda()
+        self.bot.send_message.assert_called_once()
+        self.assertEqual(self.status()['enviados_hoje'], 1)
+        # 00h30 UTC ainda é o dia anterior em Brasília.
+        self.agora = instante('2026-12-17T00:30:00+00:00')
+        self.assertEqual(self.status()['enviados_hoje'], 1)
+        # O próximo dia útil reinicia a contagem local.
+        self.agora = instante('2026-12-17T15:00:00+00:00')
+        self.assertEqual(self.status()['enviados_hoje'], 0)
+        promo.ciclo(self.bot, agora=self.agora)
+        self.assertEqual(self.bot.send_message.call_count, 2)
+
+    def test_janela_diurna_impede_envio_noturno_e_catchup(self):
+        self.usuario()
+        self.ativar()
+        self.agora = instante('2026-12-17T01:00:00+00:00')  # 22h Brasília
+        promo.ciclo(self.bot, agora=self.agora)
+        self.bot.send_message.assert_not_called()
+        proxima = datetime.fromtimestamp(self.status()['proximo_envio'], tz=timezone.utc)
+        self.assertGreaterEqual(proxima.hour, 12)  # abre às 09h Brasília
+        self.agora = instante('2026-12-17T15:00:00+00:00')
+        for _ in range(5):
+            promo.ciclo(self.bot, agora=self.agora)
+        self.bot.send_message.assert_called_once()
+
+    def test_ids_invalidos_banidos_optout_e_json_corrompido_excluidos(self):
+        self.usuario(-1)
+        self.usuario(10**13+123)
+        self.usuario(223456789, banned='True')
+        self.usuario(323456789, banned=True)
+        self.usuario(423456789)
+        promo.definir_preferencia(423456789, False)
+        # ID no conteúdo diverge do nome de arquivo.
+        (self.users/'523456789.json').write_text(json.dumps({'id': 623456789}), encoding='utf-8')
+        (self.users/'invalido.json').write_text('{', encoding='utf-8')
+        self.usuario(123456789)
+        self.ativar()
+        self.vencer_agenda()
+        self.bot.send_message.assert_called_once()
+        args, kwargs = self.bot.send_message.call_args
+        self.assertEqual(int(kwargs.get('chat_id', args[0] if args else 0)), 123456789)
+
+    def test_optout_persistente_e_optin_devolve_elegibilidade(self):
+        self.usuario()
+        promo.definir_preferencia(123456789, False)
+        self.ativar()
+        self.vencer_agenda()
+        self.bot.send_message.assert_not_called()
+        self.assertEqual(self.status()['optouts'], 1)
+        promo.definir_preferencia(123456789, True)
+        self.vencer_agenda()
+        self.bot.send_message.assert_called_once()
+
+    def test_texto_editado_e_desativacao_nao_disparam_envio(self):
+        self.usuario()
+        self.ativar(texto='Oferta inicial')
+        agenda = self.status()['proximo_envio']
+        promo.salvar_config({'texto': 'Nova oferta <b>literal</b> & {nome}'})
+        self.assertEqual(self.status()['proximo_envio'], agenda)
+        self.vencer_agenda()
+        args, kwargs = self.bot.send_message.call_args
+        texto = kwargs.get('text', args[1] if len(args) > 1 else '')
+        self.assertIn('Nova oferta <b>literal</b> &', texto)
+        self.assertNotIn('HTML', str(kwargs.get('parse_mode') or ''))
+        markup = kwargs.get('reply_markup')
+        if hasattr(markup, 'to_dict'):
+            markup = markup.to_dict()
+        self.assertIn('promo_auto:parar', json.dumps(markup))
+        promo.salvar_config({'ativo': False})
+        self.agora += 7*86400
+        promo.ciclo(self.bot, agora=self.agora)
+        self.bot.send_message.assert_called_once()
+
+    def test_alterar_intervalo_reagenda_sem_ignorar_espera_do_telegram(self):
+        self.usuario()
+        self.ativar(intervalo_min_minutos=15, intervalo_max_minutos=15)
+        antiga = self.status()['proximo_envio']
+        promo.salvar_config({'intervalo_min_minutos': 1440, 'intervalo_max_minutos': 1440})
+        self.assertGreaterEqual(self.status()['proximo_envio'], self.agora + 86400)
+        self.agora = float(antiga)
+        promo.ciclo(self.bot, agora=self.agora)
+        self.bot.send_message.assert_not_called()
+        self.bot.send_message.side_effect = ErroTelegram(429, 'Too Many Requests', retry_after=7200)
+        self.vencer_agenda()
+        espera_telegram = self.status()['proximo_envio']
+        promo.salvar_config({'intervalo_min_minutos': 15, 'intervalo_max_minutos': 15})
+        self.assertGreaterEqual(self.status()['proximo_envio'], espera_telegram)
+        self.bot.send_message.assert_called_once()
+
+    def test_nome_repetido_respeita_limite_utf16_sem_cortar_emoji(self):
+        self.usuario(nome='🦄' * 80)
+        self.ativar(texto='Oferta: ' + '{nome}' * 200)
+        self.vencer_agenda()
+        args, kwargs = self.bot.send_message.call_args
+        texto = kwargs.get('text', args[1] if len(args) > 1 else '')
+        self.assertTrue(texto.startswith('Oferta: '))
+        self.assertNotIn('{nome}', texto)
+        # Codificar sem errors=ignore também detecta pares substitutos quebrados.
+        self.assertLessEqual(len(texto.encode('utf-16-le')) // 2, 4000)
+        self.assertGreater(texto.count('🦄'), 200)
+
+    def test_concorrencia_nao_duplica_reserva(self):
+        self.usuario()
+        self.usuario(987654321)
+        self.ativar()
+        self.agora = float(self.status()['proximo_envio'])
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(lambda _: promo.ciclo(self.bot, agora=self.agora), range(6)))
+        self.bot.send_message.assert_called_once()
+
+    def test_duas_instancias_com_locks_distintos_respeitam_reserva_sqlite(self):
+        self.usuario()
+        self.usuario(987654321)
+        self.ativar()
+        self.agora = float(self.status()['proximo_envio'])
+        spec = importlib.util.spec_from_file_location('promocoes_segunda_instancia_teste', promo.__file__)
+        outro = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(outro)
+        outro.CONFIG_PATH, outro.DB_PATH, outro.USERS_DIR = promo.CONFIG_PATH, promo.DB_PATH, promo.USERS_DIR
+        self.assertIsNot(promo._lock, outro._lock)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(lambda modulo: modulo.ciclo(self.bot, agora=self.agora), (promo, outro)))
+        self.bot.send_message.assert_called_once()
+
+    def test_429_respeita_retry_after_sem_reenvio_imediato(self):
+        self.usuario()
+        self.usuario(987654321)
+        self.ativar()
+        self.bot.send_message.side_effect = ErroTelegram(429, 'Too Many Requests', retry_after=7200)
+        self.vencer_agenda()
+        self.assertGreaterEqual(self.status()['proximo_envio'], self.agora+7200)
+        for _ in range(3):
+            promo.ciclo(self.bot, agora=self.agora+60)
+        self.bot.send_message.assert_called_once()
+
+    def test_403_nao_tenta_cliente_bloqueado_outra_vez(self):
+        self.usuario()
+        self.ativar()
+        self.bot.send_message.side_effect = ErroTelegram(403, 'Forbidden: bot was blocked by the user')
+        self.vencer_agenda()
+        self.bot.send_message.side_effect = None
+        self.agora += 4*86400
+        promo.ciclo(self.bot, agora=self.agora)
+        self.bot.send_message.assert_called_once()
+
+    def test_erro_generico_nao_provoca_rajada(self):
+        self.usuario()
+        self.usuario(987654321)
+        self.ativar()
+        self.bot.send_message.side_effect = RuntimeError('falha temporária')
+        self.vencer_agenda()
+        for _ in range(5):
+            promo.ciclo(self.bot, agora=self.agora)
+        self.bot.send_message.assert_called_once()
+
+    def test_validacao_e_limites_nao_gravam_configuracao_invalida(self):
+        original = promo.configuracao()
+        invalidas = [
+            {'ativo': 'false'}, {'texto': ''}, {'texto': 'x'*1501},
+            {'intervalo_min_minutos': 1}, {'intervalo_max_minutos': 1441},
+            {'intervalo_min_minutos': 120, 'intervalo_max_minutos': 30},
+            {'limite_diario': 101}, {'intervalo_cliente_horas': 1},
+            {'hora_inicio': 22, 'hora_fim': 9}, {'hora_fim': 24},
+        ]
+        for dados in invalidas:
+            with self.subTest(dados=dados):
+                with self.assertRaises(ValueError):
+                    promo.salvar_config(dados)
+                self.assertEqual(promo.configuracao(), original)
+
+    def test_painel_whitelist_config_e_log_sem_texto_promocional(self):
+        import admin_painel as admin
+        resultado = {'config': {'ativo': True, 'limite_diario': 20, 'intervalo_cliente_horas': 72},
+                     'status': {}}
+        with patch.object(promo, 'salvar_config', return_value=resultado) as salvar, \
+             patch.object(admin, '_registrar') as registrar:
+            retorno = admin.tratar({}, {}, 10**13, '/api/admin/promocoes/salvar',
+                {'ativo': True, 'texto': 'PROMOCAO PRIVADA', 'token': 'nao-repassar', 'admin': True},
+                SimpleNamespace(id=1, nome='Admin'))
+        self.assertEqual(retorno, resultado)
+        salvar.assert_called_once_with({'ativo': True, 'texto': 'PROMOCAO PRIVADA'})
+        self.assertNotIn('PROMOCAO PRIVADA', str(registrar.call_args))
+        self.assertNotIn('nao-repassar', str(registrar.call_args))
+
+    def test_painel_estado_e_validacao_sem_envio(self):
+        import admin_painel as admin
+        u = SimpleNamespace(id=1, nome='Admin')
+        with patch.object(promo, 'estado', return_value={'config': {'ativo': False}, 'status': {}}):
+            retorno = admin.tratar({}, {}, 10**13, '/api/admin/promocoes/estado', {}, u)
+            self.assertIs(retorno['config']['ativo'], False)
+        with patch.object(promo, 'salvar_config', side_effect=ValueError('Intervalo inválido')):
+            with self.assertRaises(admin.ErroAdmin) as erro:
+                admin.tratar({}, {}, 10**13, '/api/admin/promocoes/salvar', {}, u)
+            self.assertEqual(erro.exception.status, 400)
+        self.bot.send_message.assert_not_called()
+
+    def test_handlers_optout_agem_so_sobre_usuario_do_privado(self):
+        class BotHandlers:
+            def __init__(self):
+                self.comandos, self.callbacks = {}, []
+                self.reply_to = Mock()
+                self.answer_callback_query = Mock()
+                self.edit_message_reply_markup = Mock()
+
+            def message_handler(self, commands, **kwargs):
+                def registrar(fn):
+                    for comando in commands:
+                        self.comandos[comando] = fn
+                    return fn
+                return registrar
+
+            def callback_query_handler(self, **kwargs):
+                def registrar(fn):
+                    self.callbacks.append(fn)
+                    return fn
+                return registrar
+
+        bot = BotHandlers()
+        promo.instalar_handlers(bot)
+        promo.instalar_handlers(bot)
+        self.assertEqual(len(bot.callbacks), 1)
+        usuario = SimpleNamespace(id=123456789)
+        mensagem = SimpleNamespace(chat=SimpleNamespace(type='private', id=usuario.id),
+                                    message_id=10, from_user=usuario)
+        chamada = SimpleNamespace(id='callback', data='promo_auto:parar', message=mensagem, from_user=usuario)
+        bot.callbacks[0](chamada)
+        self.assertEqual(self.status()['optouts'], 1)
+        bot.comandos['receberpromocoes'](mensagem)
+        self.assertEqual(self.status()['optouts'], 0)
+        chamada.message.chat = SimpleNamespace(type='group', id=-100123456)
+        bot.callbacks[0](chamada)
+        self.assertEqual(self.status()['optouts'], 0)
+        bot.answer_callback_query.assert_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

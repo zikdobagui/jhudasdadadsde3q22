@@ -19,6 +19,7 @@ LOCAL_DATA_FILES = (
     "settings/notify.json",
     "settings/roleta.json",
     "settings/button_overrides.json",
+    "settings/promocoes_automaticas.json",
     "backup_config.json",
 )
 
