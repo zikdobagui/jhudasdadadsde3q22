@@ -9656,7 +9656,26 @@ def entregar_inline(user_id, nome, valor, email, senha, descricao, duracao):
 def callback_cancelar_inline(call):
  
     handle_start(call.message)
-  
+
+
+def processar_cupom_carrinho(message, user_id):
+    try:
+        import coupons
+        codigo = (message.text or '').strip().upper()
+        if not codigo:
+            bot.send_message(message.chat.id, "❌ Código vazio. Tente novamente.")
+            exibir_carrinho(message)
+            return
+        validacao = coupons.validar_cupom(codigo, user_id)
+        if not validacao['valido']:
+            bot.send_message(message.chat.id, f"❌ {validacao['mensagem']}")
+            exibir_carrinho(message)
+            return
+        _cupons_aplicados[user_id] = codigo
+        bot.send_message(message.chat.id, f"✅ Cupom aplicado!\n🏷️ Desconto: R$ {validacao['desconto']:.2f}")
+        exibir_carrinho(message)
+    except Exception as e:
+        bot.send_message(message.chat.id, f"⚠️ Erro ao processar cupom: {e}")
 
 
 @bot.callback_query_handler(
@@ -11028,30 +11047,6 @@ def callback_query(call):
         bot.answer_callback_query(call.id, "â€¢ Item removido!", show_alert=True)
         exibir_editar_carrinho(call)
         return
-    
-def processar_cupom_carrinho(message, user_id):
-    """Processa cupom inserido no carrinho"""
-    try:
-        import coupons
-        codigo = message.text.strip().upper()
-
-        if not codigo:
-            bot.send_message(message.chat.id, "❌ Código vazio. Tente novamente.")
-            exibir_carrinho(message)
-            return
-
-        validacao = coupons.validar_cupom(codigo, user_id)
-        if not validacao['valido']:
-            bot.send_message(message.chat.id, f"❌ {validacao['mensagem']}")
-            exibir_carrinho(message)
-            return
-
-        desconto = validacao['desconto']
-        _cupons_aplicados[user_id] = codigo
-        bot.send_message(message.chat.id, f"✅ Cupom aplicado!\n🏷️ Desconto: R$ {desconto:.2f}")
-        exibir_carrinho(message)
-    except Exception as e:
-        bot.send_message(message.chat.id, f"⚠️ Erro ao processar cupom: {str(e)}")
 
     if call.data == 'aplicar_cupom_carrinho':
         user_id = call.from_user.id
