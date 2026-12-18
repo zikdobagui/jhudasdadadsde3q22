@@ -162,7 +162,8 @@ def tratar(w, rota, d, u):
         except (OSError, ValueError, TypeError, sqlite3.Error):
             bots, bots_disponiveis = [], False
         import admin_painel
-        return {'admin': admin_painel.eh_admin(w.G, w._cfg(), u),
+        papel, perms = admin_painel.acesso(w.G, w._cfg(), u)   # equipe com "revenda" também vê as solicitações
+        return {'admin': papel == 'admin' or (papel == 'equipe' and 'revenda' in perms),
                 'nome': u.nome, 'loja': dados.get('loja', ''), 'saldo': w.G['api'].InfoUser.saldo(u.id),
                 'regra_geral': dados.get('regra_geral'),
                 'produtos': produtos, 'compras': compras, 'bots': bots,

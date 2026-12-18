@@ -33,6 +33,15 @@ nav.side .brand img{width:30px;height:30px;vertical-align:middle;margin-right:8p
 .lgbox h1{margin:8px 0 6px;font-size:22px}
 .lgbox p{color:var(--mut);line-height:1.5;margin:6px 0}
 .lgbox code{background:#000;border:1px solid var(--line2);border-radius:8px;padding:2px 8px;color:var(--or)}
+#lgCod{margin-top:16px;border-top:1px solid var(--line);padding-top:16px;text-align:left}
+#lgCod input{margin:8px 0}
+.lgbt{width:100%;min-height:44px;margin-top:6px}
+.lgdica{font-size:12.5px}
+.eqp{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin:8px 0 12px}
+.eqp label{display:flex;gap:10px;align-items:flex-start;background:#0b0b10;border:1px solid var(--line2);border-radius:12px;padding:10px;cursor:pointer;line-height:1.35}
+.eqp label input{width:18px;height:18px;margin-top:2px;flex:none}
+.eqp label small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.tkr{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 /* shell */
 #app{display:flex;min-height:100vh}
 nav.side{width:224px;flex:none;background:var(--bg2);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
@@ -203,7 +212,20 @@ textarea.txn{font-family:inherit;font-size:14px;line-height:1.45;min-height:110p
     <img class="lgl" src="/pwa/logo-256.png" alt="RAMON STORE" width="110" height="110">
     <h1>Painel ADM</h1>
     <p id="lgMsg">Verificando acesso…</p>
-    <p class="hide" id="lgAjuda">Para entrar, envie <code>/painel</code> para o bot no Telegram e toque no link permanente que ele mandar.<br><br>Ou entre na loja com uma conta cujo e-mail esteja em <code>admin_emails</code>.</p>
+    <p class="hide" id="lgAjuda">Para entrar, envie <code>/painel</code> para o bot no Telegram e toque no link permanente que ele mandar. Vale para os admins e para a equipe.<br><br>Ou entre na loja com uma conta cujo e-mail esteja em <code>admin_emails</code>.</p>
+    <div class="hide" id="lgCod">
+      <button type="button" class="btn lgbt" id="lgCodAbrir">🔐 Entrar com código do Telegram</button>
+      <form class="hide" id="lgCodForm" autocomplete="off">
+        <p class="lgdica">Para admins e para a equipe. Digite seu ID numérico ou @usuário do Telegram: o bot manda um código de 6 números no seu chat.</p>
+        <input id="lgTg" placeholder="ID ou @usuário do Telegram" maxlength="40" autocomplete="username" aria-label="ID ou @usuário do Telegram">
+        <button type="button" class="btn pr lgbt" id="lgPedir">Receber código no bot</button>
+        <div class="hide" id="lgPasso2">
+          <input id="lgCodigo" inputmode="numeric" maxlength="6" placeholder="Código de 6 números" autocomplete="one-time-code" aria-label="Código recebido no bot">
+          <button type="submit" class="btn pr lgbt" id="lgEntrar">Entrar no painel</button>
+        </div>
+        <p class="lgdica" id="lgCodMsg" role="status" aria-live="polite"></p>
+      </form>
+    </div>
   </div>
 </div>
 
@@ -270,13 +292,43 @@ const campo = (rot, input) => el('label', {class: 'f'}, el('span', {}, rot), inp
 function sair(silencioso) {
   token = ''; chaveAdm = ''; clearInterval(ntTimer); try { localStorage.removeItem('rl_admin_token'); localStorage.removeItem('rl_admin_key'); } catch(e) {}
   $('app').classList.add('hide'); $('lg').classList.remove('hide');
-  $('lgMsg').textContent = silencioso ? 'Sessão expirada.' : 'Você saiu do painel.'; $('lgAjuda').classList.remove('hide');
+  mostrarLogin(silencioso ? 'Sessão expirada.' : 'Você saiu do painel.');
 }
+function mostrarLogin(msg) {
+  $('lgMsg').textContent = msg; $('lgAjuda').classList.remove('hide'); $('lgCod').classList.remove('hide');
+}
+/* entrar com código do Telegram (admins e equipe): /api/login/codigo manda o código no bot e /api/login/entrar troca pelo token */
+async function lgPost(rota, dados) {
+  const r = await fetch(rota, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(dados)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || 'Não foi possível concluir.');
+  return j;
+}
+$('lgCodAbrir').onclick = () => { $('lgCodAbrir').classList.add('hide'); $('lgCodForm').classList.remove('hide'); $('lgTg').focus(); };
+$('lgPedir').onclick = async () => {
+  const tg = $('lgTg').value.trim(), msg = $('lgCodMsg');
+  if (!tg) { msg.textContent = 'Digite seu ID ou @usuário do Telegram.'; return; }
+  $('lgPedir').disabled = true; msg.textContent = 'Enviando…';
+  try { await lgPost('/api/login/codigo', {telegram: tg, painel: true}); msg.textContent = '✅ Se essa conta tiver acesso ao painel, o código chega no chat do bot (vale 10 minutos). Não chegou? Peça ao ADM para te cadastrar na equipe.'; $('lgPasso2').classList.remove('hide'); $('lgCodigo').focus(); }
+  catch (e) { msg.textContent = e.message; }
+  finally { $('lgPedir').disabled = false; }
+};
+$('lgCodForm').onsubmit = async ev => {
+  ev.preventDefault();
+  if ($('lgPasso2').classList.contains('hide')) return $('lgPedir').click();
+  const msg = $('lgCodMsg'); $('lgEntrar').disabled = true; msg.textContent = 'Entrando…';
+  try {
+    const j = await lgPost('/api/login/entrar', {telegram: $('lgTg').value.trim(), codigo: $('lgCodigo').value.trim()});
+    token = j.token; chaveAdm = ''; try { localStorage.setItem('rl_admin_token', token); localStorage.removeItem('rl_admin_key'); } catch(e) {}
+    $('lgCodigo').value = ''; msg.textContent = ''; await entrarPainel();
+  } catch (e) { msg.textContent = e.message; }
+  finally { $('lgEntrar').disabled = false; }
+};
 async function iniciar() {
   const hk = location.hash.match(/k=([\w.-]+)/);
   if (hk) {
     history.replaceState(null, '', location.pathname);
-    try { await entrarChave(hk[1]); } catch (e) { $('lgMsg').textContent = e.message; $('lgAjuda').classList.remove('hide'); return; }
+    try { await entrarChave(hk[1]); } catch (e) { mostrarLogin(e.message); return; }
   } else if (!token && chaveAdm) { try { await entrarChave(chaveAdm); } catch (e) { chaveAdm = ''; } }
   const h = location.hash.match(/c=([\w-]+)/);
   if (h) {
@@ -284,26 +336,47 @@ async function iniciar() {
     try { const r = await fetch('/api/admin/entrar_link', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({codigo: h[1]})});
       const j = await r.json(); if (!r.ok) throw new Error(j.erro || 'Link inválido.');
       token = j.token; try { localStorage.setItem('rl_admin_token', token); } catch(e) {}
-    } catch (e) { $('lgMsg').textContent = e.message; $('lgAjuda').classList.remove('hide'); return; }
+    } catch (e) { mostrarLogin(e.message); return; }
   }
   if (!token) { try { token = localStorage.getItem('rl_token') || ''; } catch(e) {} }   // sessão da loja (conta com e-mail admin)
-  if (!token) { $('lgMsg').textContent = 'Acesso restrito a administradores.'; $('lgAjuda').classList.remove('hide'); return; }
-  try { const eu = await api('eu'); manut = eu.manutencao; $('lg').classList.add('hide'); $('app').classList.remove('hide'); montar(); ir('dash'); ntIniciar(); api('eventos/estado').then(evBadges).catch(() => {}); }
-  catch (e) { $('lgMsg').textContent = e.status === 403 ? 'Esta conta não é administradora.' : e.message; $('lgAjuda').classList.remove('hide'); }
+  if (!token) { mostrarLogin('Acesso restrito a administradores e à equipe.'); return; }
+  await entrarPainel();
+}
+async function entrarPainel() {
+  try {
+    const eu = await api('eu'); manut = eu.manutencao;
+    PAPEL = eu.papel || 'admin'; PERMS = new Set(eu.permissoes || []);
+    $('lg').classList.add('hide'); $('app').classList.remove('hide'); montar();
+    const primeira = ABAS.find(a => pode(a[0]));
+    if (primeira) ir(primeira[0]);
+    else { $('tit').textContent = 'Painel da equipe'; $('main').replaceChildren(el('div', {class: 'vazio'}, 'O ADM ainda não liberou nenhuma área para você. Peça para ele marcar o que você pode abrir na aba Equipe (ou no bot, em Equipe do Painel Web).')); }
+    const sino = pode('dash') || pode('pagamentos');
+    $('bell').classList.toggle('hide', !sino);
+    if (sino) ntIniciar();
+    if (pode('natal') || pode('sac')) api('eventos/estado').then(evBadges).catch(() => {});
+  } catch (e) {
+    if (e.status === 403) { token = ''; try { localStorage.removeItem('rl_admin_token'); } catch(x) {} }
+    $('app').classList.add('hide'); $('lg').classList.remove('hide');
+    mostrarLogin(e.status === 403 ? 'Esta conta não é administradora nem está na equipe.' : e.message);
+  }
 }
 
 /* ---------- navegação ---------- */
-let manut = false, atual = 'dash';
+let manut = false, atual = 'dash', PAPEL = 'admin', PERMS = new Set();
+const SO_ADMIN = ['botpai', 'admins', 'equipe'];
+const pode = k => PAPEL === 'admin' || (!SO_ADMIN.includes(k) && PERMS.has(k));
 const ABAS = [['dash', '📊', 'Resumo'], ['botpai', '🤖', 'Bot Pai / Keys'], ['estoque', '📦', 'Estoque'], ['imagens', '🖼️', 'Imagens'], ['clientes', '👥', 'Clientes'], ['vendas', '🧾', 'Vendas'], ['pagamentos', '💳', 'Pagamentos'],
-  ['ofertas', '⚡', 'Ofertas'], ['gifts', '🎁', 'Gift cards'], ['cupons', '🏷️', 'Cupons'], ['promocoes', '📣', 'Promoções automáticas'], ['natal', '🎄', 'Natal'], ['tickets', '💬', 'Tickets'], ['sac', '💬', 'SAC'], ['admins', '🕵️', 'Admins'], ['config', '⚙️', 'Ajustes']];
+  ['ofertas', '⚡', 'Ofertas'], ['gifts', '🎁', 'Gift cards'], ['cupons', '🏷️', 'Cupons'], ['promocoes', '📣', 'Promoções automáticas'], ['natal', '🎄', 'Natal'], ['tickets', '💬', 'Atendimentos'], ['sac', '💬', 'SAC'],
+  ['revenda', '🤝', 'Revenda'], ['admins', '🕵️', 'Admins'], ['equipe', '🧑‍💼', 'Equipe'], ['config', '⚙️', 'Ajustes']];
 function montar() {
-  $('nav').replaceChildren(el('div', {class: 'brand'}, el('img', {src: '/pwa/logo-96.png', alt: ''}), 'RAMON STORE', el('small', {}, 'PAINEL ADM')),
-    ...ABAS.map(([k, ic, nm]) => el('button', {class: 'nv', 'data-k': k, onclick: () => ir(k)}, el('i', {}, ic), nm, el('span', {class: 'bd hide', id: 'bd_' + k}))),
+  $('nav').replaceChildren(el('div', {class: 'brand'}, el('img', {src: '/pwa/logo-96.png', alt: ''}), 'RAMON STORE', el('small', {}, PAPEL === 'admin' ? 'PAINEL ADM' : 'PAINEL DA EQUIPE')),
+    ...ABAS.filter(a => pode(a[0])).map(([k, ic, nm]) => el('button', {class: 'nv', 'data-k': k, onclick: () => ir(k)}, el('i', {}, ic), nm, el('span', {class: 'bd hide', id: 'bd_' + k}))),
     el('div', {class: 'sp'}), el('button', {class: 'nv sair', onclick: () => { if (confirmar('Sair do painel?')) sair(); }}, el('i', {}, '🚪'), 'Sair'),
     el('a', {class: 'nv sair', href: '/', style: 'text-decoration:none'}, el('i', {}, '🛒'), 'Ver loja'));
 }
 const VIEWS = {};
 function ir(k) {
+  if (!pode(k)) return;
   atual = k;
   $('main').classList.toggle('bpkeys', k === 'botpai');
   document.querySelectorAll('.nv[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
@@ -336,7 +409,7 @@ function grafico(serie) {
 VIEWS.dash = async () => {
   const d = await api('dashboard');
   $('acts').replaceChildren(el('button', {class: 'btn sm', onclick: () => ir('dash')}, '↻ Atualizar'));
-  const tk = $('bd_tickets'); if (d.tickets_abertos) { tk.textContent = d.tickets_abertos; tk.classList.remove('hide'); } else tk.classList.add('hide');
+  const tk = $('bd_tickets'); if (tk) { if (d.tickets_abertos) { tk.textContent = d.tickets_abertos; tk.classList.remove('hide'); } else tk.classList.add('hide'); }
   const maxTop = Math.max(1, ...d.top.map(t => t.qtd));
   $('main').replaceChildren(
     manut ? el('div', {class: 'card', style: 'border-color:#ff4d5e55;margin-bottom:12px'}, el('b', {class: 'rd'}, '🔧 Loja em manutenção'), ' — clientes não conseguem comprar. Desligue em Ajustes.') : '',
@@ -478,6 +551,7 @@ VIEWS.clientes = async function (pag) {
       pagina(d, p => VIEWS.clientes(p))));
 };
 async function cliente(id) {
+  if (!pode('clientes')) { toast('Você não tem acesso à aba Clientes.', 'err'); return; }
   const c = await api('clientes/ver', {id});
   const valor = el('input', {inputmode: 'decimal', placeholder: 'Valor (R$)'}), motivo = el('input', {placeholder: 'Motivo (opcional)'});
   const sal = el('b', {class: 'gr', style: 'font-size:22px'}, brl(c.saldo));
@@ -607,24 +681,54 @@ VIEWS.botpai = async () => {
     el('div', {class:'card', style:'margin-top:16px'}, el('h3', {}, 'Bots licenciados'), bots));
 };
 
-/* ---------- tickets ---------- */
+/* ---------- tickets (atendimentos) ---------- */
+const TK_FECHADO = ['fechado', 'encerrado', 'finalizado'];
 VIEWS.tickets = async () => {
   const d = await api('tickets/listar', {});
-  $('main').replaceChildren(el('div', {class: 'card'}, el('h3', {}, 'Atendimentos'), d.itens.length ? el('div', {class: 'ls'}, d.itens.map(t => el('div', {class: 'it', style: 'cursor:pointer', onclick: () => ticket(t.id)},
+  $('acts').replaceChildren(el('button', {class: 'btn sm', onclick: () => ir('tickets')}, '↻ Atualizar'));
+  $('main').replaceChildren(el('div', {class: 'card'}, el('h3', {}, 'Atendimentos'), d.itens.length ? el('div', {class: 'ls'}, d.itens.map(t => el('div', {class: 'it', style: 'cursor:pointer', onclick: () => ticket(t.id).catch(e => toast(e.message, 'err'))},
     el('div', {class: 'm'}, el('b', {}, `${t.numero || '#' + t.id} · ${t.categoria || 'geral'}`), el('small', {}, `${t.nome || t.username || t.user_id} · ${fdata(t.criado_em)}`)), el('span', {class: 'tag ' + (t.status === 'aberto' ? 'or' : 'gr')}, t.status)))) : el('div', {class: 'vazio'}, 'Nenhum ticket.'),
-    el('p', {class: 'mut', style: 'font-size:12.5px;margin-top:12px'}, 'Para responder o cliente, use o bot no Telegram (o painel mostra só a leitura).')));
+    el('p', {class: 'mut', style: 'font-size:12.5px;margin-top:12px'}, 'Toque num ticket para ler a conversa e responder. A resposta chega ao cliente pelo bot, assinada com o seu nome.')));
 };
-async function ticket(id) {
-  const r = await api('tickets/ver', {id});
+async function ticket(id, pronto) {
+  const r = pronto || await api('tickets/ver', {id});
+  const fechado = TK_FECHADO.includes(String(r.ticket.status || '').toLowerCase());
+  const txt = el('textarea', {placeholder: 'Escreva a resposta para o cliente…', maxlength: 3500, style: 'min-height:100px;font-family:inherit', 'aria-label': 'Resposta para o cliente'});
+  const env = el('button', {class: 'btn pr', style: 'width:100%'}, '↩ Enviar resposta');
+  env.onclick = () => { if (!txt.value.trim()) return toast('Escreva a resposta.', 'err');
+    acao(env, async () => { const n = await api('tickets/responder', {id, mensagem: txt.value.trim()}); ticket(id, n); if (atual === 'tickets') VIEWS.tickets().catch(() => {}); }, '✅ Resposta enviada ao cliente.'); };
+  const fch = el('button', {class: 'btn rd', style: 'width:100%'}, '✔ Fechar atendimento');
+  fch.onclick = () => { if (confirmar('Fechar este atendimento? O cliente recebe um aviso.')) acao(fch, async () => { const n = await api('tickets/fechar', {id}); ticket(id, n); if (atual === 'tickets') VIEWS.tickets().catch(() => {}); }, 'Atendimento fechado.'); };
   abrir(`Ticket ${r.ticket.numero || '#' + r.ticket.id}`, el('p', {class: 'mut'}, `${r.ticket.nome || r.ticket.username || r.ticket.user_id} · ${r.ticket.categoria || ''} · ${r.ticket.status}`),
     el('div', {class: 'ls'}, r.mensagens.length ? r.mensagens.map(m => el('div', {class: 'it'}, el('div', {class: 'm'}, el('small', {class: m.remetente === 'cliente' ? 'or' : 'mut'}, `${m.remetente === 'cliente' ? 'Cliente' : m.remetente === 'atendente' ? 'Atendente' : 'Sistema'}${m.autor_nome ? ' · ' + m.autor_nome : ''}`),
-      el('div', {style: 'white-space:pre-wrap;word-break:break-word;margin-top:3px'}, m.tipo && m.tipo !== 'texto' ? `[${m.tipo}] ` : '', m.conteudo || '')))) : [el('div', {class: 'vazio'}, 'Sem mensagens.')]));
+      el('div', {style: 'white-space:pre-wrap;word-break:break-word;margin-top:3px'}, m.tipo && m.tipo !== 'texto' ? `[${m.tipo}] ` : '', m.conteudo || '')))) : [el('div', {class: 'vazio'}, 'Sem mensagens.')]),
+    fechado ? el('p', {class: 'mut', style: 'margin-top:12px'}, 'Atendimento fechado.') : el('div', {class: 'tkr'}, txt, env, fch));
 }
+
+/* ---------- revenda (pedidos de aluguel de bot) ---------- */
+VIEWS.revenda = async () => {
+  const r = await api('revenda');
+  const lista = r.solicitacoes || [];
+  $('acts').replaceChildren(el('button', {class: 'btn sm', onclick: () => ir('revenda')}, '↻ Atualizar'));
+  const ST = {pendente: ['or', 'Novo'], em_contato: ['bl', 'Em contato'], concluido: ['gr', 'Concluído'], cancelado: ['', 'Cancelado']};
+  $('main').replaceChildren(el('div', {class: 'card'}, el('h3', {}, 'Pedidos de aluguel de bot'),
+    lista.length ? el('div', {class: 'ls'}, lista.map(s => {
+      const st = ST[s.status] || ['', s.status || 'novo'];
+      const bts = [['Em contato', 'em_contato'], ['Concluir', 'concluido'], ['Cancelar', 'cancelado']].map(([rot, v]) => {
+        const b = el('button', {class: 'btn sm', disabled: s.status === v}, rot);
+        b.onclick = () => acao(b, async () => { await api('revenda/status', {uid: s.uid, status: v}); ir('revenda'); }, 'Pedido atualizado.');
+        return b;
+      });
+      const info = `Conta ${s.uid} · ${s.username ? '@' + s.username : 'sem bot informado'}${s.criado_em ? ' · ' + fdata(String(s.criado_em).replace('T', ' ')) : ''}`;
+      return el('div', {class: 'it', style: 'flex-wrap:wrap;gap:8px'}, el('div', {class: 'm'}, el('b', {}, s.loja || 'Loja sem nome'), el('small', {}, info)), el('span', {class: 'tag ' + st[0]}, st[1]), ...bts);
+    })) : el('div', {class: 'vazio'}, 'Nenhum pedido de aluguel ainda.'),
+    el('p', {class: 'mut', style: 'font-size:12.5px;margin-top:12px'}, 'Os mesmos pedidos que aparecem em Solicitações na página de revenda.')));
+};
 
 /* ---------- ajustes ---------- */
 VIEWS.config = async () => {
   const c = await api('config/ver');
-  const bk = await api('backup/estado').catch(() => null), cn = await api('canal/estado').catch(() => null);
+  const bk = PAPEL === 'admin' ? await api('backup/estado').catch(() => null) : null, cn = await api('canal/estado').catch(() => null);
   const sw = el('button', {class: 'sw' + (c.manutencao ? ' on' : ''), 'aria-label': 'Modo manutenção'});
   sw.onclick = () => { const novo = !sw.classList.contains('on'); if (!confirmar(novo ? 'Ligar a manutenção? Os clientes não conseguirão comprar.' : 'Desligar a manutenção?')) return; acao(sw, async () => { const r = await api('config/manutencao', {on: novo}); manut = r.manutencao; sw.classList.toggle('on', manut); toast(manut ? '🔧 Manutenção ligada' : '✅ Loja liberada', 'ok'); }); };
   const txt = el('textarea', {placeholder: 'Mensagem para todos os clientes do Telegram (aceita <b>negrito</b> e <i>itálico</i>)', style: 'min-height:120px;font-family:inherit'}), status = el('div', {class: 'mut', style: 'margin-top:10px;font-size:13px'});
@@ -642,8 +746,8 @@ VIEWS.config = async () => {
   $('main').replaceChildren(el('div', {class: 'grid g2'},
     el('div', {class: 'card'}, el('h3', {}, 'Modo manutenção'), el('div', {class: 'row', style: 'flex-wrap:nowrap'}, el('div', {}, el('b', {}, 'Loja em manutenção'), el('div', {class: 'mut', style: 'font-size:12.5px;margin-top:3px'}, 'Bloqueia compras no bot e no site.')), el('div', {class: 'nf'}, sw))),
     el('div', {class: 'card'}, el('h3', {}, 'Transmissão'), txt, el('div', {style: 'height:10px'}), env, status),
-    cardApi,
-    el('div', {class: 'card'}, el('h3', {}, 'Quem pode entrar aqui'), el('p', {class: 'mut', style: 'line-height:1.55'}, 'Admins do bot: envie ', el('code', {}, '/painel'), ' no Telegram e abra o link permanente (não expira; ', el('code', {}, '/painel novo'), ' troca o link se vazar). Contas do site: coloque o e-mail em ', el('code', {}, 'admin_emails'), ' no ', el('code', {}, 'settings/webapp.json'), '.'),
+    PAPEL === 'admin' ? cardApi : el('div', {class: 'card'}, el('h3', {}, '🔗 API de estoque'), el('p', {class: 'mut', style: 'line-height:1.5'}, (ie.conectada ? 'Conectada. ' : 'Nenhuma API conectada. ') + 'Só o ADM pode conectar ou trocar a API.'), ie.conectada ? el('div', {class: 'row', style: 'margin-top:10px'}, testarApi) : ''),
+    el('div', {class: 'card'}, el('h3', {}, 'Quem pode entrar aqui'), el('p', {class: 'mut', style: 'line-height:1.55'}, 'Admins e equipe (aba Equipe): envie ', el('code', {}, '/painel'), ' no Telegram e abra o link permanente (não expira; ', el('code', {}, '/painel novo'), ' troca o link se vazar). Contas do site: coloque o e-mail em ', el('code', {}, 'admin_emails'), ' no ', el('code', {}, 'settings/webapp.json'), '.'),
       el('div', {style: 'margin-top:8px'}, c.admin_emails.length ? c.admin_emails.map(m => el('span', {class: 'tag', style: 'margin:0 6px 6px 0'}, m)) : el('span', {class: 'mut'}, 'Nenhum e-mail configurado.'))),
     cn && cardCanal(cn), bk && cardBackup(bk),
     el('div', {class: 'card hm-show'}, el('h3', {}, 'Sessão'), el('button', {class: 'btn rd', style: 'width:100%', onclick: () => { if (confirmar('Sair do painel?')) sair(); }}, '🚪 Sair do painel')),
@@ -807,8 +911,8 @@ VIEWS.pagamentos = async () => {
   const gws = c.gateways.map(g => {
     const usar = el('button', {class: 'btn sm ' + (g.id === c.gateway_ativo ? 'gr' : 'pr'), disabled: g.id === c.gateway_ativo || !g.configurado}, g.id === c.gateway_ativo ? 'Ativo' : 'Usar este');
     usar.onclick = () => acao(usar, async () => { await salvar('gateway', g.id); recarregar(); }, `${g.nome} ativado ✅`);
-    const ch = el('button', {class: 'btn sm'}, '🔑 Chaves');
-    ch.onclick = () => chavesGateway(g, recarregar);
+    const ch = PAPEL === 'admin' ? el('button', {class: 'btn sm'}, '🔑 Chaves') : '';   // chaves dos gateways: só o ADM
+    if (ch) ch.onclick = () => chavesGateway(g, recarregar);
     return el('div', {class: 'gw'}, el('div', {class: 'm'}, el('b', {}, g.nome),
       el('small', {}, g.configurado ? (g.estavel ? '🟢 Estável' : `🟠 Instável (${g.falhas} falhas seguidas)`) : '⚪ Sem credenciais')),
       g.id === c.gateway_ativo ? el('span', {class: 'tag gr'}, 'EM USO') : '', usar, ch);
@@ -858,6 +962,44 @@ VIEWS.admins = async () => {
     }))),
     el('div', {class: 'card'}, el('h3', {}, 'Novo admin'), campo('ID do Telegram', id), add,
       el('p', {class: 'mut', style: 'line-height:1.55;font-size:13px;margin-top:12px'}, 'Quem for admin recebe os avisos do bot e pode pedir o link do painel com ', el('code', {}, '/painel'), ' (permanente — ', el('code', {}, '/painel novo'), ' troca o link).'))));
+};
+
+/* ---------- 🧑‍💼 Equipe (só admin completo) ---------- */
+VIEWS.equipe = async () => {
+  const r = await api('equipe/listar');
+  const PS = r.permissoes || [], rot = k => (PS.find(p => p.chave === k) || {}).rotulo || k;
+  const caixas = (marcadas) => {
+    const box = el('div', {class: 'eqp'});
+    PS.forEach(p => box.append(el('label', {}, el('input', {type: 'checkbox', value: p.chave, checked: marcadas.includes(p.chave)}), el('span', {}, el('b', {}, p.rotulo), el('small', {}, p.descricao)))));
+    box.lidas = () => [...box.querySelectorAll('input:checked')].map(i => i.value);
+    return box;
+  };
+  const id = el('input', {inputmode: 'numeric', placeholder: 'Ex.: 123456789', 'aria-label': 'ID do Telegram'}), nome = el('input', {maxlength: 60, placeholder: 'Ex.: Maria (suporte)', 'aria-label': 'Nome'});
+  const novas = caixas(['tickets', 'sac']);
+  const add = el('button', {class: 'btn pr', style: 'width:100%'}, '＋ Adicionar à equipe');
+  add.onclick = () => acao(add, async () => { await api('equipe/salvar', {id: id.value.trim(), nome: nome.value.trim(), permissoes: novas.lidas()}); ir('equipe'); }, 'Pessoa adicionada ✅');
+  const editar = m => {
+    const n = el('input', {maxlength: 60, value: m.nome || ''}), cx = caixas(m.permissoes);
+    const b = el('button', {class: 'btn pr', style: 'width:100%'}, 'Salvar permissões');
+    b.onclick = () => acao(b, async () => { await api('equipe/salvar', {id: m.id, nome: n.value.trim(), permissoes: cx.lidas()}); fechar(); ir('equipe'); }, 'Permissões salvas ✅');
+    abrir('Editar ' + (m.nome || 'ID ' + m.id), el('p', {class: 'mut'}, `ID ${m.id}${m.username ? ' · @' + m.username : ''}`), campo('Nome', n), el('p', {class: 'mut', style: 'margin:10px 0 0'}, 'O que essa pessoa pode abrir:'), cx, b);
+  };
+  const itens = r.itens.length ? el('div', {class: 'ls'}, r.itens.map(m => {
+    const ed = el('button', {class: 'btn sm'}, 'Editar'), rm = el('button', {class: 'btn sm rd'}, 'Remover');
+    ed.onclick = () => editar(m);
+    rm.onclick = () => { if (confirmar(`Remover ${m.nome || m.id} da equipe? O link do painel dessa pessoa para de funcionar na hora.`)) acao(rm, async () => { await api('equipe/remover', {id: m.id}); ir('equipe'); }, 'Removido da equipe.'); };
+    return el('div', {class: 'it', style: 'flex-wrap:wrap;gap:8px'}, el('div', {class: 'm'}, el('b', {}, m.nome || (m.username ? '@' + m.username : 'ID ' + m.id)),
+      el('small', {}, `ID ${m.id} · ${m.permissoes.length ? m.permissoes.map(rot).join(', ') : 'nenhuma área liberada'}`)), ed, rm);
+  })) : el('div', {class: 'vazio'}, 'Ninguém na equipe ainda.');
+  $('main').replaceChildren(el('div', {class: 'grid g2'},
+    el('div', {class: 'card', style: 'grid-column:1/-1'}, el('h3', {}, 'Para que serve'),
+      el('p', {class: 'mut', style: 'line-height:1.6;margin:0'}, 'Coloque aqui quem ajuda você na loja — por exemplo, um suporte que só responde os atendimentos. Você escolhe as áreas do painel que cada pessoa pode abrir. ',
+        el('b', {}, 'A pessoa não vira admin do bot'), ': no Telegram ela continua um usuário comum e não mexe em Admins, Equipe, Bot Pai, chaves de pagamento nem backup.'),
+      el('p', {class: 'mut', style: 'line-height:1.6;margin:10px 0 0'}, 'Como ela entra: envia ', el('code', {}, '/painel'), ' para o bot e abre o link, ou usa “Entrar com código do Telegram” na tela de login do painel. Ao remover alguém, o acesso cai na hora. Também dá para cadastrar pelo bot: /admin → Painel no Telegram → Equipe do Painel Web.')),
+    el('div', {class: 'card'}, el('h3', {}, `Equipe (${r.itens.length})`), itens),
+    el('div', {class: 'card'}, el('h3', {}, 'Adicionar pessoa'), campo('ID do Telegram', id), campo('Nome (opcional)', nome),
+      el('p', {class: 'mut', style: 'margin:10px 0 0'}, 'O que essa pessoa pode abrir:'), novas, add,
+      el('p', {class: 'mut', style: 'font-size:12.5px;line-height:1.5;margin-top:10px'}, 'A pessoa descobre o ID dela mandando uma mensagem para o @userinfobot no Telegram. Ela precisa ter dado /start no seu bot para receber o link e o código.'))));
 };
 
 /* ---------- 🔔 notificações ---------- */
@@ -951,7 +1093,7 @@ function evProgresso(st, verbo, vazio) {
 function evCliente(x, link) {
   const u = String(x.username || '').replace(/^@/, '');
   return el('div', {class: 'who'}, el('b', {}, x.nome || 'Cliente'), u ? el('span', {class: 'mut'}, '@' + u) : '',
-    x.user_id ? (link === false ? el('span', {class: 'tag'}, 'ID ' + x.user_id)
+    x.user_id ? (link === false || !pode('clientes') ? el('span', {class: 'tag'}, 'ID ' + x.user_id)
       : el('button', {class: 'tag lk', title: 'Ver cliente', onclick: () => cliente(x.user_id).catch(e => toast(e.message, 'err'))}, 'ID ' + x.user_id)) : '');
 }
 function pzValor(p) {

@@ -707,6 +707,34 @@ def _adm_chave(uid, versao):
     return hmac.new(seg, f'admin-link:{int(uid)}:{int(versao)}'.encode(), hashlib.sha256).hexdigest()[:40]
 
 
+def _eh_admin_bot(uid):
+    api = G['api']
+    try:
+        return bool(api.Admin.verificar_admin(uid)) or str(uid) == str(api.CredentialsChange.id_dono())
+    except Exception:
+        return False
+
+
+def _eh_equipe(uid):
+    """Pessoa da equipe (acesso parcial ao painel web; não é admin do bot)."""
+    try:
+        import equipe
+        return equipe.eh_membro(int(uid))
+    except Exception:
+        return False
+
+
+def _pode_painel(uid):
+    """Quem pode entrar no painel web: admin do bot, dono ou equipe. O que cada um vê é decidido por admin_painel.autorizar."""
+    return _eh_admin_bot(uid) or _eh_equipe(uid)
+
+
+def revogar_link_painel(uid):
+    """Desativa o link permanente do /painel e as sessões abertas dessa pessoa (ao remover alguém da equipe)."""
+    _adm_versao(int(uid), incrementar=True)
+    _encerrar_sessoes(int(uid))
+
+
 def _admin_entrar_chave(ip, chave):
     _limite_ip('admin_link', ip, 15, 600)
     try:
@@ -715,19 +743,27 @@ def _admin_entrar_chave(ip, chave):
     except Exception:
         raise Erro('Link inválido. Envie /painel no bot para receber o link.', 401)
     ok = hmac.compare_digest(_adm_chave(uid, _adm_versao(uid)), k)
-    api = G['api']
-    eh = False
-    try:
-        eh = api.Admin.verificar_admin(uid) or str(uid) == str(api.CredentialsChange.id_dono())
-    except Exception:
-        pass
-    if not (ok and eh):
+    if not (ok and _pode_painel(uid)):
         raise Erro('Link inválido ou desativado. Envie /painel no bot para receber o atual.', 401)
-    try:
-        nome = (G['database'].load_user_data(uid) or {}).get('nome') or 'Admin'
-    except Exception:
-        nome = 'Admin'
+    nome = _nome_painel(uid)
     return {'token': _criar_sessao(uid, nome, None, None, dias=_ADM_DIAS), 'nome': nome}
+
+
+def _nome_painel(uid):
+    """Nome mostrado no painel e gravado no log/nas respostas (a equipe usa o nome cadastrado pelo ADM)."""
+    nome = ''
+    if not _eh_admin_bot(uid):
+        try:
+            import equipe
+            nome = (equipe.obter(uid) or {}).get('nome') or ''
+        except Exception:
+            nome = ''
+    if not nome:
+        try:
+            nome = (G['database'].load_user_data(uid) or {}).get('nome') or ''
+        except Exception:
+            nome = ''
+    return nome or ('Admin' if _eh_admin_bot(uid) else 'Equipe')
 
 
 def _admin_entrar_link(ip, codigo):
@@ -762,18 +798,32 @@ def _comando_painel(g):
     @bot.message_handler(commands=['painel', 'adminsite'])
     def _h(message):
         try:
-            if not (eh_admin and eh_admin(message.from_user.id)):
-                return
+            uid = int(message.from_user.id)
+            admin = bool(eh_admin and eh_admin(uid))
+            if not admin:
+                # equipe: só no privado (o link dá acesso ao painel) e nunca vira admin do bot
+                if message.chat.type != 'private' or not _eh_equipe(uid):
+                    return
             base = url_publica()
             if not base:
-                return bot.reply_to(message, '❌ Configure a "url" do site em settings/webapp.json.')
-            uid = int(message.from_user.id)
+                return bot.reply_to(message, '❌ Configure a "url" do site em settings/webapp.json.' if admin
+                                    else '❌ O painel web ainda não está configurado. Fale com o ADM.')
             partes = (message.text or '').split()
             novo = len(partes) > 1 and partes[1].lower() in ('novo', 'trocar', 'resetar', 'revogar')
             if novo:
                 _adm_versao(uid, incrementar=True)
             link = link_painel_admin(uid)
             aviso = ('🔄 <b>Link antigo desativado.</b> Este é o novo:\n\n' if novo else '')
+            if not admin:
+                import html as _html
+                import equipe
+                areas = ', '.join(equipe.rotulo(p) for p in equipe.CHAVES if p in (equipe.permissoes(uid) or set()))
+                return bot.send_message(message.chat.id,
+                                        f'{aviso}👥 <b>Painel da equipe</b>\n♾️ Link permanente — não expira:\n{link}\n\n'
+                                        f'🔓 Você pode abrir: {_html.escape(areas) if areas else "nenhuma área ainda (peça ao ADM para liberar)"}.\n\n'
+                                        '⚠️ Quem tiver este link entra no painel como você. Não compartilhe.\n'
+                                        'Se vazar, envie <code>/painel novo</code> para desativar este e gerar outro.',
+                                        parse_mode='HTML', disable_web_page_preview=True)
             bot.send_message(message.chat.id,
                              f'{aviso}🖤 <b>Painel ADM do site</b>\n♾️ Link permanente — não expira e abre quantas vezes quiser:\n{link}\n\n'
                              '⚠️ Quem tiver este link entra no painel como você. Não compartilhe.\n'
@@ -802,8 +852,11 @@ def _achar_uid(texto):
     raise Erro('Não encontramos essa conta. Abra o bot no Telegram, envie /start e tente de novo.', 404)
 
 
-def _pedir_codigo(ip, texto):
-    _manutencao()
+def _pedir_codigo(ip, texto, painel=False):
+    """Manda o código de acesso no chat do bot. painel=True: pedido da tela de login do painel ADM — só
+    admins e equipe recebem, e funciona mesmo com a loja em manutenção (o ADM precisa entrar para desligar)."""
+    if not painel:
+        _manutencao()
     agora = time.time()
     hist = [t for t in _pedidos_ip.get(ip, []) if agora - t < 3600]
     if len(hist) >= 8:
@@ -811,6 +864,8 @@ def _pedir_codigo(ip, texto):
     hist.append(agora)
     _pedidos_ip[ip] = hist
     uid = _achar_uid(texto)
+    if painel and not _pode_painel(uid):
+        return {'ok': True}   # mesma resposta de quem tem acesso: não revela quem é ADM/equipe
     atual = _codigos.get(uid)
     if atual and atual['exp'] - 540 > agora:   # no máx. 1 código a cada 60s
         raise Erro('Código já enviado. Veja o chat do bot e aguarde 1 minuto para pedir outro.', 429)
@@ -2307,7 +2362,7 @@ class _H(BaseHTTPRequestHandler):
                 except virtualpay.ErroCartao as e:
                     return self._resp(e.status, {'erro': str(e)})
             if rota == '/api/login/codigo':
-                return self._resp(200, _pedir_codigo(ip, d.get('telegram')))
+                return self._resp(200, _pedir_codigo(ip, d.get('telegram'), painel=bool(d.get('painel'))))
             if rota == '/api/login/entrar':
                 return self._resp(200, _entrar(d.get('telegram'), d.get('codigo')))
             if rota == '/api/conta/cadastrar':
@@ -2329,8 +2384,10 @@ class _H(BaseHTTPRequestHandler):
             u = _auth(d.get('initData'), d.get('token'))
             if rota.startswith('/api/admin/'):
                 import admin_painel
-                if not admin_painel.eh_admin(G, _cfg(), u):
-                    raise Erro('Acesso restrito a administradores.', 403)
+                try:   # admin completo passa; equipe só nas rotas das permissões dela (o resto é 403)
+                    admin_painel.autorizar(G, _cfg(), u, rota, d)
+                except admin_painel.ErroAdmin as e:
+                    raise Erro(e.msg, e.status)
                 if rota == '/api/admin/revenda':
                     import revenda
                     return self._resp(200, {'solicitacoes': revenda.solicitacoes(sys.modules[__name__])})

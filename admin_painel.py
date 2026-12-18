@@ -34,7 +34,8 @@ def _registrar(u, acao, detalhe=''):
     try:
         os.makedirs('log', exist_ok=True)
         with open(_LOG, 'a', encoding='utf-8') as f:
-            f.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} | {getattr(u, "id", "?")} {getattr(u, "nome", "")} | {acao} | {detalhe}\n')
+            quem = f'{getattr(u, "id", "?")} {getattr(u, "nome", "")}' + (' [equipe]' if getattr(u, 'papel', None) == 'equipe' else '')
+            f.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} | {quem} | {acao} | {detalhe}\n')
     except Exception:
         pass
 
@@ -107,6 +108,147 @@ def eh_admin(G, cfg, u):
     email = str(getattr(u, 'email', '') or '').lower()
     emails = [str(e).strip().lower() for e in (cfg.get('admin_emails') or [])]
     return bool(email and email in emails)
+
+
+# ------------------------------------------------------------------ equipe (acesso parcial ao painel)
+# Quem é da equipe NÃO é admin: só passa pelas rotas abaixo, e só se tiver a permissão da rota.
+# Rota fora deste mapa = só admin completo (padrão é NEGAR). Valor = permissões que liberam a rota (qualquer uma).
+ROTAS_PERMISSAO = {
+    'dashboard': ('dash',),
+    'notificacoes/listar': ('dash', 'pagamentos'),      # o sininho e a lista de PIX da aba Pagamentos
+    'notificacoes/lidas': ('dash', 'pagamentos'),
+    'estoque/listar': ('estoque', 'ofertas'),           # a aba Ofertas lista os serviços para escolher
+    'estoque/logins': ('estoque',),
+    'estoque/adicionar': ('estoque',),
+    'estoque/remover': ('estoque',),
+    'estoque/editar': ('estoque',),
+    'estoque/salvar_servico': ('estoque',),
+    'estoque/remover_servico': ('estoque',),
+    'imagens/listar': ('imagens',),
+    'imagens/definir': ('imagens',),
+    'imagens/remover': ('imagens',),
+    'clientes/listar': ('clientes',),
+    'clientes/ver': ('clientes',),
+    'clientes/saldo': ('clientes',),
+    'clientes/ban': ('clientes',),
+    'vendas/listar': ('vendas',),
+    'pagamentos/listar': ('vendas', 'pagamentos'),
+    'pagamentos/config': ('pagamentos',),
+    'pagamentos/salvar': ('pagamentos',),
+    'pagamentos/pendentes': ('pagamentos',),
+    # pagamentos/credenciais (chaves dos gateways): só admin completo
+    'ofertas/listar': ('ofertas',),
+    'ofertas/criar': ('ofertas',),
+    'ofertas/remover': ('ofertas',),
+    'gifts/listar': ('gifts',),
+    'gifts/criar': ('gifts',),
+    'gifts/remover': ('gifts',),
+    'cupons/listar': ('cupons',),
+    'cupons/criar': ('cupons',),
+    'cupons/remover': ('cupons',),
+    'promocoes/estado': ('promocoes',),
+    'promocoes/salvar': ('promocoes',),
+    'tickets/listar': ('tickets',),
+    'tickets/ver': ('tickets',),
+    'tickets/responder': ('tickets',),
+    'tickets/fechar': ('tickets',),
+    'eventos/estado': ('natal', 'sac'),                 # a resposta é filtrada pela permissão (ver _filtrar_eventos)
+    'config/ver': ('config',),
+    'config/manutencao': ('config',),
+    'transmitir': ('config',),
+    'transmitir/status': ('config',),
+    'integracao_estoque/testar': ('config',),
+    # integracao_estoque/salvar|desconectar (troca a API e a key de estoque) e backup/* (o backup leva
+    # o banco e as credenciais): só admin completo
+    'canal/estado': ('config',),
+    'canal/definir': ('config',),
+    'revenda': ('revenda',),                            # /api/admin/revenda (tratado no webapp)
+    'revenda/status': ('revenda',),
+}
+# admins/*, equipe/*, botpai/* nunca entram no mapa.
+
+
+def _perm_evento_acao(d):
+    """Permissões exigidas por eventos/acao: SAC e Natal/caixa surpresa são áreas separadas."""
+    nome = d.get('acao') if isinstance(d, dict) else None
+    if nome in ('sac_responder', 'sac_status'):
+        return {'sac'}
+    if nome == 'config':
+        dados = d.get('dados') if isinstance(d.get('dados'), dict) else {}
+        precisa = {'sac' if str(k).startswith('sac_') else 'natal' for k in dados}
+        return precisa or {'natal'}
+    if isinstance(nome, str) and (nome.startswith(('natal_', 'premio_')) or nome == 'caixa_enviar'):
+        return {'natal'}
+    return None      # ação desconhecida: só admin completo
+
+
+def rota_permitida(r, d, perms):
+    """r = rota sem o prefixo /api/admin/. perms = permissões do membro da equipe."""
+    perms = set(perms or ())
+    if r == 'eu':
+        return True
+    if r == 'eventos/acao':
+        precisa = _perm_evento_acao(d or {})
+        return bool(precisa) and precisa <= perms
+    ok = ROTAS_PERMISSAO.get(r)
+    return bool(ok) and any(p in perms for p in ok)
+
+
+def acesso(G, cfg, u):
+    """('admin', None) para admin completo; ('equipe', {permissões}) para a equipe; (None, None) sem acesso."""
+    if eh_admin(G, cfg, u):
+        return 'admin', None
+    try:
+        uid = int(getattr(u, 'id', 0))
+    except Exception:
+        return None, None
+    if uid <= 0 or uid >= 10 ** 13:      # contas do site (e-mail) não entram na equipe
+        return None, None
+    try:
+        import equipe
+        perms = equipe.permissoes(uid)
+    except Exception as e:
+        print(f'[PAINEL] equipe indisponível: {e}')
+        perms = None
+    if perms is None:
+        return None, None
+    return 'equipe', set(perms)
+
+
+def autorizar(G, cfg, u, rota, d):
+    """Porta de entrada de /api/admin/*. Marca u.papel/u.permissoes e barra o que a equipe não pode."""
+    papel, perms = acesso(G, cfg, u)
+    if papel is None:
+        raise ErroAdmin('Acesso restrito a administradores.', 403)
+    try:
+        u.papel, u.permissoes = papel, perms
+    except Exception:
+        pass
+    if papel == 'admin':
+        return papel
+    r = rota[len('/api/admin/'):] if rota.startswith('/api/admin/') else rota
+    if not rota_permitida(r, d, perms):
+        _registrar(u, 'negado', r[:60])
+        raise ErroAdmin('Você não tem permissão para esta área do painel. Peça ao ADM para liberar.', 403)
+    return papel
+
+
+def _eh_equipe(u):
+    return getattr(u, 'papel', None) == 'equipe'
+
+
+def _filtrar_eventos(u, est):
+    """Quem só tem SAC não vê os pedidos de Natal (e vice-versa)."""
+    if not _eh_equipe(u) or not isinstance(est, dict):
+        return est
+    perms = getattr(u, 'permissoes', None) or set()
+    est = dict(est)
+    if 'natal' not in perms:
+        est.pop('natal', None)
+        est.pop('caixa', None)
+    if 'sac' not in perms:
+        est.pop('sac', None)
+    return est
 
 
 # ------------------------------------------------------------------ dashboard
@@ -494,6 +636,8 @@ def _cliente_ver(G, uid, wb):
 
 def _cliente_saldo(G, u, d):
     uid = _inteiro(d.get('id'), 'ID')
+    if _eh_equipe(u) and uid == int(u.id):
+        raise ErroAdmin('Membros da equipe não podem alterar a própria conta. Peça ao ADM.', 403)
     acao = d.get('acao')
     valor = _num(d.get('valor'), 0, 1000000, 'valor')
     motivo = _texto(d.get('motivo'), 150) or 'Ajuste pelo painel do site'
@@ -530,6 +674,8 @@ def _cliente_saldo(G, u, d):
 
 def _cliente_ban(G, u, d):
     uid = _inteiro(d.get('id'), 'ID')
+    if _eh_equipe(u) and uid == int(u.id):
+        raise ErroAdmin('Membros da equipe não podem alterar a própria conta. Peça ao ADM.', 403)
     api = G['api']
     if not G['database'].load_user_data(uid):
         raise ErroAdmin('Cliente não encontrado.', 404)
@@ -690,6 +836,76 @@ def _ticket_ver(G, tid):
     msgs = [{k: r[k] for k in r.keys() if k in ok} for r in con.execute('SELECT * FROM ticket_mensagens WHERE ticket_id=? ORDER BY id LIMIT 300', (tid,))]
     return {'ticket': {k: t[k] for k in ('id', 'numero', 'user_id', 'nome', 'username', 'categoria', 'status', 'criado_em', 'atualizado_em')},
             'mensagens': msgs}
+
+
+_TICKET_FECHADO = ('fechado', 'encerrado', 'finalizado')
+
+
+def _ticket_gravar(G, sql_params):
+    """Grava no banco do bot com a mesma trava dele (e desfaz se algo falhar)."""
+    db = G['database']
+    con = db._connect()
+    trava = getattr(db, '_write_lock', None) or threading.RLock()
+    with trava:
+        try:
+            for sql, par in sql_params:
+                con.execute(sql, par)
+            con.commit()
+        except Exception:
+            try:
+                con.rollback()
+            except Exception:
+                pass
+            raise
+
+
+def _ticket_responder(G, u, d):
+    """Envia a resposta ao cliente pelo bot e grava no ticket como 'atendente' (com o nome de quem respondeu)."""
+    import html
+    tid = _inteiro(d.get('id'), 'ticket', 1)
+    texto = str(d.get('mensagem') or '').strip()
+    if not texto or len(texto) > 3500:
+        raise ErroAdmin('Escreva a resposta (até 3500 caracteres).')
+    t = _con(G).execute('SELECT id, numero, user_id, status FROM tickets WHERE id=?', (tid,)).fetchone()
+    if not t:
+        raise ErroAdmin('Ticket não encontrado.', 404)
+    if str(t['status'] or '').lower() in _TICKET_FECHADO:
+        raise ErroAdmin('Este ticket já foi fechado.', 409)
+    autor = _texto(getattr(u, 'nome', '') or 'Atendente', 60)
+    num = t['numero'] or f'#{t["id"]}'
+    try:
+        G['bot'].send_message(int(t['user_id']),
+                              f'💬 <b>Resposta do atendimento</b> · {html.escape(str(num))}\n\n{html.escape(texto)}\n\n'
+                              f'<i>— {html.escape(autor)}</i>', parse_mode='HTML')
+    except Exception as e:
+        raise ErroAdmin(f'Não consegui enviar a mensagem ao cliente pelo bot ({str(e)[:80]}).', 502)
+    agora = _agora().strftime('%Y-%m-%d %H:%M:%S')
+    _ticket_gravar(G, [
+        ('INSERT INTO ticket_mensagens (ticket_id, remetente, autor_nome, tipo, conteudo, criado_em, data) VALUES (?,?,?,?,?,?,?)',
+         (tid, 'atendente', autor, 'texto', texto, agora, agora)),
+        ('UPDATE tickets SET atualizado_em=? WHERE id=?', (agora, tid)),
+    ])
+    _registrar(u, 'ticket_responder', f'{num} ({len(texto)} caracteres)')
+    return _ticket_ver(G, tid)
+
+
+def _ticket_fechar(G, u, d):
+    import html
+    tid = _inteiro(d.get('id'), 'ticket', 1)
+    t = _con(G).execute('SELECT id, numero, user_id, status FROM tickets WHERE id=?', (tid,)).fetchone()
+    if not t:
+        raise ErroAdmin('Ticket não encontrado.', 404)
+    num = t['numero'] or f'#{t["id"]}'
+    if str(t['status'] or '').lower() not in _TICKET_FECHADO:
+        agora = _agora().strftime('%Y-%m-%d %H:%M:%S')
+        _ticket_gravar(G, [("UPDATE tickets SET status='fechado', atualizado_em=? WHERE id=?", (agora, tid))])
+        try:
+            G['bot'].send_message(int(t['user_id']), f'✅ Seu atendimento {html.escape(str(num))} foi encerrado. Obrigado pelo contato!',
+                                  parse_mode='HTML')
+        except Exception:
+            pass
+        _registrar(u, 'ticket_fechar', str(num))
+    return _ticket_ver(G, tid)
 
 
 # ------------------------------------------------------------------ configurações / transmissão
@@ -993,6 +1209,58 @@ def _admin_remover(G, u, d):
     return _admins_listar(G)
 
 
+# ------------------------------------------------------------------ equipe (só admin completo gerencia)
+def _equipe_mod():
+    import equipe
+    return equipe
+
+
+def _equipe_listar(G):
+    eq = _equipe_mod()
+    con = _con(G)
+    itens = []
+    for m in eq.listar():
+        try:
+            r = con.execute('SELECT username FROM users WHERE user_id=?', (m['id'],)).fetchone()
+            m['username'] = r['username'] if r else None
+        except Exception:
+            m['username'] = None
+        itens.append(m)
+    return {'itens': itens, 'permissoes': [{'chave': k, 'rotulo': r, 'descricao': ds} for k, r, ds in eq.PERMISSOES]}
+
+
+def _revogar_link(uid):
+    """Troca a versão do link permanente do /painel dessa pessoa (o link antigo para de funcionar)."""
+    try:
+        import webapp
+        webapp.revogar_link_painel(uid)
+    except Exception as e:
+        print(f'[PAINEL] não consegui trocar o link do painel de {uid}: {e}')
+
+
+def _equipe_salvar(G, u, d):
+    eq = _equipe_mod()
+    perms = d.get('permissoes')
+    if not isinstance(perms, list):
+        raise ErroAdmin('Permissões inválidas.')
+    try:
+        m = eq.salvar(d.get('id'), d.get('nome'), perms)
+    except eq.ErroEquipe as e:
+        raise ErroAdmin(e.msg, e.status)
+    _registrar(u, 'equipe_salvar', f'{m["id"]} {",".join(m["permissoes"]) or "(nenhuma)"}')
+    return _equipe_listar(G)
+
+
+def _equipe_remover(G, u, d):
+    eq = _equipe_mod()
+    uid = _inteiro(d.get('id'), 'ID do Telegram', 1)
+    if not eq.remover(uid):
+        raise ErroAdmin('Essa pessoa não está na equipe.', 404)
+    _revogar_link(uid)
+    _registrar(u, 'equipe_remover', str(uid))
+    return _equipe_listar(G)
+
+
 # ------------------------------------------------------------------ backup e canal obrigatório
 def _backup_estado():
     raise ErroAdmin('Backup pelo painel não está disponível neste bot.', 404)
@@ -1141,7 +1409,27 @@ def tratar(G, cfg, wb, rota, d, u):
             raise ErroAdmin(e.msg, e.status)
         raise ErroAdmin('Rota inexistente.', 404)
     if r == 'eu':
-        return {'id': u.id, 'nome': u.nome, 'manutencao': _manutencao_estado()}
+        if _eh_equipe(u):
+            import equipe
+            perms = [k for k in equipe.CHAVES if k in (getattr(u, 'permissoes', None) or set())]
+            return {'id': u.id, 'nome': u.nome, 'manutencao': _manutencao_estado(), 'papel': 'equipe', 'permissoes': perms}
+        try:
+            import equipe
+            todas = list(equipe.CHAVES)
+        except Exception:
+            todas = []
+        return {'id': u.id, 'nome': u.nome, 'manutencao': _manutencao_estado(), 'papel': 'admin',
+                'permissoes': todas + ['admins', 'equipe', 'botpai']}
+    if r == 'equipe/listar':
+        return _equipe_listar(G)
+    if r == 'equipe/salvar':
+        return _equipe_salvar(G, u, d)
+    if r == 'equipe/remover':
+        return _equipe_remover(G, u, d)
+    if r == 'tickets/responder':
+        return _ticket_responder(G, u, d)
+    if r == 'tickets/fechar':
+        return _ticket_fechar(G, u, d)
     if r == 'dashboard':
         return _dashboard(G)
     if r == 'estoque/listar':
@@ -1193,7 +1481,8 @@ def tratar(G, cfg, wb, rota, d, u):
     if r == 'tickets/ver':
         return _ticket_ver(G, _inteiro(d.get('id'), 'ticket'))
     if r == 'config/ver':
-        return {'manutencao': _manutencao_estado(), 'admin_emails': cfg.get('admin_emails') or [], 'transmissao': dict(_transm),
+        return {'manutencao': _manutencao_estado(), 'admin_emails': [] if _eh_equipe(u) else (cfg.get('admin_emails') or []),
+                'transmissao': dict(_transm),
                 'integracao_estoque': _integracao_estoque_estado()}
     if r == 'config/manutencao':
         return _manutencao_definir(u, bool(d.get('on')))
@@ -1249,7 +1538,7 @@ def tratar(G, cfg, wb, rota, d, u):
     if r == 'canal/definir':
         return _canal_definir(G, u, d)
     if r == 'eventos/estado':
-        return _eventos_estado()
+        return _filtrar_eventos(u, _eventos_estado())
     if r == 'eventos/acao':
         return _eventos_acao(u, d)
     if r == 'cupons/listar':

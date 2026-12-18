@@ -29,6 +29,10 @@ NOVIDADES = [
      'texto': 'A loja web dos bots filhos agora abre normalmente (antes aparecia o erro "index.html não encontrado").'},
     {'id': '2026-12-17-loja-cards', 'tipo': 'melhoria',
      'texto': 'A loja web (do bot principal e dos bots filhos) ganhou um visual mais caprichado nos cards dos produtos: preço em destaque, selo de estoque e botões novos.'},
+    {'id': '2026-12-17-equipe-permissoes', 'tipo': 'novo',
+     'texto': '<b>Equipe com permissões</b> (no bot principal). Cadastre quem ajuda na loja (ex.: suporte) pelo ID do Telegram e escolha o que cada um abre no '
+              'painel web (ex.: só Atendimentos e SAC). A pessoa não vira admin do bot. Cadastre na aba 🧑‍💼 Equipe do painel web ou no bot: '
+              '/admin → Painel no Telegram → Equipe do Painel Web. Ela entra enviando /painel ao bot ou com o código do Telegram na tela de login do painel.'},
 ]
 
 TITULOS = {'novo': '🆕 <b>Novo</b>', 'melhoria': '✨ <b>Melhorado</b>', 'correcao': '🔧 <b>Corrigido</b>'}
