@@ -478,6 +478,26 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
   @keyframes slide{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
   @keyframes sh{to{background-position:-200% 0}}
 }
+
+/* Entrada: um caminho por vez, sem alterar a autenticação. */
+#activation{max-width:1040px;margin:40px auto}
+#activation .login-shell{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:64px;align-items:center}
+#activation .login-intro h1{font-size:clamp(36px,5vw,58px);line-height:1.08;letter-spacing:-2px;margin:20px 0}
+#activation .lead{font-size:16px;max-width:340px;line-height:1.7}
+.login-caption{font-size:12px;color:var(--t2);margin-top:36px}
+#activation .actforms{display:block;min-width:0;padding:8px;border:1px solid var(--b1);border-radius:24px;background:var(--s1);box-shadow:0 24px 80px #0004;animation:login-in .5s ease both}
+.login-tabs{display:flex;gap:4px;padding:5px;background:#0003;border-radius:16px}
+.login-tabs button{flex:1;border:0;background:none;color:var(--t2);border-radius:11px;padding:12px 6px;min-height:46px;font:inherit;font-size:13px;cursor:pointer}
+.login-tabs button[aria-selected="true"]{background:#ffb020;color:#191307;font-weight:700;box-shadow:0 3px 12px #0003}
+#activation .actforms>.card{border:0;box-shadow:none;background:none;padding:24px 18px;margin:0;animation:login-in .25s ease both}
+#activation .two{grid-template-columns:1fr;gap:0}
+#activation input,#activation select{min-height:48px}
+#activation .formactions .btn{background:#ffb020;color:#191307;font-weight:700;min-height:48px}
+#activation :focus-visible{outline:2px solid #ffb020;outline-offset:4px}
+body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,transparent 55%)}
+@keyframes login-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:760px){#activation{margin:12px auto;max-width:520px}#activation .login-shell{grid-template-columns:1fr;gap:22px}#activation .login-intro h1{font-size:36px;margin:12px 0}#activation .lead{max-width:none;font-size:14px}.login-caption{display:none}#activation .actforms>.card{padding:22px 12px}#activation .codebox{flex-wrap:wrap}#activation .codebox>*{min-width:0}}
+@media(prefers-reduced-motion:reduce){#activation .actforms,#activation .actforms>.card{animation:none}}
 </style>
 </head>
 <body>
@@ -575,25 +595,20 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
       <!-- ATIVAÇÃO -->
       <section id="activation" aria-labelledby="actTitle">
         <div id="authNotice" class="callout bad hide" role="alert" style="margin:0 0 22px"></div>
-        <div class="hero">
-          <div>
-            <div class="eyebrow">Comece com a sua marca</div>
-            <h1 id="actTitle">Sua loja no Telegram, <span>com a sua identidade.</span></h1>
-            <p class="lead">Resgate sua licença e configure um bot com seus próprios dados. Depois, administre tudo por aqui: clientes, mensagens, pagamentos e validade do plano.</p>
-            <button type="button" id="navPanel" class="btn hide" style="margin-bottom:22px"><svg class="i sm" aria-hidden="true"><use href="#i-back"/></svg>Voltar ao meu painel</button>
-            <div class="card">
-              <h2>Como funciona</h2>
-              <ol class="steps" style="margin-top:14px">
-                <li>Receba uma key do administrador.</li>
-                <li>Cadastre seu bot e guarde o link privado.</li>
-                <li>Configure a loja e solicite a inicialização.</li>
-                <li>Renove com outra key no mesmo ID.</li>
-              </ol>
-              <div class="feature"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><div><b>Uma base limpa para sua loja.</b><p>Sem nome, imagens, credenciais, clientes ou logins copiados da instalação principal.</p></div></div>
-              <div class="callout warn"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><div>Ao vencer, o bot para. Os dados são guardados por 30 dias para renovação. Depois desse prazo, ficam disponíveis para exclusão automática pelo gerenciador.</div></div>
-            </div>
-          </div>
+        <div class="hero login-shell">
+          <header class="login-intro">
+            <div class="eyebrow">PAINEL DO BOT PAI</div>
+            <h1 id="actTitle">Sua loja.<br><span>Seu controle.</span></h1>
+            <p class="lead">Entre para cuidar do seu bot, acompanhar clientes e organizar sua operação.</p>
+            <button type="button" id="navPanel" class="btn hide">Voltar ao meu painel</button>
+            <p class="login-caption">Acesso do dono e da equipe em um só lugar.</p>
+          </header>
           <div class="actforms">
+            <div class="login-tabs" role="tablist" aria-label="Como deseja entrar?">
+              <button type="button" id="tab-owner" role="tab" aria-controls="openPanel" data-login="openPanel">Sou o dono</button>
+              <button type="button" id="tab-team" role="tab" aria-controls="teamLogin" data-login="teamLogin">Sou da equipe</button>
+              <button type="button" id="tab-new" role="tab" aria-controls="redeem" data-login="redeem">Ativar bot</button>
+            </div>
             <form id="redeem" class="card" novalidate>
               <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg><h2>Ativar uma licença</h2></div><p>Não precisa fazer login para cadastrar. O prazo começa ao resgatar a key. O bot será iniciado quando houver um gerenciador disponível.</p></div></div>
               <label for="key">Key de licença</label><input id="key" required autocomplete="off" placeholder="KEY-XXXX-XXXX-XXXX">
@@ -604,6 +619,7 @@ dialog.dlg::backdrop{background:rgba(3,4,6,.72);backdrop-filter:blur(3px)}
               <label for="token">Token do seu bot (BotFather)</label><input id="token" type="password" required autocomplete="new-password" placeholder="Token do SEU bot">
               <label for="stock">Origem dos produtos</label><select id="stock"><option value="proprio">Estoque próprio · começa vazio</option><option value="central">Revender estoque central</option></select>
               <div class="callout info"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg><div>A licença vale para um bot e um ID permanente. Seus dados começam separados da loja principal. Para comprar do estoque central, vincule depois a conta do dono no painel. Nenhum saldo é usado apenas pelo ID digitado.</div></div>
+              <p class="help">Ao vencer a licença, o bot para. Os dados ficam guardados por 30 dias para renovação.</p>
               <div class="formactions"><button class="btn primary block" type="submit">Resgatar e criar meu bot<svg class="i sm" aria-hidden="true"><use href="#i-spark"/></svg></button></div>
             </form>
             <form id="openPanel" class="card">
@@ -1357,10 +1373,10 @@ function aplicarPapel(){
   if(a&&!a.includes(currentTab))showTab(a[0]);
 }
 function equipeExpirou(botId){
-  clearAuth();showActivation();$('teamBotId').value=botId||'';
+  clearAuth();showActivation();selectLogin('teamLogin');$('teamBotId').value=botId||'';
   authNotice('<b>Sua sessão da equipe terminou</b> (expirou ou o dono tirou você da equipe). Entre de novo em “Entrar como equipe”.');
 }
-$('equipeSair').onclick=async()=>{const bid=auth?.bot_id;try{await api('equipe-sair');}catch(e){}clearAuth();showActivation();$('teamBotId').value=bid||'';message('Você saiu do painel da equipe.');};
+$('equipeSair').onclick=async()=>{const bid=auth?.bot_id;try{await api('equipe-sair');}catch(e){}clearAuth();showActivation();selectLogin('teamLogin');$('teamBotId').value=bid||'';message('Você saiu do painel da equipe.');};
 function teamDados(){
   const bot_id=$('teamBotId').value.trim().toUpperCase(),usuario=$('teamUser').value.trim();
   if(!/^BF-[0-9A-F]{8}$/.test(bot_id))throw new Error('Informe o ID do bot (ex.: BF-1A2B3C4D). O dono do bot sabe qual é.');
@@ -2001,8 +2017,17 @@ $('msgForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{
 
 /* ---------- navegação extra ---------- */
 $('refresh').onclick=async()=>{const b=$('refresh');b.disabled=true;await refresh(false);if(info&&document.activeElement!==$('bvEmojis')){$('bvEmojis').value=Object.entries(info.config?.boas_vindas_emojis||{}).map(([e,i])=>e+' = '+i).join('\n');bvUi();}if(currentTab==='clients')loadClientes(true);if(currentTab==='clients'||currentTab==='messages')loadComandos();if(currentTab==='natal'||currentTab==='sac')await loadEventos();if(currentTab==='teamtab'&&!isEquipe())loadEquipe();b.disabled=false;};
-$('navNew').onclick=()=>{showActivation();window.scrollTo({top:0});$('key').focus();};
+$('navNew').onclick=()=>{showActivation();selectLogin('redeem');window.scrollTo({top:0});$('key').focus();};
 $('navPanel').onclick=()=>auth?refresh():message('Use o link privado ou informe ID e chave em “Já tenho um bot”.',true);
+
+function selectLogin(id){
+  document.querySelectorAll('[data-login]').forEach(b=>{const active=b.dataset.login===id;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;const panel=$(b.dataset.login);panel.hidden=!active;panel.classList.toggle('hide',!active);panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',b.id);});
+}
+document.querySelectorAll('[data-login]').forEach(b=>{
+ b.onclick=()=>selectLogin(b.dataset.login);
+ b.onkeydown=e=>{const tabs=[...document.querySelectorAll('[data-login]')];let i=tabs.indexOf(b);if(e.key==='ArrowRight')i=(i+1)%tabs.length;else if(e.key==='ArrowLeft')i=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')i=0;else if(e.key==='End')i=tabs.length-1;else return;e.preventDefault();tabs[i].click();tabs[i].focus();};
+});
+selectLogin(new URLSearchParams(location.hash.slice(1)).get('equipe')==='1'?'teamLogin':'openPanel');
 
 /* ---------- início ---------- */
 try{

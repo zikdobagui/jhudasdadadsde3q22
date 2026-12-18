@@ -203,6 +203,22 @@ textarea.txn{font-family:inherit;font-size:14px;line-height:1.45;min-height:110p
   .tb h2{font-size:19px}
   .hm{display:none}
 }
+
+/* Mesma linguagem visual da entrada do Bot Pai. */
+#lg{background:radial-gradient(ellipse at 20% 15%,#ffb0200d,transparent 60%);padding:32px 20px}
+.lgbox{max-width:440px;padding:36px 30px;border-radius:24px;box-shadow:0 24px 80px #0006;text-align:left;animation:login-reveal .5s ease both}
+.lgbox .lgl{width:64px;height:64px;margin:0 0 24px}
+.login-eyebrow{font-size:10px;letter-spacing:1.8px;color:var(--or);font-weight:700}
+.lgbox h1{font-size:27px;letter-spacing:-.7px;margin:12px 0}
+.lgbox p{font-size:13px;line-height:1.7;color:#aaaab8}
+#lgCod{margin-top:24px;padding-top:20px}
+#lg input{min-height:48px;width:100%}
+#lg .lgbt{min-height:48px;border-radius:12px}
+#lgCodAbrir{background:var(--or);color:#191307;font-weight:700}
+#lg :focus-visible{outline:2px solid var(--or);outline-offset:4px}
+@keyframes login-reveal{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:420px){.lgbox{padding:28px 22px}.lgbox h1{font-size:24px}}
+@media(prefers-reduced-motion:reduce){.lgbox{animation:none}}
 </style>
 </head>
 <body>
@@ -210,9 +226,9 @@ textarea.txn{font-family:inherit;font-size:14px;line-height:1.45;min-height:110p
 <div id="lg">
   <div class="lgbox">
     <img class="lgl" src="/pwa/logo-256.png" alt="RAMON STORE" width="110" height="110">
-    <h1>Painel ADM</h1>
-    <p id="lgMsg">Verificando acesso…</p>
-    <p class="hide" id="lgAjuda">Para entrar, envie <code>/painel</code> para o bot no Telegram e toque no link permanente que ele mandar. Vale para os admins e para a equipe.<br><br>Ou entre na loja com uma conta cujo e-mail esteja em <code>admin_emails</code>.</p>
+    <div class="login-eyebrow">RAMON STORE · ADMINISTRAÇÃO</div><h1>Bem-vindo ao painel</h1>
+    <p role="status" aria-live="polite" id="lgMsg">Verificando acesso…</p>
+    <p class="hide" id="lgAjuda">Para entrar, envie <code>/painel</code> para o bot no Telegram e toque no link permanente que ele mandar. Vale para os admins e para a equipe.<br><br>Ou entre na loja com sua conta de administrador.</p>
     <div class="hide" id="lgCod">
       <button type="button" class="btn lgbt" id="lgCodAbrir">🔐 Entrar com código do Telegram</button>
       <form class="hide" id="lgCodForm" autocomplete="off">
