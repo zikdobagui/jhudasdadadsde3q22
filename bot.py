@@ -34,6 +34,7 @@ import shutil
 import urllib.parse
 import hashlib
 import lembrete_carrinho
+import promocoes_automaticas
 import eventos_loja
 import central as api
 import pytz
@@ -1238,6 +1239,7 @@ print("Codigo iniciado...")
 
 sdk = mercadopago.SDK(api.CredentialsChange.InfoPix.token_mp())
 bot = telebot.TeleBot(api.CredentialsChange.token_bot())
+promocoes_automaticas.instalar_handlers(bot)
 emojis_transporte.carregar_pacotes_em_background(bot)
 if BOTPAI_FILHO:
     from filho_bootstrap import informar_estado
@@ -2303,6 +2305,7 @@ def exibir_carrinho(call_or_message):
         texto += f"â€¢ <b>Valor total:</b> R$ {total:.2f}\n"
         
         markup = InlineKeyboardMarkup()
+        markup.row(InlineKeyboardButton('ðŸ·ï¸ Adicionar Cupom', callback_data='aplicar_cupom_carrinho'))
         markup.row(InlineKeyboardButton('âœ… FINALIZAR COMPRA', callback_data='finalizar_carrinho'))
         markup.row(InlineKeyboardButton('âœ… Adicionar Mais', callback_data='servicos'),
                    InlineKeyboardButton('â€¢ Limpar Carrinho', callback_data='limpar_carrinho'))
@@ -11024,11 +11027,40 @@ def callback_query(call):
         exibir_editar_carrinho(call)
         return
     
+def processar_cupom_carrinho(message, user_id):
+    """Processa cupom inserido no carrinho"""
+    try:
+        import coupons
+        codigo = message.text.strip().upper()
+
+        if not codigo:
+            bot.send_message(message.chat.id, "❌ Código vazio. Tente novamente.")
+            exibir_carrinho(message)
+            return
+
+        validacao = coupons.validar_cupom(codigo, user_id)
+        if not validacao['valido']:
+            bot.send_message(message.chat.id, f"❌ {validacao['mensagem']}")
+            exibir_carrinho(message)
+            return
+
+        desconto = validacao['desconto']
+        bot.send_message(message.chat.id, f"✅ Cupom aplicado!\n🏷️ Desconto: R$ {desconto:.2f}")
+        exibir_carrinho(message)
+    except Exception as e:
+        bot.send_message(message.chat.id, f"⚠️ Erro ao processar cupom: {str(e)}")
+
     # Finalizar compra do carrinho
+    if call.data == 'aplicar_cupom_carrinho':
+        user_id = call.from_user.id
+        msg = bot.send_message(call.message.chat.id, "Digite o código do cupom:")
+        bot.register_next_step_handler(msg, lambda m: processar_cupom_carrinho(m, user_id))
+        return
+
     if call.data == 'finalizar_carrinho':
         user_id = call.from_user.id
         carrinho = database.get_carrinho(user_id)
-        
+
         if not carrinho:
             bot.answer_callback_query(call.id, "Carrinho vazio!", show_alert=True)
             return
@@ -12761,6 +12793,7 @@ import nexget
 nexget.retomar(globals())
 
 lembrete_carrinho.iniciar(globals())
+promocoes_automaticas.iniciar(bot)
 
 if BOTPAI_FILHO:
     import botpai_filho_sync  # clientes e comandos do painel do Bot Pai
