@@ -16,6 +16,32 @@ import json
 
 from equipe import ErroEquipe
 
+
+def _base_publica(lic):
+    """Endereço público do site do Pai. A api_url do filho hospedado no mesmo servidor é 127.0.0.1
+    (só funciona por dentro); o endereço que o cliente abre vem de BOTPAI_PAINEL_URL."""
+    import os
+    from urllib.parse import urlsplit
+    painel = os.environ.get('BOTPAI_PAINEL_URL', '').strip().rstrip('/')
+    if painel.endswith('/botpai'):
+        painel = painel[:-len('/botpai')]
+    if painel.startswith('https://'):
+        return painel
+    api = str((lic or {}).get('api_url') or '').rstrip('/')
+    if (urlsplit(api).hostname or '') in ('127.0.0.1', 'localhost', '::1'):
+        return ''
+    return api
+
+
+def link_painel_publico():
+    """Link do painel do bot filho no site do Pai (sem chave: o dono entra com o link que recebeu)."""
+    try:
+        lic = _licenca('licenca.json')
+    except Exception:
+        lic = None
+    base = _base_publica(lic) if lic else ''
+    return f"{base}/botpai#id={lic['bot_id']}" if base and lic and lic.get('bot_id') else ''
+
 ROTA = '/api/botpai/equipe-filho'
 LIMITE_MEMBROS = 20
 
@@ -138,9 +164,9 @@ class Cliente:
 
     def link_painel(self):
         lic = _licenca(self.caminho)
-        if not lic:
+        if not lic or not _base_publica(lic):
             return ''
-        return f"{str(lic['api_url']).rstrip('/')}/botpai#id={lic['bot_id']}&equipe=1"
+        return f"{_base_publica(lic)}/botpai#id={lic['bot_id']}&equipe=1"
 
     def bot_id(self):
         lic = _licenca(self.caminho)

@@ -1976,6 +1976,15 @@ def escolher_painel_admin(message):
             "⚠️ <i>O link do painel web é pessoal e dá acesso de admin. Não compartilhe. "
             "Se vazar, envie /painel novo para trocar.</i>"
         )
+    elif BOTPAI_FILHO:
+        try:
+            import equipe_filho
+            link_filho = equipe_filho.link_painel_publico()
+        except Exception:
+            link_filho = ''
+        texto += ("\n🌐 <b>Web</b> — o painel deste bot fica no site do Bot Pai"
+                  + (f": {link_filho}" if link_filho else '')
+                  + "\n<i>Entre com o link pessoal que você recebeu ao ativar o bot.</i>")
     else:
         texto += (
             "\n🌐 <i>Painel web indisponível: configure a \"url\" do site em settings/webapp.json.</i>"
