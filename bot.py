@@ -8308,7 +8308,12 @@ def exibir_servico(message, servico):
     bt_carrinho = InlineKeyboardButton("â€¢ ADICIONAR AO CARRINHO", callback_data=service_callback_data("add_carrinho", servico))
 #   bt_addsaldo = InlineKeyboardButton(f'{api.Botoes.addsaldo()}', callback_data='addsaldo')
     bt_voltar = InlineKeyboardButton(f'{api.Botoes.voltar()}', callback_data='servicos')
-    markup = InlineKeyboardMarkup([[bt_comprar], [bt_comprar_qtd], [bt_carrinho], [bt_voltar]])
+    cupom_ativo = _cupons_aplicados.get(message.chat.id)
+    if cupom_ativo:
+        bt_cupom = InlineKeyboardButton(f'❌ Remover cupom {cupom_ativo}', callback_data=service_callback_data("cupom_produto_rm", servico))
+    else:
+        bt_cupom = InlineKeyboardButton('🏷️ Usar Cupom', callback_data=service_callback_data("cupom_produto", servico))
+    markup = InlineKeyboardMarkup([[bt_comprar], [bt_comprar_qtd], [bt_cupom], [bt_carrinho], [bt_voltar]])
 
     # Se houver Ã­cone do serviÃ§o, envia como foto com a legenda do card
     icon_path = _find_icon_for_service(servico)
@@ -8530,6 +8535,7 @@ def processar_compra_quantidade(message, servico):
     _, valor, _, _, _, _ = resultado_peek
     saldo_user = float(api.InfoUser.saldo(user_id))
     total_necessario = quantidade * float(valor)
+    total_necessario -= desconto_cupom_carrinho(user_id, total_necessario)[1]
 
     if saldo_user < total_necessario:
         bot.send_message(
@@ -8557,7 +8563,9 @@ def executar_compra_quantidade(message, user_id, servico, quantidade):
 
     _, valor, _, _, _, _ = resultado_peek
     saldo_user = float(api.InfoUser.saldo(user_id))
-    total_necessario = quantidade * float(valor)
+    total_bruto = quantidade * float(valor)
+    _, desconto_prev = desconto_cupom_carrinho(user_id, total_bruto)
+    total_necessario = total_bruto - desconto_prev
     if saldo_user < total_necessario:
         bot.send_message(
             message.chat.id,
@@ -8565,23 +8573,31 @@ def executar_compra_quantidade(message, user_id, servico, quantidade):
         )
         return
 
+    cupom = resgatar_cupom_compra(message, user_id, total_bruto, 'quantidade')
+    if cupom is False:
+        return
+    codigo_cupom, desconto, referencia_cupom = cupom
+
     comprados = 0
-    for i in range(quantidade):
-         
-        resultado = api.ControleLogins.pegar_primeiro_disponivel(servico)
-        if not resultado:
-            bot.send_message(message.chat.id, f"Acabaram os logins de {servico} apÃ©s comprar {comprados}.")
-            break
+    valor_comprado = 0.0
+    try:
+        for i in range(quantidade):
+            resultado = api.ControleLogins.pegar_primeiro_disponivel(servico)
+            if not resultado:
+                bot.send_message(message.chat.id, f"Acabaram os logins de {servico} apÃ©s comprar {comprados}.")
+                break
 
-        nome, valor, email, senha, descricao, duracao = resultado
-
-        
-        api.InfoUser.tirar_saldo(user_id, valor)
-        entregar(message, nome, valor, email, senha, descricao, duracao)
-        comprados += 1
-        time.sleep(1.0)
+            nome, valor, email, senha, descricao, duracao = resultado
+            api.InfoUser.tirar_saldo(user_id, valor)
+            valor_comprado += float(valor)
+            entregar(message, nome, valor, email, senha, descricao, duracao)
+            comprados += 1
+            time.sleep(1.0)
+    finally:
+        desconto = _acertar_cupom_carrinho(user_id, referencia_cupom, desconto, total_bruto, valor_comprado)
 
     bot.send_message(message.chat.id, f"Compra finalizada. Você comprou {comprados} logins de {servico}.")
+    avisar_desconto_cupom(message, codigo_cupom, desconto, valor_comprado)
     
     # Atualizar catálogo do miniapp após compra
     if comprados > 0:
@@ -8621,20 +8637,32 @@ def executar_compra_direta(message, user_id, servico):
         return
 
     _, valor, _, _, _, _ = resultado_peek
-    if float(api.InfoUser.saldo(user_id)) < float(valor):
-        falta = float(valor) - float(api.InfoUser.saldo(user_id))
+    _, desconto_prev = desconto_cupom_carrinho(user_id, float(valor))
+    if float(api.InfoUser.saldo(user_id)) < float(valor) - desconto_prev:
+        falta = float(valor) - desconto_prev - float(api.InfoUser.saldo(user_id))
         bot.send_message(message.chat.id, f"Saldo insuficiente! Faltam R${falta:.2f}.")
         return
 
-    resultado = api.ControleLogins.pegar_primeiro_disponivel(servico)
-    if not resultado:
-        bot.send_message(message.chat.id, "Serviço esgotado ou não encontrado.")
+    cupom = resgatar_cupom_compra(message, user_id, float(valor), 'direta')
+    if cupom is False:
         return
+    codigo_cupom, desconto, referencia_cupom = cupom
 
-    nome, valor, email, senha, descricao, duracao = resultado
-    api.InfoUser.tirar_saldo(user_id, valor)
+    try:
+        resultado = api.ControleLogins.pegar_primeiro_disponivel(servico)
+        if not resultado:
+            _acertar_cupom_carrinho(user_id, referencia_cupom, desconto, float(valor), 0)
+            bot.send_message(message.chat.id, "Serviço esgotado ou não encontrado.")
+            return
+        nome, valor, email, senha, descricao, duracao = resultado
+        api.InfoUser.tirar_saldo(user_id, valor)
+    except Exception:
+        _acertar_cupom_carrinho(user_id, referencia_cupom, desconto, float(valor), 0)
+        raise
+    _cupons_aplicados.pop(user_id, None)
     entregar(message, nome, valor, email, senha, descricao, duracao)
-    
+    avisar_desconto_cupom(message, codigo_cupom, desconto, float(valor))
+
     # Atualizar catálogo do miniapp após compra
     try:
         atualizar_catalogo_miniapp()
@@ -9724,6 +9752,59 @@ def desconto_cupom_carrinho(user_id, total):
         _cupons_aplicados.pop(user_id, None)
         return None, 0.0
     return codigo, validacao['desconto']
+
+
+def resgatar_cupom_compra(message, user_id, total, origem):
+    """Resgata o cupom ativo e credita o desconto antes do débito pelo preço cheio.
+    Devolve (codigo, desconto, referencia); referencia None = sem cupom. False = cupom recusado, não cobrar."""
+    codigo, desconto = desconto_cupom_carrinho(user_id, total)
+    if not codigo or desconto <= 0:
+        return None, 0.0, None
+    import coupons
+    referencia = f"{origem}:{user_id}:{time.time_ns()}"
+    try:
+        desconto = coupons.resgatar_cupom(codigo, user_id, total, referencia)
+    except ValueError as e:
+        _cupons_aplicados.pop(user_id, None)
+        bot.send_message(message.chat.id, f"❌ Cupom {codigo}: {e}\nNada foi cobrado. Tente de novo sem o cupom.")
+        return False
+    api.InfoUser.add_saldo(user_id, desconto)
+    return codigo, desconto, referencia
+
+
+def avisar_desconto_cupom(message, codigo, desconto, valor_comprado):
+    if codigo and desconto > 0:
+        bot.send_message(
+            message.chat.id,
+            f"🏷️ <b>Cupom {html.escape(codigo)} aplicado!</b>\n"
+            f"Valor: R$ {valor_comprado:.2f}\nDesconto: - R$ {desconto:.2f}\n"
+            f"💳 <b>Total pago: R$ {valor_comprado - desconto:.2f}</b>",
+            parse_mode='HTML'
+        )
+
+
+def processar_cupom_produto(message, user_id, servico):
+    try:
+        import coupons
+        codigo = (message.text or '').strip().upper()
+        if not codigo or codigo.startswith('/'):
+            bot.send_message(message.chat.id, "❌ Nenhum cupom informado.")
+            return
+        peek = api.ControleLogins.peek_primeiro_disponivel(servico)
+        preco = float(peek[1]) if peek else 0.0
+        validacao = coupons.validar_cupom(codigo, user_id, preco or None)
+        if not validacao['valido']:
+            bot.send_message(message.chat.id, f"❌ {validacao['mensagem']}")
+            return
+        _cupons_aplicados[user_id] = codigo
+        texto = f"✅ <b>Cupom {html.escape(codigo)} aplicado!</b>\n"
+        if preco:
+            texto += (f"{html.escape(servico)}: R$ {preco:.2f} → <b>R$ {preco - validacao['desconto']:.2f}</b>\n")
+        texto += "O desconto vale na sua próxima compra (Comprar, quantidade ou carrinho)."
+        bot.send_message(message.chat.id, texto, parse_mode='HTML')
+        exibir_servico(message, servico)
+    except Exception as e:
+        bot.send_message(message.chat.id, f"⚠️ Erro ao processar cupom: {e}")
 
 
 def processar_cupom_carrinho(message, user_id):
@@ -11579,6 +11660,22 @@ def callback_query(call):
             bot.answer_callback_query(call.id, "ServiÃ§o esgotado ou nÃ£o encontrado!", show_alert=True)
             return
         exibir_servico(call.message, nome)
+    if call.data.startswith('cupom_produto|') or call.data.startswith('cupom_produto_rm|'):
+        servico = resolve_service_callback_token(call.data.split('|', 1)[1])
+        if not servico:
+            bot.answer_callback_query(call.id, "Produto não encontrado.", show_alert=True)
+            return
+        user_id = call.from_user.id
+        if call.data.startswith('cupom_produto_rm|'):
+            _cupons_aplicados.pop(user_id, None)
+            bot.answer_callback_query(call.id, "Cupom removido.")
+            exibir_servico(call.message, servico)
+            return
+        bot.answer_callback_query(call.id)
+        msg = bot.send_message(call.message.chat.id, "🏷️ Digite o código do cupom:")
+        bot.register_next_step_handler(msg, lambda m: processar_cupom_produto(m, user_id, servico))
+        return
+
     if call.data.startswith('comprar|') or call.data.split()[0] == 'comprar':
         if call.data.startswith('comprar|'):
             servico = resolve_service_callback_token(call.data.split('|', 1)[1])
@@ -11597,7 +11694,9 @@ def callback_query(call):
             )
             return
         _, valor, _, _, _, _ = resultado_peek
-        
+        _, desconto_prev = desconto_cupom_carrinho(call.message.chat.id, float(valor))
+        valor = float(valor) - desconto_prev
+
         if float(api.InfoUser.saldo(call.message.chat.id)) < float(valor):
             falta = float(valor) - float(api.InfoUser.saldo(call.message.chat.id))
             bot.answer_callback_query(

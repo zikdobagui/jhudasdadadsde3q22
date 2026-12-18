@@ -1035,28 +1035,53 @@ function mudar(p, d) {
 
 /* ---------- comprar agora (com confirmação) ---------- */
 function confirmarCompra(p) {
-  hap(); const [, nm] = partes(p.nome); let qtd = 1; const box = $('confBody');
+  hap(); const [, nm] = partes(p.nome); let qtd = 1, cupom = null, validando = false; const box = $('confBody');
   const linha = (rot, v, cls) => el('div', {class:'ln' + (cls ? ' ' + cls : '')}, el('span', {}, rot), v instanceof Node ? v : el('span', {}, v));
+  const bruto = () => Math.round(p.preco * qtd * 100) / 100;
+  const cupomVale = () => !!cupom && Math.abs(cupom.total - bruto()) < 0.001;
+  const inpCupom = el('input', {placeholder:'🏷️ Cupom de desconto', maxlength:'40', autocomplete:'off', autocapitalize:'characters',
+    style:'flex:1;min-width:0;padding:12px 14px;border-radius:13px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:14px;outline:0;text-transform:uppercase'});
+  const validarCupom = async (codigo, silencioso) => {
+    codigo = String(codigo || '').trim().toUpperCase();
+    if (!codigo) { if (!silencioso) toast('Digite o código do cupom.', 'err'); return; }
+    if (validando) return;
+    validando = true; pintar();
+    try { cupom = await chamar('/api/cupom', {codigo, itens: [{nome: p.nome, qtd: qtd}]}); if (!silencioso) { hap(); toast('Cupom aplicado: -' + brl(cupom.desconto), 'ok'); } }
+    catch (e) { cupom = null; toast(e.message, 'err'); }
+    validando = false; pintar();
+  };
+  inpCupom.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); validarCupom(inpCupom.value); } };
+  const mudarQtd = () => { hap(); if (cupom) { const c = cupom.codigo; cupom = null; validarCupom(c, true); } else pintar(); };
   const pintar = () => {
-    const total = Math.round(p.preco * qtd * 100) / 100, falta = total - saldo, ok = falta <= 0.001;
+    const desc = cupomVale() ? cupom.desconto : 0;
+    const total = Math.round((bruto() - desc) * 100) / 100, falta = total - saldo, ok = falta <= 0.001;
     const ok2 = el('button', {class:'btn' + (ok ? '' : ' or')}, ok ? '✅ Confirmar compra' : '💰 Adicionar saldo');
     ok2.onclick = async function () {
       if (!ok) { fecharTodos(); return abrirSaldo(Math.max(10, Math.ceil(falta))); }
       this.disabled = true; this.textContent = 'Processando...'; pedirNotificacao();
       try {
-        const r = await chamar('/api/comprar', {itens: [{nome: p.nome, qtd: qtd, preco: p.preco}]});
+        const r = await chamar('/api/comprar', Object.assign({itens: [{nome: p.nome, qtd: qtd, preco: p.preco}]}, cupomVale() ? {cupom: cupom.codigo} : {}));
         aplicar(r); fechar(); mostrarResultado(r); notificarCompra(r);
       } catch (e) { toast(e.message, 'err'); $('ovConf').classList.remove('on'); if (e.status === 409) carregar(); }
     };
     const cancel = el('button', {class:'btn ghost', onclick: () => { hap(); $('ovConf').classList.remove('on'); }}, 'Cancelar');
     const step = el('div', {class:'step', style:'min-width:116px'},
-      el('button', {onclick: () => { if (qtd > 1) { qtd--; hap(); pintar(); } }}, '−'), el('b', {}, String(qtd)),
-      el('button', {onclick: () => { if (qtd < p.estoque) { qtd++; hap(); pintar(); } else toast('Estoque máximo atingido.', 'err'); }}, '+'));
+      el('button', {onclick: () => { if (qtd > 1) { qtd--; mudarQtd(); } }}, '−'), el('b', {}, String(qtd)),
+      el('button', {onclick: () => { if (qtd < p.estoque) { qtd++; mudarQtd(); } else toast('Estoque máximo atingido.', 'err'); }}, '+'));
+    const caixaCupom = cupomVale()
+      ? el('div', {class:'ln'}, el('span', {}, '🏷️ Cupom ', el('b', {}, cupom.codigo), ' ',
+          el('button', {type:'button', style:'border:0;background:none;color:var(--mut);font-size:13px;text-decoration:underline;padding:0 4px',
+            onclick: () => { hap(); cupom = null; inpCupom.value = ''; pintar(); }}, 'remover')),
+          el('b', {style:'color:var(--gr)'}, '- ' + brl(cupom.desconto)))
+      : el('div', {style:'display:flex;gap:8px;margin:12px 0'}, inpCupom,
+          el('button', {class:'btn ghost', type:'button', style:'width:auto;padding:12px 16px',
+            onclick: () => validarCupom(inpCupom.value)}, validando ? '...' : 'Aplicar'));
     box.replaceChildren(
       el('h3', {}, '🛒 Confirmar compra'), el('div', {class:'sub'}, 'Você realmente deseja comprar este serviço?'),
       el('div', {class:'prod'}, foto(p, 'th', '24px'), el('div', {class:'tx'}, el('b', {}, nm), el('small', {}, p.categoria === 'global' ? 'Conta Global · Consulte a descrição' : (p.categoria === 'tela' ? 'Tela' : 'Conta') + ' · ' + p.duracao + ' dias')), step),
       p.categoria === 'global' ? el('p', {}, p.descricao || 'Confira a validade e as condições do produto antes de comprar.') : '',
       linha('Valor unitário', brl(p.preco)), linha('Quantidade', String(qtd)),
+      caixaCupom,
       linha('Seu saldo', brl(saldo)),
       linha('Saldo após a compra', el('span', {class: ok ? '' : 'neg'}, ok ? brl(saldo - total) : 'Faltam ' + brl(falta))),
       linha('Total a pagar', brl(total), 'tt'),
