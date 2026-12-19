@@ -2,6 +2,7 @@
 import io
 import json
 import re
+import random
 import traceback
 from pathlib import Path
 import sqlite3
@@ -13,6 +14,7 @@ import requests
 
 BASE_URL = 'https://api.nexget.com.br/api/v1'
 DB_PATH = 'database/nexget.db'
+PESSOAS_PATH = 'pessoas.json'
 PAGADOR_EXEMPLO = dict(
     debtor_name='Cliente Exemplo',
     debtor_document_number='71422400409',
@@ -93,6 +95,26 @@ def salvar_pagador(uid, texto):
         db.execute('INSERT OR REPLACE INTO payers VALUES (?,?)', (int(uid), json.dumps(data)))
 
 
+def _pagador_pessoas():
+    try:
+        with open(PESSOAS_PATH, encoding='utf-8-sig') as arquivo:
+            data = json.load(arquivo)
+    except (OSError, ValueError):
+        raise ValueError('Não foi possível ler os dados de pagador em pessoas.json.') from None
+    pessoas = data.get('pessoa', []) if isinstance(data, dict) else []
+    validas = []
+    for pessoa in pessoas if isinstance(pessoas, list) else []:
+        if not isinstance(pessoa, dict):
+            continue
+        nome = str(pessoa.get('nome') or '').strip()
+        cpf = re.sub(r'\D', '', str(pessoa.get('cpf') or ''))
+        if len(nome) >= 3 and len(cpf) == 11:
+            validas.append(dict(debtor_name=nome, debtor_document_number=cpf))
+    if not validas:
+        raise ValueError('Preencha nome e CPF de um pagador em pessoas.json para gerar o Pix NexGet.')
+    return random.choice(validas)
+
+
 def criar(valor, uid):
     try:
         return _criar(valor, uid)
@@ -110,10 +132,11 @@ def _criar(valor, uid):
         raise ValueError('Valor Pix inválido.')
     headers = _headers()
     payload = PAGADOR_EXEMPLO.copy()
+    payload.update(_pagador_pessoas())
     payload.update(amount=float(amount), method_pay='pix')
     headers['Idempotency-Key'] = str(uuid.uuid4())
     # Sem repetição automática de POST: uma resposta perdida pode representar cobrança criada.
-    privados = list(headers.values()) + [headers['Authorization'][7:]] + list(PAGADOR_EXEMPLO.values())
+    privados = list(headers.values()) + [headers['Authorization'][7:]] + list(payload.values())
     _log(f'Criando Pix: POST /pix/qrcodes; valor={amount}; referência={headers["Idempotency-Key"]}')
     r = requests.post(BASE_URL + '/pix/qrcodes', headers=headers, json=payload, timeout=30)
     _log(f'Criação: HTTP {r.status_code}; diagnóstico=' + _resumo_resposta(r, privados), privados)

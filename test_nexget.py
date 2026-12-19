@@ -11,9 +11,13 @@ class NexGetTests(unittest.TestCase):
         self.db.start()
         self.cfg = patch.object(nexget, 'config', return_value={'authorization':'test-auth','api_secret':'test-secret'})
         self.cfg.start()
+        self.pessoas = Path(self.tmp.name) / 'pessoas.json'
+        self.pessoas.write_text('{"pessoa": [{"nome": "Pessoa Arquivo Teste", "cpf": "123.456.789-01"}]}', encoding='utf-8')
+        self.pessoas_patch = patch.object(nexget, 'PESSOAS_PATH', str(self.pessoas))
+        self.pessoas_patch.start()
         nexget.salvar_pagador(123, 'Cliente Teste | 12345678901 | cliente@example.com | 11999999999')
     def tearDown(self):
-        self.cfg.stop(); self.db.stop(); self.tmp.cleanup()
+        self.pessoas_patch.stop(); self.cfg.stop(); self.db.stop(); self.tmp.cleanup()
     def response(self, transaction):
         return Mock(json=Mock(return_value={'status':'success','transaction':transaction}))
     def create(self):
@@ -46,15 +50,23 @@ class NexGetTests(unittest.TestCase):
     def test_invalid_amount(self):
         for value in ('NaN','Infinity',0,-1,'1.001'):
             with self.assertRaises(ValueError): nexget.criar(value,123)
-    def test_example_payer_without_registration(self):
+    def test_file_payer_without_registration(self):
         with patch.object(nexget.requests, 'post', return_value=self.response({'id':'tx_example','amount':'10.00','qrcode':'000201test'})) as post:
             nexget.criar(10,999)
             payload = post.call_args.kwargs['json']
-            for key, value in nexget.PAGADOR_EXEMPLO.items():
-                self.assertEqual(payload[key], value)
+            self.assertEqual(payload['debtor_name'], 'Pessoa Arquivo Teste')
+            self.assertEqual(payload['debtor_document_number'], '12345678901')
+    def test_invalid_payer_file_prevents_request(self):
+        for content in ('{}', '{"pessoa": []}', '{"pessoa": [{"nome": "Teste", "cpf": "123"}]}', 'invalid'):
+            self.pessoas.write_text(content, encoding='utf-8')
+            with patch.object(nexget.requests, 'post') as post:
+                with self.assertRaises(ValueError):
+                    nexget.criar(10, 123)
+                post.assert_not_called()
+
     def test_http_error_logged_without_sensitive_data(self):
         response = Mock(status_code=422)
-        response.json.return_value = {'message': 'Documento invalido', 'errors': {'document': nexget.PAGADOR_EXEMPLO['debtor_document_number'], 'secret': 'test-secret'}, 'transaction': {'qrcode': 'QR_PRIVADO'}}
+        response.json.return_value = {'message': 'Documento invalido', 'errors': {'document': '12345678901', 'name': 'Pessoa Arquivo Teste', 'secret': 'test-secret'}, 'transaction': {'qrcode': 'QR_PRIVADO'}}
         response.raise_for_status.side_effect = nexget.requests.HTTPError(response=response)
         with patch.object(nexget.requests, 'post', return_value=response), patch('builtins.print') as output:
             with self.assertRaises(nexget.requests.HTTPError):
@@ -62,7 +74,7 @@ class NexGetTests(unittest.TestCase):
         logs = ' '.join(str(call) for call in output.call_args_list)
         self.assertIn('HTTP 422', logs)
         self.assertIn('Documento invalido', logs)
-        for private in ('test-secret', 'test-auth', 'QR_PRIVADO', nexget.PAGADOR_EXEMPLO['debtor_document_number']):
+        for private in ('test-secret', 'test-auth', 'QR_PRIVADO', '12345678901', 'Pessoa Arquivo Teste'):
             self.assertNotIn(private, logs)
 
     def test_timeout_not_retried(self):
