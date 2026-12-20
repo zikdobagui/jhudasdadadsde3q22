@@ -9302,7 +9302,8 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
                 f"â€¢ Pagamento ID: `{id_pag}`\n\n"
                 f"Prazo de verificacao encerrado ({timeout // 60} minutos)."
             )
-            bot.send_message(chat_id=admin_id, text=aviso, parse_mode='Markdown')
+            # Sem aviso ao ADM: um aviso por Pix não pago lotava o chat do dono.
+            print(aviso)
             break
 
         try:
@@ -9448,7 +9449,8 @@ def verificar_pagamento(chat_id: int, id_pag: str, valor: float, message_id: int
                 f"â€¢ Valor gerado: `R${valor:.2f}`\n"
                 f"â€¢ Pagamento ID: `{id_pag}`"
             )
-            bot.send_message(chat_id=admin_id, text=aviso, parse_mode='Markdown')
+            # Sem aviso ao ADM: um aviso por Pix não pago lotava o chat do dono.
+            print(aviso)
             break
         time.sleep(15 if is_virtualpay or is_nexget else 5)
 
