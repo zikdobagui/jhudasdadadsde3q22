@@ -875,12 +875,20 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
 
         <!-- SAC -->
         <div class="pane" data-pane="sac">
-          <div class="phead"><div><div class="eyebrow">Atendimento</div><h1>💬 SAC</h1><p>Sugestões e reclamações que os clientes mandam pelo botão “💬 SAC” ou pelo comando /sac. Responda por aqui: o bot entrega a resposta ao cliente.</p></div><div class="evbar" data-evbar></div></div>
+          <div class="phead"><div><div class="eyebrow">Atendimento</div><h1>💬 SAC</h1><p>Tickets, sugestões e reclamações que os clientes mandam pelo botão “SAC” do /start ou pelo comando /sac. Responda por aqui: o bot entrega a resposta ao cliente.</p></div><div class="evbar" data-evbar></div></div>
           <div data-evoffline class="callout warn hide" style="margin:0 0 18px"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><div><b>Seu bot está offline.</b> As respostas ficam na fila e são entregues quando ele voltar. Os dados abaixo podem estar desatualizados.</div></div>
           <div data-evpend></div>
           <div data-evempty class="empty hide"></div>
           <div data-evbody class="hide">
             <div id="evSacKpis" class="kpis" style="margin-bottom:18px"></div>
+            <form id="evSacTempos" class="card" style="margin-bottom:18px">
+              <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><h2>Tempo de resposta</h2></div><p>O cliente vê esses tempos ao abrir o SAC. Deixe em branco para não mostrar.</p></div></div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:14px 0">
+                <div><label for="evSacTDir">💬 Suporte direto</label><input id="evSacTDir" maxlength="60" placeholder="Ex.: até 10 minutos" autocomplete="off"></div>
+                <div><label for="evSacTTic">🎫 Ticket</label><input id="evSacTTic" maxlength="60" placeholder="Ex.: até 24 horas" autocomplete="off"></div>
+              </div>
+              <button type="submit" id="evSacTSave" class="btn primary">Salvar tempos</button>
+            </form>
             <div class="card">
               <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg><h2>Mensagens dos clientes</h2></div><p>Cada mensagem tem um protocolo. Os admins também são avisados no Telegram.</p></div><label class="toggle"><input type="checkbox" id="evSacOn"><span></span><b id="evSacOnText">SAC desligado</b></label></div>
               <div class="filters">
@@ -891,7 +899,7 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
                   <label><input type="radio" name="evSacFiltro" value="todos"><span>Todos</span></label>
                 </div>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;flex:1;justify-content:flex-end;min-width:0">
-                  <label for="evSacTipo" class="sr">Tipo</label><select id="evSacTipo" style="width:auto;min-width:160px"><option value="">Todos os tipos</option><option value="sugestao">💡 Sugestões</option><option value="reclamacao">⚠️ Reclamações</option></select>
+                  <label for="evSacTipo" class="sr">Tipo</label><select id="evSacTipo" style="width:auto;min-width:160px"><option value="">Todos os tipos</option><option value="ticket">🎫 Tickets</option><option value="sugestao">💡 Sugestões</option><option value="reclamacao">⚠️ Reclamações</option></select>
                   <form class="search" role="search" onsubmit="return false"><svg class="i sm" aria-hidden="true"><use href="#i-search"/></svg><label for="evSacBusca" class="sr">Buscar no SAC</label><input id="evSacBusca" type="search" placeholder="Buscar por cliente, protocolo ou texto" autocomplete="off"></form>
                 </div>
               </div>
@@ -1571,7 +1579,7 @@ async function loadComandos(){
 $('cmdReload').onclick=loadComandos;
 
 /* ---------- eventos: Natal, caixa surpresa e SAC (comando 'evento' + retrato do bot) ---------- */
-const ev={data:null,ts:null,online:false,comandos:[],pend:{},known:{},loaded:false,loading:false,err:'',timer:null,dirty:{natal:false,caixa:false,promo:false},limite:{natal:30,sac:30}};
+const ev={data:null,ts:null,online:false,comandos:[],pend:{},known:{},loaded:false,loading:false,err:'',timer:null,dirty:{natal:false,caixa:false,promo:false,sac:false},limite:{natal:30,sac:30}};
 const NATAL_PADRAO='🎄 <b>O Natal chegou!</b>\n\nEste ano o Papai Noel passa por aqui também. 🎅\nToque no botão abaixo e conte o que você gostaria de ganhar: vamos escolher alguns pedidos para realizar! 🎁\n\n✨ Boas festas e obrigado por estar com a gente!';
 const PREMIO={saldo:['💰','Saldo'],gift:['🎟️','Gift card'],cupom:['🏷️','Cupom'],desconto:['💸','Desconto'],produto:['📦','Produto']};
 const ABERTO=s=>s==='pendente'||s==='enviado';
@@ -1928,18 +1936,19 @@ $('evCaixaForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=
 function renderSac(){
   const s=ev.data.sac||{},ct=s.contagem||{},cf=ev.data.config||{};
   const on=setToggle('evSacOn',cf.sac_ativo,'cfg:sac_ativo');$('evSacOnText').textContent=on?'SAC ligado':'SAC desligado';
-  const itens=s.itens||[],sug=itens.filter(x=>x.tipo==='sugestao').length,rec=itens.filter(x=>x.tipo==='reclamacao').length;
-  $('evSacKpis').innerHTML=kpiHtml([{l:'Em aberto',v:int(ct.aberto||0),e:'📬',a:true,s:'Aguardando resposta'},{l:'Respondidos',v:int(ct.respondido||0),e:'✅'},{l:'Arquivados',v:int(ct.arquivado||0),e:'🗂️'},{l:'Sugestões / reclamações',v:int(sug)+' / '+int(rec),e:'💡',s:'Nas últimas '+plural(itens.length,'mensagem','mensagens')}]);
+  if(!ev.dirty.sac&&!$('evSacTempos').contains(document.activeElement)){$('evSacTDir').value=cf.sac_tempo_direto||'';$('evSacTTic').value=cf.sac_tempo_ticket||'';}
+  const itens=s.itens||[],sug=itens.filter(x=>x.tipo==='sugestao').length,rec=itens.filter(x=>x.tipo==='reclamacao').length,ate=itens.filter(x=>x.tipo==='ticket').length;
+  $('evSacKpis').innerHTML=kpiHtml([{l:'Em aberto',v:int(ct.aberto||0),e:'📬',a:true,s:'Aguardando resposta'},{l:'Respondidos',v:int(ct.respondido||0),e:'✅'},{l:'Arquivados',v:int(ct.arquivado||0),e:'🗂️'},{l:'Tickets / sugest. / reclam.',v:int(ate)+' / '+int(sug)+' / '+int(rec),e:'🎫',s:'Nas últimas '+plural(itens.length,'mensagem','mensagens')}]);
   $('evScAb').textContent=int(ct.aberto||0);$('evScResp').textContent=int(ct.respondido||0);$('evScArq').textContent=int(ct.arquivado||0);
   const filtro=document.querySelector('input[name=evSacFiltro]:checked').value,tipo=$('evSacTipo').value;
   let list=itens.filter(x=>(filtro==='todos'||x.status===filtro)&&(!tipo||x.tipo===tipo));
   list=filtrar(list,$('evSacBusca').value.trim(),['nome','username','user_id','texto','id','resposta']);
-  if(!list.length){$('evSacList').innerHTML=`<div class="empty" style="padding:28px 16px"><div class="emicon">💬</div><h2>${filtro==='aberto'&&!tipo&&!$('evSacBusca').value.trim()?'Tudo respondido':'Nada encontrado'}</h2><p>${on?'Sugestões e reclamações novas aparecem aqui.':'O SAC está desligado: os clientes não veem o botão “💬 SAC”. Ligue acima.'}</p></div>`;return;}
+  if(!list.length){$('evSacList').innerHTML=`<div class="empty" style="padding:28px 16px"><div class="emicon">💬</div><h2>${filtro==='aberto'&&!tipo&&!$('evSacBusca').value.trim()?'Tudo respondido':'Nada encontrado'}</h2><p>${on?'Tickets, sugestões e reclamações novas aparecem aqui.':'O SAC está desligado: o /start mostra só o botão de suporte. Ligue acima.'}</p></div>`;return;}
   const total=list.length;list=list.slice(0,ev.limite.sac);
   const ST={aberto:['warn','Aberto'],respondido:['ok','Respondido'],arquivado:['','Arquivado']};
   $('evSacList').innerHTML=list.map(x=>{
-    const st=ST[x.status]||['',x.status||'—'],pend=evPendKey('sac:'+x.id),rc=x.tipo==='reclamacao';
-    return `<div class="evitem${pend?' pend':''}"><div class="evtop">${whoHtml(x)}<div class="evtags"><span class="badge nodot ${rc?'bad':'info'}">${rc?'⚠️ Reclamação':'💡 Sugestão'}</span><span class="badge ${st[0]}">${esc(st[1])}</span></div></div>
+    const st=ST[x.status]||['',x.status||'—'],pend=evPendKey('sac:'+x.id),tp=SAC_TIPO[x.tipo]||SAC_TIPO.sugestao;
+    return `<div class="evitem${pend?' pend':''}"><div class="evtop">${whoHtml(x)}<div class="evtags"><span class="badge nodot ${tp[0]}">${tp[1]}</span><span class="badge ${st[0]}">${esc(st[1])}</span></div></div>
 <small style="display:block;color:var(--t3);margin-top:8px">Protocolo <b style="color:var(--t2)">#${esc(x.id)}</b> · ${esc(fmtDate(x.criado_em))}</small>
 <div class="evtxt">${esc(x.texto||'')}</div>${x.resposta?`<div class="evresp"><b>Sua resposta${x.respondido_em?' ('+esc(rel(x.respondido_em))+')':''}:</b> ${esc(x.resposta)}</div>`:''}
 <div class="evacts">${pend?'<span class="badge info"><span class="spin" style="width:11px;height:11px;border-width:2px"></span>Aguardando o bot…</span>':`<button type="button" class="btn sm${x.status==='aberto'?' primary':''}" data-sac="responder" data-id="${esc(x.id)}">${ico('reply')}${x.resposta?'Responder de novo':'Responder'}</button>`+(x.status==='arquivado'?`<button type="button" class="btn sm" data-sac="reabrir" data-id="${esc(x.id)}">${ico('refresh')}Reabrir</button>`:`<button type="button" class="btn sm ghost" data-sac="arquivar" data-id="${esc(x.id)}">${ico('archive')}Arquivar</button>`)}</div></div>`;
@@ -1951,7 +1960,7 @@ $('evSacList').addEventListener('click',async e=>{
   const nome=x.nome||('ID '+x.user_id),idv=uidVal(x.id);
   try{
     if(b.dataset.sac==='responder'){
-      const v=await ask({title:'Responder '+nome,text:(x.tipo==='reclamacao'?'⚠️ Reclamação':'💡 Sugestão')+' #'+x.id+': “'+String(x.texto||'').slice(0,220)+(String(x.texto||'').length>220?'…':'')+'”',icon:'reply',ok:'Enviar resposta',
+      const v=await ask({title:'Responder '+nome,text:(SAC_TIPO[x.tipo]||SAC_TIPO.sugestao)[1]+' #'+x.id+': “'+String(x.texto||'').slice(0,220)+(String(x.texto||'').length>220?'…':'')+'”',icon:'reply',ok:'Enviar resposta',
         body:'<label for="dlgResp">Sua resposta</label><textarea id="dlgResp" name="mensagem" rows="5" maxlength="2000" placeholder="Olá! Obrigado pelo contato…"></textarea><p class="help">O bot manda essa resposta para o cliente no Telegram, com o número do protocolo.</p>',
         validate:v=>{const t=String(v.mensagem||'').trim();return !t?'Escreva a resposta.':t.length>2000?'A resposta passou de 2.000 caracteres.':'';}});
       if(!v)return;
@@ -1962,8 +1971,11 @@ $('evSacList').addEventListener('click',async e=>{
     }
   }catch(err){message(err.message,true);}
 });
-$('evSacOn').addEventListener('change',async()=>{const el=$('evSacOn'),v=el.checked;$('evSacOnText').textContent=v?'SAC ligado':'SAC desligado';try{await sendEvento('config',{sac_ativo:v},{key:'cfg:sac_ativo',label:v?'Ligar o SAC':'Desligar o SAC',ok:()=>v?'SAC ligado: o botão “💬 SAC” aparece no bot.':'SAC desligado.'});}catch(e){el.checked=!v;message(e.message,true);}renderEventos();});
+$('evSacOn').addEventListener('change',async()=>{const el=$('evSacOn'),v=el.checked;$('evSacOnText').textContent=v?'SAC ligado':'SAC desligado';try{await sendEvento('config',{sac_ativo:v},{key:'cfg:sac_ativo',label:v?'Ligar o SAC':'Desligar o SAC',ok:()=>v?'SAC ligado: o botão “SAC” aparece no /start.':'SAC desligado.'});}catch(e){el.checked=!v;message(e.message,true);}renderEventos();});
 document.querySelectorAll('input[name=evSacFiltro]').forEach(r=>r.onchange=()=>{ev.limite.sac=30;renderEventos();});
+const SAC_TIPO={ticket:['ok','🎫 Ticket'],sugestao:['info','💡 Sugestão'],reclamacao:['bad','⚠️ Reclamação']};
+['evSacTDir','evSacTTic'].forEach(id=>$(id).addEventListener('input',()=>{ev.dirty.sac=true;}));
+$('evSacTempos').onsubmit=async e=>{e.preventDefault();const b=$('evSacTSave');b.disabled=true;try{await sendEvento('config',{sac_tempo_direto:$('evSacTDir').value.trim(),sac_tempo_ticket:$('evSacTTic').value.trim()},{key:'cfg:sac_tempo',label:'Salvar tempos do SAC',ok:()=>{ev.dirty.sac=false;return 'Tempos de resposta salvos.';}});}catch(err){message(err.message,true);}finally{b.disabled=false;}};
 $('evSacTipo').onchange=()=>{ev.limite.sac=30;renderEventos();};
 $('evSacBusca').addEventListener('input',()=>{ev.limite.sac=30;renderEventos();});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-mais]');if(!b)return;ev.limite[b.dataset.mais]+=30;renderEventos();});

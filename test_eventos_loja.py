@@ -401,6 +401,43 @@ class EventosLojaTests(unittest.TestCase):
         bot.process_new_messages.assert_called_once_with([cmd])
         self.assertEqual(ev.estado()['sac']['contagem']['aberto'], 1)
 
+    def test_menu_sac_suporte_direto_ticket_e_tempos(self):
+        link = Mock(return_value='https://t.me/suporte')
+        self.api.CredentialsChange = N(SuporteInfo=N(link_suporte=link))
+        ev.acao('config', {'sac_tempo_direto': ' até 10  minutos ', 'sac_tempo_ticket': 'até <24h'})
+        bot = Mock()
+        h = ev.instalar_handlers(bot)
+
+        def menu():
+            h['callback'](self.callback('ev_sac', uid=4))
+            args = bot.send_message.call_args
+            return args.args[1], [b for linha in args.kwargs['reply_markup'].keyboard for b in linha]
+
+        texto, botoes = menu()
+        self.assertIn('Tempo de resposta: <b>até 10 minutos</b>', texto)
+        self.assertIn('Tempo de resposta: <b>até &lt;24h</b>', texto)
+        self.assertEqual((botoes[0].url, botoes[0].callback_data), ('https://t.me/suporte', None))
+        self.assertEqual([b.callback_data for b in botoes[1:]],
+                         ['ev_sac:ticket', 'ev_sac:sugestao', 'ev_sac:reclamacao', 'ev_cancelar'])
+        # sem link válido some só o suporte direto; tempo vazio não aparece
+        ev.acao('config', {'sac_tempo_ticket': ''})
+        for ruim in ('', 'None', 'suporte'):
+            link.return_value = ruim
+            texto, botoes = menu()
+            self.assertNotIn('Suporte direto', texto)
+            self.assertNotIn('Tempo de resposta', texto)
+            self.assertEqual(botoes[0].callback_data, 'ev_sac:ticket')
+        link.return_value = 't.me/x'
+        self.assertEqual(ev.link_suporte_direto(), 'https://t.me/x')
+        with self.assertRaises(ev.ErroEvento):
+            ev.acao('config', {'sac_tempo_direto': 'x' * 61})
+        # ticket completo
+        h['callback'](self.callback('ev_sac:ticket', uid=4))
+        h['receber_sac'](N(text='Tem garantia?', chat=N(id=4, type='private'), from_user=usuario(4)), 'ticket')
+        self.assertIn('Recebemos sua mensagem', bot.send_message.call_args.args[1])
+        self.assertEqual(ev.estado()['sac']['itens'][0]['tipo'], 'ticket')
+        self.assertIn('Ticket', self.textos_para(999)[-1])
+
     def test_handler_pedido_natal(self):
         bot = Mock()
         h = ev.instalar_handlers(bot)

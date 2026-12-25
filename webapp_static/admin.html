@@ -158,7 +158,7 @@ textarea.txn{font-family:inherit;font-size:14px;line-height:1.45;min-height:110p
 .sbar input{flex:1 1 220px;max-width:360px}
 .pd{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
 .pd:last-child{margin-bottom:0}
-.pd.rcl{box-shadow:inset 3px 0 0 var(--rd)}.pd.sug{box-shadow:inset 3px 0 0 var(--bl)}
+.pd.rcl{box-shadow:inset 3px 0 0 var(--rd)}.pd.sug{box-shadow:inset 3px 0 0 var(--bl)}.pd.tkt{box-shadow:inset 3px 0 0 var(--gr)}
 .pd .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 .pd .hd .tg{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .who{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
@@ -1357,14 +1357,16 @@ VIEWS.natal = async () => {
 
 /* ---------- 💬 SAC ---------- */
 let sacF = 'aberto', sacQ = '';
+const SAC_TIPO = {ticket: ['gr', 'tkt', '🎫 Ticket'], sugestao: ['bl', 'sug', '💡 Sugestão'], reclamacao: ['rd', 'rcl', '⚠️ Reclamação']};
 function sacResponder(s) {
   const msg = el('textarea', {class: 'txn', maxlength: 2000, placeholder: 'Escreva a resposta que o bot vai enviar ao cliente…'}), cnt = el('div', {class: 'cnt'}, '0/2000');
   msg.oninput = () => { cnt.textContent = `${msg.value.length}/2000`; };
   const b = el('button', {class: 'btn pr', style: 'width:100%;margin-top:10px'}, '📨 Enviar resposta');
   b.onclick = () => { const m = msg.value.trim(); if (!m) return toast('Escreva a resposta.', 'err');
     acao(b, async () => { await evAcao('sac_responder', {id: s.id, mensagem: m}); fechar(); evAtualizar(); }, '✅ Resposta enviada ao cliente.'); };
-  abrir(`↩ Responder protocolo ${sacProt(s)}`, el('div', {class: 'pd ' + (s.tipo === 'reclamacao' ? 'rcl' : 'sug'), style: 'margin-bottom:14px'},
-    el('div', {class: 'hd'}, evCliente(s, false), el('span', {class: 'tag ' + (s.tipo === 'reclamacao' ? 'rd' : 'bl')}, s.tipo === 'reclamacao' ? '⚠️ Reclamação' : '💡 Sugestão')),
+  const tp = SAC_TIPO[s.tipo] || SAC_TIPO.sugestao;
+  abrir(`↩ Responder protocolo ${sacProt(s)}`, el('div', {class: 'pd ' + tp[1], style: 'margin-bottom:14px'},
+    el('div', {class: 'hd'}, evCliente(s, false), el('span', {class: 'tag ' + tp[0]}, tp[2])),
     el('div', {class: 'tx', style: 'margin-bottom:0'}, s.texto || '')), campo('Sua resposta', msg), cnt, b);
   setTimeout(() => msg.focus(), 50);
 }
@@ -1373,15 +1375,18 @@ VIEWS.sac = async () => {
   $('acts').replaceChildren(el('button', {class: 'btn sm', onclick: () => evAtualizar()}, '↻ Atualizar'));
   const stats = el('div', {class: 'grid g4'}), chips = el('div', {class: 'chips'}), lista = el('div');
   const busca = el('input', {placeholder: 'Buscar nome, @usuário, ID, protocolo ou texto…', value: sacQ});
-  const sw = linhaSw('SAC ativo no bot', 'Mostra o botão “💬 SAC” no menu e libera o comando /sac para sugestões e reclamações.', !!(e0.config || {}).sac_ativo,
+  const sw = linhaSw('SAC ativo no bot', 'Liga o botão “SAC” no /start (com suporte direto e ticket) e o comando /sac. Desligado, o /start mostra só o botão de suporte.', !!(e0.config || {}).sac_ativo,
     async on => { await evAcao('config', {sac_ativo: on}); toast(on ? '💬 SAC ligado' : 'SAC desligado', 'ok'); });
-  sw.style.marginBottom = '0';
+  const cfT = e0.config || {}, tDir = el('input', {maxlength: 60, placeholder: 'Ex.: até 10 minutos', value: cfT.sac_tempo_direto || ''}),
+    tTic = el('input', {maxlength: 60, placeholder: 'Ex.: até 24 horas', value: cfT.sac_tempo_ticket || ''});
+  const bT = el('button', {class: 'btn pr', style: 'width:100%'}, 'Salvar tempos');
+  bT.onclick = () => acao(bT, async () => { await evAcao('config', {sac_tempo_direto: tDir.value.trim(), sac_tempo_ticket: tTic.value.trim()}); }, '⏱ Tempos salvos.');
   const item = s => {
-    const rec = s.tipo === 'reclamacao', st = {aberto: ['or', '● Aberto'], respondido: ['gr', '✓ Respondido'], arquivado: ['', 'Arquivado']}[s.status] || ['', s.status];
+    const tp = SAC_TIPO[s.tipo] || SAC_TIPO.sugestao, st = {aberto: ['or', '● Aberto'], respondido: ['gr', '✓ Respondido'], arquivado: ['', 'Arquivado']}[s.status] || ['', s.status];
     const arq = el('button', {class: 'btn sm'}, s.status === 'arquivado' ? '↺ Reabrir' : '🗄️ Arquivar');
     arq.onclick = () => acao(arq, async () => { await evAcao('sac_status', {id: s.id, status: s.status === 'arquivado' ? 'aberto' : 'arquivado'}); evAtualizar(); }, s.status === 'arquivado' ? 'Reaberto.' : 'Arquivado.');
-    return el('div', {class: 'pd ' + (rec ? 'rcl' : 'sug')},
-      el('div', {class: 'hd'}, el('div', {class: 'tg'}, el('span', {class: 'tag ' + (rec ? 'rd' : 'bl')}, rec ? '⚠️ Reclamação' : '💡 Sugestão'), el('span', {class: 'tag ' + st[0]}, st[1])),
+    return el('div', {class: 'pd ' + tp[1]},
+      el('div', {class: 'hd'}, el('div', {class: 'tg'}, el('span', {class: 'tag ' + tp[0]}, tp[2]), el('span', {class: 'tag ' + st[0]}, st[1])),
         el('span', {class: 'mut', style: 'font-size:12.5px'}, `Protocolo ${sacProt(s)}`)),
       el('div', {style: 'margin-top:8px'}, evCliente(s)), el('div', {class: 'tx'}, s.texto || ''),
       s.resposta ? el('div', {class: 'rs'}, el('small', {}, 'Resposta enviada' + (s.respondido_em ? ' · ' + fts(s.respondido_em) : '')), s.resposta) : '',
@@ -1398,13 +1403,14 @@ VIEWS.sac = async () => {
   busca.oninput = () => { sacQ = busca.value; pintarLista(); };
   evIniciar(e => {
     const sac = e.sac || {}, c = sac.contagem || {}, it = sac.itens || [];
-    const nr = it.filter(s => s.tipo === 'reclamacao').length;
+    const nr = it.filter(s => s.tipo === 'reclamacao').length, na = it.filter(s => s.tipo === 'ticket').length;
     stats.replaceChildren(stat('Abertos', c.aberto || 0, 'aguardando resposta', 'or'), stat('Respondidos', c.respondido || 0, 'resposta enviada', 'gr'),
-      stat('Arquivados', c.arquivado || 0, 'fora da fila'), stat('Recebidos', (c.aberto || 0) + (c.respondido || 0) + (c.arquivado || 0), `💡 ${it.length - nr} sugestões · ⚠️ ${nr} reclamações`));
+      stat('Arquivados', c.arquivado || 0, 'fora da fila'), stat('Recebidos', (c.aberto || 0) + (c.respondido || 0) + (c.arquivado || 0), `🎫 ${na} tickets · 💡 ${it.length - nr - na} sugestões · ⚠️ ${nr} reclamações`));
     pintarLista();
   });
-  $('main').replaceChildren(stats, el('div', {class: 'card', style: 'margin-top:12px'}, sw),
-    el('div', {class: 'card', style: 'margin-top:12px'}, el('h3', {}, '💬 Sugestões e reclamações'), el('div', {class: 'sbar'}, chips, busca), lista));
+  $('main').replaceChildren(stats, el('div', {class: 'card', style: 'margin-top:12px'}, sw, el('div', {class: 'grid g2'}, campo('⏱ Tempo do suporte direto', tDir), campo('⏱ Tempo do ticket', tTic)),
+      el('div', {class: 'mut', style: 'font-size:12.5px;margin:0 0 10px'}, 'O cliente vê esses tempos ao abrir o SAC. Deixe em branco para não mostrar.'), bT),
+    el('div', {class: 'card', style: 'margin-top:12px'}, el('h3', {}, '💬 Tickets, sugestões e reclamações'), el('div', {class: 'sbar'}, chips, busca), lista));
 };
 
 iniciar();

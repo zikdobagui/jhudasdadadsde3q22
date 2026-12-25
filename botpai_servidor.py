@@ -1489,6 +1489,8 @@ def _resumo_evento(dados):
                 partes.append(f'{nome} {"ligado" if d[campo] else "desligado"}')
         if 'natal_texto' in d or 'caixa_texto' in d:
             partes.append('textos atualizados')
+        if 'sac_tempo_direto' in d or 'sac_tempo_ticket' in d:
+            partes.append('tempos de resposta do SAC')
         return 'Eventos: ' + (', '.join(partes) if partes else 'configurações')
     if acao == 'natal_anunciar':
         return 'Natal: anúncio para todos os clientes'
@@ -1970,7 +1972,8 @@ _EVENTO_PERM = {'natal_anunciar': 'natal', 'natal_responder': 'natal', 'natal_re
                 'cupom_criar': 'natal', 'cupom_desativar': 'natal',   # o card de cupons fica na aba Natal
                 'sac_responder': 'sac', 'sac_status': 'sac', 'promocoes_salvar': 'promo'}
 _EVENTO_CONFIG_PERM = {'natal_ativo': 'natal', 'natal_botao_menu': 'natal', 'natal_texto': 'natal',
-                       'caixa_texto': 'natal', 'sac_ativo': 'sac'}
+                       'caixa_texto': 'natal', 'sac_ativo': 'sac',
+                       'sac_tempo_direto': 'sac', 'sac_tempo_ticket': 'sac'}
 _EDITAR_TOPO_PERM = {'nome_loja': 'store'}   # token, dono_id, hospedagem e estoque_modo: só o dono
 _EDITAR_CONFIG_PERM = {'suporte': 'store', 'imagem_url': 'store', 'markup_percentual': 'store',
                        'boas_vindas_ativo': 'welcome', 'boas_vindas_texto': 'welcome',

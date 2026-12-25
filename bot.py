@@ -6426,11 +6426,21 @@ def miniapp_url_for_user(user_id=None):
     return f'{base}{separator}{query}'
 
 
+def botao_suporte_menu():
+    """SAC no /start (suporte direto e ticket ficam dentro dele). SAC desligado: suporte direto."""
+    try:
+        if eventos_loja.sac_ativo():
+            return set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('menu_sac', 'SAC'), callback_data='ev_sac'), 'suporte')
+    except Exception as error:
+        print(f'[EVENTOS] Falha ao montar botao do SAC: {error}', flush=True)
+    return set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('menu_suporte', 'SUPORTE'), url=api.CredentialsChange.SuporteInfo.link_suporte()), 'suporte')
+
+
 def gerar_menu_principal(user_id=None):
     bt_comprar = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('catalogo', 'VER CATÃLOGO'), callback_data='servicos'), 'catalogo')
     bt_addsaldo = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('recarga_pix', 'RECARGA / PIX'), callback_data='addsaldo'), 'pix')
     bt_perfil = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('menu_perfil', 'MEU PERFIL'), callback_data='perfil'), 'perfil')
-    bt_suporte = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('menu_suporte', 'SUPORTE'), url=api.CredentialsChange.SuporteInfo.link_suporte()), 'suporte')
+    bt_suporte = botao_suporte_menu()
     bt_carrinho = set_menu_premium_icon(InlineKeyboardButton(botao_personalizado('carrinho', 'CARRINHO'), callback_data='ver_carrinho'), 'carrinho')
     texto_mais = botao_personalizado('mais_opcoes', 'MAIS OPÇÕES').lstrip('➕ ').strip() or 'MAIS OPÇÕES'
     bt_mais = set_menu_premium_icon(InlineKeyboardButton(texto_mais, callback_data='menu_mais_opcoes'), 'mais')
@@ -6470,11 +6480,6 @@ def gerar_menu_mais_opcoes(user_id=None):
         markup.row(bt_codigo, InlineKeyboardButton('🎰 ROLETA', callback_data='roleta_sorte'))
     else:
         markup.row(bt_codigo)
-    try:
-        if eventos_loja.sac_ativo():
-            markup.row(InlineKeyboardButton('💬 SAC', callback_data='ev_sac'))
-    except Exception as error:
-        print(f'[EVENTOS] Falha ao montar botao do SAC: {error}', flush=True)
     markup.row(bt_voltar)
     return markup
 

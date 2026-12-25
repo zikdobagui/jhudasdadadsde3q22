@@ -37,8 +37,9 @@ LIM_DESEJO = 300
 LIM_SAC = 1000
 LIM_MENSAGEM = 2000
 LIM_TITULO = 60
+LIM_TEMPO_SAC = 60
 TIPOS = ('saldo', 'gift', 'cupom', 'desconto', 'produto')
-TIPOS_SAC = {'sugestao': '💡 Sugestão', 'reclamacao': '⚠️ Reclamação'}
+TIPOS_SAC = {'ticket': '🎫 Ticket', 'sugestao': '💡 Sugestão', 'reclamacao': '⚠️ Reclamação'}
 
 TEXTO_NATAL_PADRAO = (
     '🎄 <b>O Natal chegou na loja!</b> 🎅\n\n'
@@ -57,6 +58,9 @@ CONFIG_PADRAO = {
     'natal_botao_menu': True,
     'caixa_texto': TEXTO_CAIXA_PADRAO,
     'sac_ativo': True,
+    # Tempo de resposta mostrado ao cliente em cada opção do SAC (editável no painel; vazio = não mostra).
+    'sac_tempo_direto': 'conforme a disponibilidade do atendente',
+    'sac_tempo_ticket': 'por ordem de chegada',
 }
 
 _lock = threading.RLock()
@@ -338,11 +342,23 @@ def sac_ativo():
 
 
 # ------------------------------------------------------------------ envio pelo bot
+def link_suporte_direto():
+    """Link do suporte da loja (Telegram/WhatsApp), ou '' se não houver um link que abra em botão."""
+    try:
+        link = str(_ctx['api'].CredentialsChange.SuporteInfo.link_suporte() or '').strip()
+    except Exception:
+        return ''
+    if re.match(r'(www\.)?(t\.me|wa\.me|telegram\.me)/', link, re.I):
+        link = 'https://' + link
+    return link if re.match(r'(https?|tg)://\S+$', link, re.I) else ''
+
+
 def _markup(linhas):
     from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
     m = InlineKeyboardMarkup()
     for linha in linhas:
-        m.row(*[InlineKeyboardButton(t, callback_data=d) for t, d in linha])
+        m.row(*[InlineKeyboardButton(t, url=d) if '://' in d else InlineKeyboardButton(t, callback_data=d)
+                for t, d in linha])
     return m
 
 
@@ -708,7 +724,7 @@ def protocolo(sid):
 
 
 def registrar_sac(user, tipo, texto):
-    """Registra uma sugestão/reclamação. Devolve o protocolo (ex.: '#000012')."""
+    """Registra um ticket, sugestão ou reclamação. Devolve o protocolo (ex.: '#000012')."""
     if not sac_ativo():
         raise ErroEvento('O SAC não está disponível no momento.')
     if tipo not in TIPOS_SAC:
@@ -881,6 +897,12 @@ def _acao_config(d):
             for k in ('natal_texto', 'caixa_texto'):
                 if k in d and d[k] is not None:
                     salvo[k] = _texto_admin(d[k], 'O texto', LIM_TEXTO_ADMIN)
+            for k in ('sac_tempo_direto', 'sac_tempo_ticket'):
+                if k in d and d[k] is not None:
+                    tempo = ' '.join(str(d[k]).split())
+                    if len(tempo) > LIM_TEMPO_SAC:
+                        raise ErroEvento(f'O tempo de resposta pode ter no máximo {LIM_TEMPO_SAC} caracteres.')
+                    salvo[k] = tempo
             _kv_set(c, 'config', salvo)
             c.commit()
         finally:
@@ -1187,9 +1209,21 @@ def instalar_handlers(bot, pode_usar=None):
         if not sac_ativo():
             bot.send_message(chat_id, '💬 O SAC não está disponível no momento.')
             return
-        texto = ('💬 <b>SAC — Fale com a loja</b>\n\nTem uma sugestão ou alguma reclamação? '
-                 'Escolha uma opção abaixo. Toda mensagem recebe um número de protocolo e é lida pela nossa equipe.')
+        direto = link_suporte_direto()
+        cfg = config()
+
+        def tempo(qual):
+            valor = str(cfg.get(f'sac_tempo_{qual}') or '').strip()
+            return f'\n⏱ Tempo de resposta: <b>{html.escape(valor)}</b>' if valor else ''
+
+        texto = ('💬 <b>SAC — Fale com a loja</b>\n\nComo você quer ser atendido?\n\n' +
+                 (f'💬 <b>Suporte direto</b>\nConversa direto com o nosso atendente.{tempo("direto")}\n\n' if direto else '') +
+                 f'🎫 <b>Ticket</b>\nPara dúvidas, comentários ou ajuda. Você escreve aqui no bot, recebe um '
+                 f'protocolo e a resposta chega por aqui.{tempo("ticket")}\n\n'
+                 '💡 <b>Sugestão</b> ou ⚠️ <b>Reclamação</b>\nConte o que podemos melhorar ou o que deu errado.')
         bot.send_message(chat_id, texto, parse_mode='HTML', reply_markup=_markup([
+            *([[('💬 Suporte direto', direto)]] if direto else []),
+            [('🎫 Abrir ticket', 'ev_sac:ticket')],
             [('💡 Sugestão', 'ev_sac:sugestao'), ('⚠️ Reclamação', 'ev_sac:reclamacao')],
             [('❌ Cancelar', 'ev_cancelar')]]))
 
@@ -1201,7 +1235,8 @@ def instalar_handlers(bot, pode_usar=None):
             bot.send_message(chat_id, f'⚠️ Você já enviou {SAC_MAX_24H} mensagens nas últimas 24 horas. '
                                       'Tente novamente mais tarde.')
             return
-        rotulo = 'sua sugestão' if tipo == 'sugestao' else 'sua reclamação'
+        rotulo = {'ticket': 'sua dúvida ou comentário (se for sobre uma compra, diga qual)',
+                  'sugestao': 'sua sugestão'}.get(tipo, 'sua reclamação')
         msg = bot.send_message(chat_id, f'{TIPOS_SAC[tipo]}\n\nEscreva {rotulo} em uma única mensagem '
                                         f'(até {LIM_SAC} caracteres).', reply_markup=_markup(cancelar_markup))
         bot.register_next_step_handler(msg, _receber_sac, tipo)
@@ -1223,9 +1258,11 @@ def instalar_handlers(bot, pode_usar=None):
             if erro.status == 400 and sac_ativo():
                 bot.register_next_step_handler(msg, _receber_sac, tipo)
             return
-        rotulo = 'sugestão' if tipo == 'sugestao' else 'reclamação'
+        rotulo = {'ticket': 'mensagem', 'sugestao': 'sugestão'}.get(tipo, 'reclamação')
+        retorno = ('Nossa equipe vai responder por aqui.' if tipo == 'ticket'
+                   else 'Nossa equipe vai analisar e, se necessário, responder por aqui.')
         bot.send_message(message.chat.id, f'✅ <b>Recebemos sua {rotulo}!</b>\n\nProtocolo: <b>{prot}</b>\n'
-                                          'Nossa equipe vai analisar e, se necessário, responder por aqui. Obrigado! 💙',
+                                          f'{retorno} Obrigado! 💙',
                          parse_mode='HTML')
 
     # ---------------- callbacks

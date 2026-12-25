@@ -21,7 +21,7 @@ _lock = threading.RLock()
 PERMISSOES = [
     ('dash', '📊 Resumo', 'Números de vendas e depósitos e o sininho de avisos.'),
     ('tickets', '💬 Atendimentos', 'Ver e responder os tickets dos clientes.'),
-    ('sac', '💬 SAC', 'Ler e responder sugestões e reclamações do /sac.'),
+    ('sac', '💬 SAC', 'Ler e responder tickets, sugestões e reclamações do SAC.'),
     ('revenda', '🤝 Revenda', 'Ver e atualizar os pedidos de aluguel de bot (revenda).'),
     ('estoque', '📦 Estoque', '⚠️ Sensível: Adicionar, editar e remover serviços e logins.'),
     ('imagens', '🖼️ Imagens', 'Trocar as imagens dos aplicativos no site.'),
