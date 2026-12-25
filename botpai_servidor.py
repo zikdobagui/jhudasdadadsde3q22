@@ -34,6 +34,7 @@ As rotas do painel aceitam a chave do link ou a sessao da loja principal do dono
 Com `equipe_sessao` (membro da equipe do filho) só passam as rotas/ações mapeadas em
 _permitido_membro para as permissões dele; o resto dá 403.
 """
+import base64
 import contextvars
 import hashlib
 import hmac
@@ -125,6 +126,11 @@ def _con():
             feito_em REAL
         );
         CREATE INDEX IF NOT EXISTS idx_filho_comandos_bot ON filho_comandos (bot_id, status);
+        CREATE TABLE IF NOT EXISTS filho_midias (
+            comando_id INTEGER PRIMARY KEY,
+            bot_id TEXT NOT NULL,
+            imagem BLOB NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS filho_eventos (
             bot_id TEXT PRIMARY KEY,
             atualizado_em REAL NOT NULL,
@@ -1331,6 +1337,8 @@ CLIENTES_MAX = 5000
 SNAPSHOT_VELHO_SEG = 60
 SYNC_INTERVALO = 15
 BROADCASTS_DIA = 20
+MIDIAS_NA_FILA = 10        # imagens esperando o bot buscar, por bot
+MIDIAS_POR_SYNC = 3        # imagens entregues por sincronização (resposta leve)
 _RESUMO_CAMPOS = ('clientes', 'clientes_7d', 'saldo_total', 'vendas_qtd', 'vendas_valor', 'vendas_hoje_qtd',
                   'vendas_hoje_valor', 'vendas_7d_valor', 'banidos')
 _TIPOS_COMANDO = ('mensagem', 'saldo', 'banir', 'desbanir', 'sincronizar', 'evento')
@@ -1521,7 +1529,8 @@ def _resumo_comando(tipo, dados):
         return _resumo_evento(dados)[:160]
     uid = dados.get('user_id', '')
     if tipo == 'mensagem':
-        return 'Mensagem para todos os clientes' if dados.get('alvo') == 'todos' else f'Mensagem para {uid}'
+        nome = 'Mensagem com imagem' if dados.get('imagem') else 'Mensagem'
+        return f'{nome} para todos os clientes' if dados.get('alvo') == 'todos' else f'{nome} para {uid}'
     if tipo == 'saldo':
         return f'Saldo {"+" if dados["valor"] > 0 else "-"}R$ {_brl(dados["valor"])} para {uid}'
     if tipo == 'banir':
@@ -1620,9 +1629,11 @@ def _validar_comando(d):
         if alvo not in ('todos', 'cliente'):
             raise ErroBotPai('Escolha enviar para todos ou para um cliente.')
         texto = str(d.get('texto') or '').strip()
-        if not 1 <= len(texto) <= 3500:
+        if len(texto) > 3500 or not (texto or d.get('imagem')):
             raise ErroBotPai('A mensagem deve ter entre 1 e 3500 caracteres.')
         dados = {'alvo': alvo, 'texto': sanitizar_html(texto)}
+        if d.get('imagem'):
+            dados['imagem'] = True   # o arquivo fica em filho_midias até o bot buscar
         if alvo == 'cliente':
             dados['user_id'] = _user_id(d.get('user_id'))
         botao_texto = re.sub(r'\s+', ' ', str(d.get('botao_texto') or '')).strip()
@@ -1657,6 +1668,13 @@ def _expirar_comandos(con, bot_id, agora):
     con.execute("DELETE FROM filho_comandos WHERE bot_id=? AND (criado_em<? OR (tipo='sincronizar' "
                 "AND dados_json LIKE '%\"auto\"%' AND status IN ('feito','erro') AND criado_em<?))",
                 (bot_id, agora - 30 * 86400, agora - 3600))
+    _limpar_midias(con)
+
+
+def _limpar_midias(con):
+    """A imagem só existe enquanto o comando espera o bot: entregue, vencido ou apagado, ela sai."""
+    con.execute("DELETE FROM filho_midias WHERE comando_id NOT IN "
+                "(SELECT id FROM filho_comandos WHERE status='pendente')")
 
 
 def _enfileirar_sync(con, bot_id, auto):
@@ -1760,9 +1778,22 @@ def comando(d, ip, usuario_id=None):
                     if feitos >= EVENTOS_ENVIOS_DIA:
                         raise ErroBotPai(f'Limite de {EVENTOS_ENVIOS_DIA} anúncios e caixas em massa em 24 horas '
                                          'atingido.', 429)
+            imagem = None
+            if dados.get('imagem') and tipo == 'mensagem':
+                import envio_imagem
+                aguardando = con.execute('SELECT COUNT(*) FROM filho_midias WHERE bot_id=?', (row['id'],)).fetchone()[0]
+                if aguardando >= MIDIAS_NA_FILA:
+                    raise ErroBotPai('Muitas imagens aguardando o bot. Espere ele sincronizar.', 429)
+                try:
+                    imagem = envio_imagem.ler_dataurl(d.get('imagem'))
+                except envio_imagem.ErroImagem as erro:
+                    raise ErroBotPai(str(erro))
             cur = con.execute('INSERT INTO filho_comandos (bot_id, tipo, dados_json, status, resumo, criado_em) '
                               'VALUES (?,?,?,?,?,?)', (row['id'], tipo, json.dumps(dados, ensure_ascii=False),
                                                        'pendente', _resumo_comando(tipo, dados), agora))
+            if imagem:
+                con.execute('INSERT INTO filho_midias (comando_id, bot_id, imagem) VALUES (?,?,?)',
+                            (cur.lastrowid, row['id'], imagem))
             con.commit()
             return {'ok': True, 'comando': _comando_publico(
                 con.execute('SELECT * FROM filho_comandos WHERE id=?', (cur.lastrowid,)).fetchone())}
@@ -1901,14 +1932,23 @@ def filho_sync(d):
             _expirar_comandos(con, bot_id, agora)
             pendentes = con.execute("SELECT * FROM filho_comandos WHERE bot_id=? AND status='pendente' "
                                     "ORDER BY id LIMIT 20", (bot_id,)).fetchall()
+            entregar, midias = [], 0
             for p in pendentes:
+                dados = json.loads(p['dados_json'] or '{}')
+                if p['tipo'] == 'mensagem' and dados.get('imagem'):
+                    if midias >= MIDIAS_POR_SYNC:
+                        break   # mantém a ordem: o resto vai na próxima sincronização
+                    midias += 1
+                    midia = con.execute('SELECT imagem FROM filho_midias WHERE comando_id=?', (p['id'],)).fetchone()
+                    dados['imagem'] = base64.b64encode(midia['imagem']).decode('ascii') if midia else ''
+                entregar.append({'id': p['id'], 'tipo': p['tipo'], 'dados': dados})
                 con.execute("UPDATE filho_comandos SET status='enviado', enviado_em=? WHERE id=?", (agora, p['id']))
+            _limpar_midias(con)
             con.commit()
         finally:
             con.close()
     return {'ok': True, 'intervalo': SYNC_INTERVALO,
-            'comandos': [{'id': p['id'], 'tipo': p['tipo'], 'dados': json.loads(p['dados_json'] or '{}')}
-                         for p in pendentes]}
+            'comandos': entregar}
 
 
 # ------------------------------------------------------------------ equipe do painel do bot filho

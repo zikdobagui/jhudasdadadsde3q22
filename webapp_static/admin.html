@@ -471,6 +471,23 @@ function reduzirImagem(file) {
     img.src = url;
   });
 }
+function reduzirFoto(file) {   // mantém a proporção (até 1280 px) e comprime para envio
+  return new Promise((ok, erro) => {
+    if (!file || !/^image\/(png|jpe?g|webp)$/i.test(file.type)) return erro(new Error('Escolha uma imagem JPG, PNG ou WEBP.'));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      let q = 0.9, d = c.toDataURL('image/jpeg', q);
+      while (d.length > 520000 && q > 0.35) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+      d.length > 590000 ? erro(new Error('Imagem muito pesada. Tente outra.')) : ok(d);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); erro(new Error('Não consegui abrir essa imagem.')); };
+    img.src = url;
+  });
+}
 const imgSrc = s => '/img?n=' + encodeURIComponent(s.nome) + (s.v ? '&v=' + s.v : '') + '&t=' + Date.now();
 VIEWS.imagens = async () => {
   const d = await api('imagens/listar');
@@ -749,7 +766,12 @@ VIEWS.config = async () => {
   sw.onclick = () => { const novo = !sw.classList.contains('on'); if (!confirmar(novo ? 'Ligar a manutenção? Os clientes não conseguirão comprar.' : 'Desligar a manutenção?')) return; acao(sw, async () => { const r = await api('config/manutencao', {on: novo}); manut = r.manutencao; sw.classList.toggle('on', manut); toast(manut ? '🔧 Manutenção ligada' : '✅ Loja liberada', 'ok'); }); };
   const txt = el('textarea', {placeholder: 'Mensagem para todos os clientes do Telegram (aceita <b>negrito</b> e <i>itálico</i>)', style: 'min-height:120px;font-family:inherit'}), status = el('div', {class: 'mut', style: 'margin-top:10px;font-size:13px'});
   const env = el('button', {class: 'btn pr', style: 'width:100%'}, '📢 Enviar para todos');
-  env.onclick = () => { if (!confirmar('Enviar esta mensagem para TODOS os clientes do Telegram agora?')) return; acao(env, async () => { const r = await api('transmitir', {texto: txt.value, confirmar: true}); toast(`Enviando para ${r.total} clientes…`, 'ok'); acompanhar(); }); };
+  let foto = '';
+  const arqFoto = el('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'hide'}), pvFoto = el('img', {alt: 'Imagem da mensagem', class: 'hide', style: 'display:block;max-width:100%;max-height:240px;border-radius:12px;margin-top:10px'});
+  const btFoto = el('button', {class: 'btn sm', type: 'button', onclick: () => arqFoto.click()}, '🖼️ Adicionar imagem'), tiraFoto = el('button', {class: 'btn sm rd hide', type: 'button', onclick: () => usarFoto('')}, 'Remover imagem');
+  const usarFoto = d => { foto = d; if (d) pvFoto.src = d; else pvFoto.removeAttribute('src'); pvFoto.classList.toggle('hide', !d); tiraFoto.classList.toggle('hide', !d); btFoto.textContent = d ? '🖼️ Trocar imagem' : '🖼️ Adicionar imagem'; };
+  arqFoto.onchange = () => { const f = arqFoto.files[0]; arqFoto.value = ''; if (f) acao(btFoto, async () => usarFoto(await reduzirFoto(f))); };
+  env.onclick = () => { if (!confirmar('Enviar esta mensagem' + (foto ? ' com imagem' : '') + ' para TODOS os clientes do Telegram agora?')) return; acao(env, async () => { const corpo = {texto: txt.value, confirmar: true}; if (foto) corpo.imagem = foto; const r = await api('transmitir', corpo); toast(`Enviando para ${r.total} clientes…`, 'ok'); usarFoto(''); acompanhar(); }); };
   let tmr; const acompanhar = async () => { clearTimeout(tmr); try { const s = await api('transmitir/status'); if (s.total) status.textContent = `${s.rodando ? 'Enviando… ' : 'Concluído: '}${s.ok} enviados · ${s.falha} falhas · de ${s.total}`; if (s.rodando && atual === 'config') tmr = setTimeout(acompanhar, 2000); } catch(e) {} };
   const ie = c.integracao_estoque || {}, apiUrl = el('input', {placeholder: 'https://api.suaempresa.com', value: ie.url || '', type: 'url'}), apiKey = el('input', {placeholder: ie.conectada ? '••••••••  (já existe uma chave salva)' : 'Cole aqui a sua API key', type: 'password', autocomplete: 'new-password'});
   const salvarApi = el('button', {class: 'btn pr', style: 'width:100%'}, ie.conectada ? '🔄 Atualizar conexão' : '🔗 Conectar API');
@@ -761,7 +783,7 @@ VIEWS.config = async () => {
   const cardApi = el('div', {class: 'card'}, el('h3', {}, '🔗 API de estoque'), el('p', {class: 'mut', style: 'line-height:1.5'}, ie.conectada ? 'Conectada. A key fica protegida no servidor e não é exibida aqui.' : 'Conecte sua API para a lojinha puxar catálogo, estoque e entregar acessos por ela.'), campo('URL da API', apiUrl), campo('API key', apiKey), el('div', {class: 'row', style: 'margin-top:10px'}, salvarApi, testarApi, desconectarApi || ''));
   $('main').replaceChildren(el('div', {class: 'grid g2'},
     el('div', {class: 'card'}, el('h3', {}, 'Modo manutenção'), el('div', {class: 'row', style: 'flex-wrap:nowrap'}, el('div', {}, el('b', {}, 'Loja em manutenção'), el('div', {class: 'mut', style: 'font-size:12.5px;margin-top:3px'}, 'Bloqueia compras no bot e no site.')), el('div', {class: 'nf'}, sw))),
-    el('div', {class: 'card'}, el('h3', {}, 'Transmissão'), txt, el('div', {style: 'height:10px'}), env, status),
+    el('div', {class: 'card'}, el('h3', {}, '📢 Mensagem para todos'), txt, el('div', {class: 'row', style: 'margin-top:10px'}, btFoto, tiraFoto), arqFoto, pvFoto, el('p', {class: 'mut', style: 'font-size:12.5px;line-height:1.5;margin:10px 0'}, 'Os emojis saem como premium automaticamente. Com imagem, textos acima de 1.024 caracteres vão logo abaixo da foto.'), env, status),
     PAPEL === 'admin' ? cardApi : el('div', {class: 'card'}, el('h3', {}, '🔗 API de estoque'), el('p', {class: 'mut', style: 'line-height:1.5'}, (ie.conectada ? 'Conectada. ' : 'Nenhuma API conectada. ') + 'Só o ADM pode conectar ou trocar a API.'), ie.conectada ? el('div', {class: 'row', style: 'margin-top:10px'}, testarApi) : ''),
     el('div', {class: 'card'}, el('h3', {}, 'Quem pode entrar aqui'), el('p', {class: 'mut', style: 'line-height:1.55'}, 'Admins e equipe (aba Equipe): envie ', el('code', {}, '/painel'), ' no Telegram e abra o link permanente (não expira; ', el('code', {}, '/painel novo'), ' troca o link se vazar). Contas do site: coloque o e-mail em ', el('code', {}, 'admin_emails'), ' no ', el('code', {}, 'settings/webapp.json'), '.'),
       el('div', {style: 'margin-top:8px'}, c.admin_emails.length ? c.admin_emails.map(m => el('span', {class: 'tag', style: 'margin:0 6px 6px 0'}, m)) : el('span', {class: 'mut'}, 'Nenhum e-mail configurado.'))),

@@ -260,6 +260,7 @@ details.more .inner label:first-child{margin-top:0}
 .tghead b{display:block;font-size:13px}
 .tghead small{color:#6d8bb0;font-size:11.5px}
 .bubble{background:#182533;border-radius:14px 14px 14px 4px;padding:9px 12px 6px;max-width:92%;color:#e9eef4;font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 1px rgba(0,0,0,.3)}
+.pvfoto{display:block;max-width:92%;max-height:260px;border-radius:14px 14px 4px 4px;margin-bottom:4px;object-fit:contain;align-self:flex-start}.pvfoto.hide{display:none}.msgfoto{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .bubble a{color:#6ab3f3;text-decoration:underline}
 .bubble code{background:rgba(0,0,0,.25);border:0;color:#e9eef4;font-size:13px}
 .bubble blockquote{margin:4px 0;padding:2px 0 2px 10px;border-left:3px solid #6ab3f3;background:rgba(106,179,243,.08);border-radius:3px}
@@ -752,6 +753,9 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
               </div>
               <textarea id="msgText" rows="7" maxlength="3500" placeholder="Olá! Temos novidades na loja…" aria-describedby="msgCount"></textarea>
               <div class="counter"><span>Formatação do Telegram (HTML). Selecione o texto e toque num botão.</span><span id="msgCount">0 / 3500</span></div>
+              <p class="help">Os emojis saem como premium automaticamente. Com imagem, textos acima de 1.024 caracteres vão logo abaixo da foto.</p>
+              <div class="msgfoto"><button type="button" class="btn sm" id="msgFotoBtn">🖼️ Adicionar imagem</button><button type="button" class="btn sm ghost hide" id="msgFotoDel">Remover imagem</button></div>
+              <input type="file" id="msgFoto" class="hide" accept="image/png,image/jpeg,image/webp" aria-label="Imagem da mensagem">
               <details class="more" id="msgBtnBox">
                 <summary><svg class="i sm" aria-hidden="true"><use href="#i-link"/></svg>Botão com link (opcional)</summary>
                 <div class="inner two">
@@ -766,6 +770,7 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
               <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg><h2>Prévia</h2></div><p>Como o cliente vê no Telegram.</p></div></div>
               <div class="tgchat" style="margin-top:14px">
                 <div class="tghead"><span class="botav" aria-hidden="true" id="pvInitial">B</span><div><b id="pvName">Sua loja</b><small>bot</small></div></div>
+                <img id="pvFoto" class="pvfoto hide" alt="Imagem da mensagem">
                 <div class="bubble" id="pvText"><span class="ph">Sua mensagem aparece aqui…</span></div>
                 <div class="kbd" id="pvKbd"></div>
               </div>
@@ -1973,6 +1978,28 @@ function tgHtml(src){
   h=h.replace(/&lt;\/a&gt;/gi,'</a>');
   return h;
 }
+function reduzirFoto(file) {   // mantém a proporção (até 1280 px) e comprime para envio
+  return new Promise((ok, erro) => {
+    if (!file || !/^image\/(png|jpe?g|webp)$/i.test(file.type)) return erro(new Error('Escolha uma imagem JPG, PNG ou WEBP.'));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      let q = 0.9, d = c.toDataURL('image/jpeg', q);
+      while (d.length > 520000 && q > 0.35) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+      d.length > 590000 ? erro(new Error('Imagem muito pesada. Tente outra.')) : ok(d);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); erro(new Error('Não consegui abrir essa imagem.')); };
+    img.src = url;
+  });
+}
+let msgFoto='';
+function usarFoto(d){msgFoto=d;if(d)$('pvFoto').src=d;else $('pvFoto').removeAttribute('src');$('pvFoto').classList.toggle('hide',!d);$('msgFotoDel').classList.toggle('hide',!d);$('msgFotoBtn').textContent=d?'🖼️ Trocar imagem':'🖼️ Adicionar imagem';}
+$('msgFotoBtn').onclick=()=>$('msgFoto').click();
+$('msgFotoDel').onclick=()=>usarFoto('');
+$('msgFoto').onchange=async()=>{const f=$('msgFoto').files[0];$('msgFoto').value='';if(!f)return;try{usarFoto(await reduzirFoto(f));}catch(e){toast(e.message,'err');}};
 function msgPreview(){
   const t=$('msgText').value,n=t.length;
   $('msgCount').textContent=int(n)+' / 3.500';$('msgCount').className=n>3500?'over':'';
@@ -2001,9 +2028,10 @@ document.querySelectorAll('[data-fmt]').forEach(b=>b.onclick=async()=>{
 });
 $('msgForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{
   const alvo=document.querySelector('input[name=msgAlvo]:checked').value,texto=$('msgText').value.trim();
-  if(!texto)throw new Error('Escreva a mensagem antes de enviar.');
+  if(!texto&&!msgFoto)throw new Error('Escreva a mensagem ou escolha uma imagem antes de enviar.');
   if(texto.length>3500)throw new Error('A mensagem passou de 3.500 caracteres.');
   const body={tipo:'mensagem',alvo,texto};
+  if(msgFoto)body.imagem=msgFoto;
   let uid='';
   if(alvo==='cliente'){uid=$('msgUser').value.trim();if(!/^\d{3,15}$/.test(uid))throw new Error('Informe o ID numérico do cliente.');body.user_id=uidVal(uid);}
   const bt=$('msgBtnText').value.trim(),bu=$('msgBtnUrl').value.trim();
@@ -2012,7 +2040,7 @@ $('msgForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{
   const ok=await ask(alvo==='todos'?{title:'Enviar para todos os clientes?',text:'A mensagem vai para '+(n!=null?plural(Number(n),'cliente','clientes'):'todos os clientes')+' do bot. Depois de começar, o envio não pode ser desfeito.'+(info?.online?'':'\n\nO bot está offline: o envio começa quando ele ligar.'),ok:'Enviar para todos',icon:'send'}:{title:'Enviar para o cliente '+uid+'?',ok:'Enviar',icon:'send'});
   if(!ok)return;
   await sendCommand(body,alvo==='todos'?'Envio para todos na fila. Acompanhe no histórico abaixo.':'Mensagem para '+uid+' na fila.');
-  $('msgText').value='';$('msgBtnText').value='';$('msgBtnUrl').value='';$('msgBtnBox').open=false;msgPreview();
+  $('msgText').value='';$('msgBtnText').value='';$('msgBtnUrl').value='';$('msgBtnBox').open=false;usarFoto('');msgPreview();
 });};
 
 /* ---------- navegação extra ---------- */

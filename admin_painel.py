@@ -961,21 +961,27 @@ def _transmitir(G, u, d, wb):
     if _transm['rodando']:
         raise ErroAdmin('Já tem uma transmissão em andamento.', 409)
     texto = str(d.get('texto') or '').strip()
-    if len(texto) < 3 or len(texto) > 3500:
+    tem_imagem = bool(d.get('imagem'))
+    if len(texto) > 3500 or (len(texto) < 3 and not (tem_imagem and not texto)):
         raise ErroAdmin('Escreva a mensagem (3 a 3500 caracteres).')
     if not d.get('confirmar'):
         raise ErroAdmin('Confirme o envio.')
+    import envio_imagem
+    try:
+        imagem = envio_imagem.ler_dataurl(d['imagem']) if tem_imagem else None
+    except envio_imagem.ErroImagem as e:
+        raise ErroAdmin(str(e))
     ids = [int(r['user_id']) for r in _con(G).execute(
         "SELECT user_id, banned FROM users WHERE user_id > 0 AND user_id < ?", (wb,)).fetchall()
         if str(r['banned']).lower() not in ('true', '1')]
-    bot = G['bot']
+    mensagem = envio_imagem.Mensagem(G['bot'], texto, imagem=imagem, previa_link=False)
     _transm.update({'rodando': True, 'total': len(ids), 'ok': 0, 'falha': 0, 'inicio': time.time(), 'fim': 0})
 
     def _run():
         try:
             for i in ids:
                 try:
-                    bot.send_message(i, texto, parse_mode='HTML', disable_web_page_preview=True)
+                    mensagem.enviar(i)
                     _transm['ok'] += 1
                 except Exception:
                     _transm['falha'] += 1
@@ -984,7 +990,7 @@ def _transmitir(G, u, d, wb):
             _transm['rodando'] = False
             _transm['fim'] = time.time()
     threading.Thread(target=_run, daemon=True, name='painel-transmissao').start()
-    _registrar(u, 'transmissao', f'{len(ids)} clientes: {texto[:80]}')
+    _registrar(u, 'transmissao', f'{len(ids)} clientes{" (com imagem)" if imagem else ""}: {texto[:80]}')
     return {'total': len(ids)}
 
 

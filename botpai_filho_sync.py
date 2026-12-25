@@ -9,6 +9,7 @@ desbanir, sincronizar e evento (Natal, caixa surpresa e SAC, via eventos_loja).
 O retrato do eventos_loja.estado() sobe como `eventos` quando muda, a cada 60 s e logo
 depois de um comando `evento`.
 """
+import base64
 import hashlib
 import json
 import os
@@ -19,6 +20,7 @@ from datetime import datetime, timedelta
 import pytz
 
 import coupons
+import envio_imagem
 import promocoes_automaticas
 
 ROTA = '/api/botpai/filho-sync'
@@ -423,18 +425,18 @@ class Sincronizador:
         markup.add(InlineKeyboardButton(dados['botao_texto'], url=dados['botao_url']))
         return markup
 
-    def _enviar(self, uid, texto, markup):
-        for tentativa in range(2):
-            try:
-                self.bot.send_message(int(uid), texto, parse_mode='HTML', reply_markup=markup)
-                return True
-            except Exception as erro:
-                espera = (getattr(erro, 'result_json', None) or {}).get('parameters', {}).get('retry_after')
-                if tentativa == 0 and getattr(erro, 'error_code', None) == 429 and espera:
-                    self.dormir(min(float(espera), 60))
-                    continue
-                return False
-        return False
+    def _preparar(self, dados):
+        imagem = base64.b64decode(dados['imagem']) if isinstance(dados.get('imagem'), str) else None
+        if 'imagem' in dados and not imagem:
+            raise ValueError('imagem ausente')   # nunca manda o aviso pela metade
+        return envio_imagem.Mensagem(self.bot, dados.get('texto'), self._markup(dados), imagem, self.dormir)
+
+    def _enviar(self, uid, mensagem):
+        try:
+            mensagem.enviar(uid)
+            return True
+        except Exception:
+            return False
 
     def _mensagem_cliente(self, cid, dados):
         uid, user = self._usuario(dados.get('user_id'))
@@ -442,7 +444,7 @@ class Sincronizador:
             return self._resultado(cid, 'erro', {'erro': 'Cliente não encontrado.'})
         if str(user.get('banned')) == 'True':
             return self._resultado(cid, 'erro', {'erro': 'Cliente está banido.'})
-        ok = self._enviar(uid, dados.get('texto') or '', self._markup(dados))
+        ok = self._enviar(uid, self._preparar(dados))
         self._resultado(cid, 'feito' if ok else 'erro',
                         {'enviados': int(ok), 'falhas': int(not ok), 'total': 1,
                          **({} if ok else {'erro': 'O Telegram recusou (o cliente pode ter bloqueado o bot).'})})
@@ -450,11 +452,11 @@ class Sincronizador:
     def _broadcast(self, cid, dados):
         try:
             alvos = [c['id'] for c in self.cache.ler() if not c['banido']]
-            markup, texto = self._markup(dados), dados.get('texto') or ''
+            mensagem = self._preparar(dados)
             enviados = falhas = 0
             for uid in alvos:
                 inicio = time.time()
-                if self._enviar(uid, texto, markup):
+                if self._enviar(uid, mensagem):
                     enviados += 1
                 else:
                     falhas += 1
