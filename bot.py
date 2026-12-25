@@ -34,6 +34,7 @@ import shutil
 import urllib.parse
 import hashlib
 import lembrete_carrinho
+import polling_seguro
 import promocoes_automaticas
 import eventos_loja
 import central as api
@@ -1247,7 +1248,8 @@ def fix_mojibake_text(text):
 print("Codigo iniciado...")
 
 sdk = mercadopago.SDK(api.CredentialsChange.InfoPix.token_mp())
-bot = telebot.TeleBot(api.CredentialsChange.token_bot())
+bot = telebot.TeleBot(api.CredentialsChange.token_bot(), num_threads=polling_seguro.THREADS_ATENDIMENTO,
+                      exception_handler=polling_seguro.ErrosDeAtendimento())
 promocoes_automaticas.instalar_handlers(bot)
 emojis_transporte.carregar_pacotes_em_background(bot)
 if BOTPAI_FILHO:
@@ -2487,6 +2489,9 @@ def atualizar_catalogo_miniapp():
     return catalogo
 
 def publicar_miniapp_no_git(motivo):
+    if BOTPAI_FILHO:
+        # A pasta do filho fica dentro do repositório do Bot Pai: nunca mexer no git dele.
+        return False, 'O bot filho não publica no Git.'
     try:
         paths = ['miniapp/catalog.json']
         if os.path.exists(MINIAPP_SERVICE_IMAGES_DIR):
@@ -2523,6 +2528,21 @@ def publicar_miniapp_no_git(motivo):
         return True, 'Publicado no GitHub. O GitHub Pages vai atualizar em instantes.'
     except Exception as e:
         return False, str(e)
+
+_catalogo_venda_lock = threading.Lock()
+
+
+def atualizar_catalogo_apos_venda(motivo):
+    """Atualiza o catálogo fora do atendimento: rede ou git lentos não podem segurar a venda."""
+    def executar():
+        with _catalogo_venda_lock:
+            try:
+                atualizar_catalogo_miniapp()
+                publicar_miniapp_no_git(motivo)
+            except Exception as e:
+                print(f"[MINIAPP] Erro ao atualizar catálogo: {polling_seguro.sem_token(e)}", flush=True)
+    threading.Thread(target=executar, daemon=True, name='catalogo-venda').start()
+
 
 def _miniapp_product_by_index(index):
     produtos = _get_unique_products()
@@ -8788,11 +8808,7 @@ def executar_compra_quantidade(message, user_id, servico, quantidade):
     
     # Atualizar catálogo do miniapp após compra
     if comprados > 0:
-        try:
-            atualizar_catalogo_miniapp()
-            publicar_miniapp_no_git('atualizar estoque após compra')
-        except Exception as e:
-            print(f"[MINIAPP] Erro ao atualizar catálogo: {e}")
+        atualizar_catalogo_apos_venda('atualizar estoque após compra')
 
 
 def solicitar_aceite_termos(message, tipo_compra, dados):
@@ -8851,11 +8867,7 @@ def executar_compra_direta(message, user_id, servico):
     avisar_desconto_cupom(message, codigo_cupom, desconto, float(valor))
 
     # Atualizar catálogo do miniapp após compra
-    try:
-        atualizar_catalogo_miniapp()
-        publicar_miniapp_no_git('atualizar estoque após compra')
-    except Exception as e:
-        print(f"[MINIAPP] Erro ao atualizar catálogo: {e}")
+    atualizar_catalogo_apos_venda('atualizar estoque após compra')
 
 
 def executar_compra_carrinho(message, user_id):
@@ -8920,11 +8932,7 @@ def executar_compra_carrinho(message, user_id):
 
         # Atualizar catálogo do miniapp após compra do carrinho
         if total_comprado > 0:
-            try:
-                atualizar_catalogo_miniapp()
-                publicar_miniapp_no_git('atualizar estoque após compra carrinho')
-            except Exception as e:
-                print(f"[MINIAPP] Erro ao atualizar catálogo: {e}")
+            atualizar_catalogo_apos_venda('atualizar estoque após compra carrinho')
 
         desconto = _acertar_cupom_carrinho(user_id, referencia_cupom, desconto, total, valor_comprado)
         referencia_cupom = None
@@ -13166,22 +13174,24 @@ if BOTPAI_FILHO:
 def iniciar_polling_resiliente():
     """Mantem o bot conectado mesmo com falhas temporarias da API do Telegram (502, 504, timeouts)."""
     import time as _time
-    espera = 3
+    espera = polling_seguro.ESPERA_INICIAL
     while True:
+        inicio = _time.monotonic()
         try:
             if BOTPAI_FILHO:
                 bot.remove_webhook()
             bot.polling(non_stop=True, timeout=30, long_polling_timeout=25)
-            espera = 3
+            espera = polling_seguro.ESPERA_INICIAL
         except KeyboardInterrupt:
             print('[BOT] Polling encerrado manualmente.', flush=True)
             break
         except Exception as error:
             if BOTPAI_FILHO:
                 informar_estado('falha_telegram', getattr(error, 'error_code', type(error).__name__))
-            print(f'[BOT] Falha de conexao com o Telegram ({error}). Nova tentativa em {espera}s.', flush=True)
+            espera = polling_seguro.proxima_espera(espera, inicio)
+            print(f'[BOT] Falha de conexao com o Telegram ({polling_seguro.sem_token(error)}). Nova tentativa em {espera}s.', flush=True)
             _time.sleep(espera)
-            espera = min(espera * 2, 60)
+            espera = min(espera * 2, polling_seguro.ESPERA_MAXIMA)
 
 
 iniciar_polling_resiliente()

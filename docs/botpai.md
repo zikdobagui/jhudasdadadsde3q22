@@ -151,9 +151,11 @@ dessas bases entre hosts. O `runner_id` continua exclusivo de cada host.
 
 O bootstrap valida a licença antes de iniciar o motor e a revalida até a cada
 20 segundos. O gerenciador também confirma o estado a cada ciclo. Vencimento,
-desligamento, perda da concessão ou falha de comunicação interrompem a execução;
-os dados não são apagados por uma falha de rede. O relógio do servidor define o
-prazo. O bot não continua operando offline por tempo indeterminado.
+desligamento e perda da concessão interrompem a execução na hora. Uma falha curta
+de comunicação (servidor lento ou reiniciando) não derruba o bot: o gerenciador
+tolera até 60 segundos e o filho segue só até o fim da concessão já confirmada (no
+máximo 90 segundos). Os dados não são apagados por uma falha de rede. O relógio do
+servidor define o prazo. O bot não continua operando offline por tempo indeterminado.
 
 Após vencer, os dados ficam por 30 dias. Ao receber a ordem após esse prazo, o
 gerenciador exclui somente a pasta validada daquele ID. O servidor primeiro

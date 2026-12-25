@@ -409,6 +409,18 @@ def preparar(bot, api_url, runner_id):
     return path
 
 
+# Menor que a concessão de 90 s do servidor: outro gerenciador nunca roda o mesmo bot junto.
+TOLERANCIA_FALHA_SEG = 60
+
+
+def falha_temporaria(erro):
+    """Rede, servidor lento ou reiniciando. Recusa do servidor (4xx) não é temporária."""
+    if isinstance(erro, requests.HTTPError):
+        status = getattr(erro.response, 'status_code', 0)
+        return status == 429 or status >= 500
+    return isinstance(erro, requests.RequestException)
+
+
 class Gerenciador:
     def __init__(self, config):
         self.cfg = config
@@ -417,6 +429,7 @@ class Gerenciador:
         self.processos, self.versoes, self.logs = {}, {}, {}
         self.apagados = []
         self.parados = set()
+        self.confirmado_em = time.monotonic()
 
     def parar(self, bot_id):
         proc = self.processos.pop(bot_id, None)
@@ -477,6 +490,7 @@ class Gerenciador:
                                  json=payload, timeout=(8, 20))
         resposta.raise_for_status()
         dados = resposta.json()
+        self.confirmado_em = time.monotonic()
         bots = {b['id']: b for b in dados['bots']}
         # Chamada sem erro confirma que os recibos anteriores chegaram ao servidor.
         self.apagados.clear()
@@ -495,6 +509,8 @@ class Gerenciador:
             proc = self.processos.get(bot_id)
             if proc and proc.poll() is None and self.versoes.get(bot_id) == versao:
                 continue
+            if proc and proc.poll() is not None:
+                print(f'[{bot_id}] Processo parou sozinho (codigo {proc.returncode}). Reiniciando.', flush=True)
             self.parar(bot_id)
             path = preparar(bot, self.url, self.runner_id)
             salvar(path/'.estado.json', {'fase': 'iniciando', 'pronto': False, 'atualizado_em': time.time()})
@@ -511,6 +527,13 @@ class Gerenciador:
                 raise
             self.versoes[bot_id] = versao
             print(f'[{bot_id}] Processo iniciado.', flush=True)
+
+    def tratar_falha(self, erro):
+        """Falha curta mantém os bots no ar; sem confirmação dentro da tolerância, para todos."""
+        if falha_temporaria(erro) and time.monotonic() - self.confirmado_em < TOLERANCIA_FALHA_SEG:
+            return False
+        self.encerrar()
+        return True
 
     def encerrar(self):
         for bot_id in list(self.processos):
@@ -545,9 +568,9 @@ def main():
             try:
                 manager.ciclo()
             except Exception as erro:
-                # Falha fechada: não mantém processos sem confirmação da API.
-                manager.encerrar()
-                print(f'[BOTPAI] Falha na sincronizacao ({type(erro).__name__}). Nova tentativa em 15s.', flush=True)
+                parou = manager.tratar_falha(erro)
+                print(f'[BOTPAI] Falha na sincronizacao ({type(erro).__name__}). '
+                      f'{"Bots parados" if parou else "Bots mantidos no ar"}. Nova tentativa em 15s.', flush=True)
             time.sleep(15)
     except KeyboardInterrupt:
         print('[BOTPAI] Encerrando os bots desta maquina.', flush=True)

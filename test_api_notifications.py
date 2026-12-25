@@ -1,3 +1,4 @@
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -60,6 +61,9 @@ class ApiSaleNotificationsTests(unittest.TestCase):
              patch.object(api_catalogo, 'reservar_primeiro_acesso', return_value=result) as reserve, \
              patch.object(api_catalogo, 'notificar_venda_api', side_effect=notify_error) as notify:
             handler.do_POST()
+            for t in threading.enumerate():
+                if t.name == 'aviso-venda-api':
+                    t.join(5)
             self.assertEqual(reserve.call_args.args[-1], '123')
             if success:
                 notify.assert_called_once_with(self.access, '123')

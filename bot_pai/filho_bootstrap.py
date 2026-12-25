@@ -16,6 +16,10 @@ def informar_estado(fase, codigo=''):
     os.replace(temp, path)
 
 
+class LicencaRecusada(RuntimeError):
+    """O servidor respondeu e negou a licença (diferente de uma falha de rede)."""
+
+
 def consultar(config):
     resposta = requests.post(config['api_url'] + '/api/botpai/licenca',
                               json={k: config[k] for k in ('bot_id', 'segredo', 'runner_id')},
@@ -23,12 +27,12 @@ def consultar(config):
     resposta.raise_for_status()
     dados = resposta.json()
     if not dados.get('valido'):
-        raise RuntimeError('Licenca indisponivel, vencida ou desligada.')
+        raise LicencaRecusada('Licenca indisponivel, vencida ou desligada.')
     # A diferença é calculada com o relógio do servidor, não com a data do PC.
     limite = min(float(dados['expira_em']), float(dados.get('lease_ate', dados['expira_em'])))
     restante = limite - float(dados['servidor_em'])
     if restante <= 0:
-        raise RuntimeError('Licenca vencida.')
+        raise LicencaRecusada('Licenca vencida.')
     return restante
 
 
@@ -58,6 +62,7 @@ def main():
         while True:
             time.sleep(min(1, max(0.01, limite[0] - time.monotonic())))
             if time.monotonic() >= limite[0]:
+                print('[LICENCA] Concessao encerrada sem renovacao. Encerrando o bot.', flush=True)
                 os._exit(3)
 
     def revalidar():
@@ -66,9 +71,14 @@ def main():
             try:
                 restante_atual = consultar(config)
                 limite[0] = time.monotonic() + restante_atual
-            except Exception:
+            except LicencaRecusada as erro:
                 # Todas as threads do motor param, inclusive verificadores de pagamento.
+                print(f'[LICENCA] {erro} Encerrando o bot.', flush=True)
                 os._exit(3)
+            except Exception as erro:
+                # Servidor lento ou fora por instantes (ex.: durante uma venda): segue até o fim
+                # da concessão já confirmada; vigiar() encerra se ela acabar sem renovação.
+                print(f'[LICENCA] Falha temporaria ao confirmar ({type(erro).__name__}).', flush=True)
 
     threading.Thread(target=vigiar, daemon=True, name='licenca').start()
     threading.Thread(target=revalidar, daemon=True, name='licenca-api').start()

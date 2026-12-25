@@ -461,7 +461,8 @@ def notificar_venda_api(acesso, public_owner_id=''):
     import central as api
     from sale_notifications import enviar_venda_canal
 
-    bot = telebot.TeleBot(api.CredentialsChange.token_bot())
+    # threaded=False: sem isso cada venda deixava threads paradas para sempre no Bot Pai.
+    bot = telebot.TeleBot(api.CredentialsChange.token_bot(), threaded=False)
     origem = acesso.get('reserved_by', {})
     user_id = public_owner_id or origem.get('reseller_admin_id') or origem.get('buyer_id') or 'Não informado'
     user = database.load_user_data(user_id) if str(user_id).isdigit() else None
@@ -498,6 +499,15 @@ def notificar_venda_api(acesso, public_owner_id=''):
                           user_id, nome, valor, horario)
     except Exception:
         print('[VENDAS API] Falha ao enviar aviso ao canal de referência.', flush=True)
+
+
+def _notificar_venda_em_segundo_plano(acesso, public_owner_id=''):
+    def executar():
+        try:
+            notificar_venda_api(acesso, public_owner_id)
+        except Exception:
+            print('[VENDAS API] Falha ao preparar notificações da compra.', flush=True)
+    threading.Thread(target=executar, daemon=True, name='aviso-venda-api').start()
 
 
 def adicionar_acesso(payload):
@@ -635,11 +645,12 @@ class Handler(SimpleHTTPRequestHandler):
                 status, payload = _public_error(reason)
                 self._responder_json(status, payload)
                 return
+            # O login já saiu do estoque: responde primeiro. Esperar o Telegram aqui estourava
+            # o tempo do bot filho, que perdia o login já reservado.
             try:
-                notificar_venda_api(acesso, public_owner_id)
-            except Exception:
-                print('[VENDAS API] Falha ao preparar notificações da compra.', flush=True)
-            self._responder_json(200, {'access': acesso})
+                self._responder_json(200, {'access': acesso})
+            finally:
+                _notificar_venda_em_segundo_plano(acesso, public_owner_id)
             return
 
         if auth != 'global':
