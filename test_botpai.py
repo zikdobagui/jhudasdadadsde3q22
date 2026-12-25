@@ -630,7 +630,6 @@ class GerenciadorTests(unittest.TestCase):
         processo.poll.return_value = None
         with patch.object(start, 'auto_update'), patch.object(start, 'credenciais_disponiveis', return_value=True), \
              patch.object(start, 'iniciar_bot', return_value=processo), \
-             patch.object(start, 'iniciar_atualizador_usernames', return_value=processo), \
              patch.object(start, 'hospedagem_local_ativada', return_value=True), \
              patch.object(start, 'iniciar_hospedagem_local', return_value=processo) as iniciar, \
              patch.object(start.time, 'sleep', side_effect=KeyboardInterrupt):

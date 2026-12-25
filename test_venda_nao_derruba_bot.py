@@ -10,6 +10,7 @@ import requests
 
 import api_catalogo
 import polling_seguro
+import start
 from bot_pai import filho_bootstrap, gerenciador
 
 # Bot real do telebot, com o Telegram simulado: o 1º atendimento falha, o 2º tem que responder.
@@ -164,6 +165,44 @@ class GerenciadorTests(unittest.TestCase):
     def test_recusa_do_servidor_para_na_hora(self):
         self.assertTrue(self.m.tratar_falha(self.http(401)))
         self.m.encerrar.assert_called_once()
+
+
+
+class StartTests(unittest.TestCase):
+    def rodar(self, codigo_saida, atualizou=False):
+        """Bot Pai morre uma vez; devolve (bots criados, gerenciador, vezes que o gerenciador subiu)."""
+        morto, vivo, runner = Mock(), Mock(), Mock()
+        morto.poll.return_value = codigo_saida
+        vivo.poll.return_value = runner.poll.return_value = None
+        # voltas do laço: 1ª sobe o gerenciador; depois o Pai aparece morto; por fim Ctrl+C
+        morto.poll.side_effect = [None, codigo_saida, codigo_saida, codigo_saida]
+        fim_antes = []
+
+        def dormir(_):
+            if criar.call_count == 2 and len(fim_antes) < 1:
+                fim_antes.append(runner.terminate.call_count)
+                raise KeyboardInterrupt
+        with patch.object(start, 'auto_update', side_effect=[False, atualizou]), \
+             patch.object(start, 'credenciais_disponiveis', return_value=True), \
+             patch.object(start, 'iniciar_bot', side_effect=[morto, vivo]) as criar, \
+             patch.object(start, 'hospedagem_local_ativada', return_value=True), \
+             patch.object(start, 'iniciar_hospedagem_local', return_value=runner), \
+             patch.object(start.time, 'sleep', side_effect=dormir):
+            start.start_scripts()
+        return criar.call_count, fim_antes[0]
+
+    def test_queda_do_pai_religa_so_o_pai(self):
+        for codigo in (0, 1, -9):
+            self.assertEqual(self.rodar(codigo), (2, 0))
+
+    def test_codigo_novo_reinicia_tambem_os_filhos(self):
+        self.assertEqual(self.rodar(0, atualizou=True), (2, 1))
+
+    def test_espera_para_religar(self):
+        self.assertEqual(start.proxima_espera(None, 1), 3)
+        self.assertEqual(start.proxima_espera(3, 1), 6)
+        self.assertEqual(start.proxima_espera(48, 1), 60)
+        self.assertEqual(start.proxima_espera(60, 600), 3)
 
 
 if __name__ == '__main__':

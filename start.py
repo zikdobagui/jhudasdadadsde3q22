@@ -9,10 +9,12 @@ CREDENTIALS_FILE = os.path.join(BASE_DIR, 'settings', 'credenciais.json')
 
 
 def auto_update():
+    """True se baixou código novo."""
     try:
-        subprocess.run([sys.executable, 'auto_update.py'], cwd=BASE_DIR, check=False)
+        return subprocess.run([sys.executable, 'auto_update.py'], cwd=BASE_DIR, check=False).returncode == 0
     except Exception as exc:
         print(f"[AUTO-UPDATE] Falha ao executar: {exc}")
+        return False
 
 
 def iniciar_api():
@@ -29,11 +31,9 @@ def iniciar_bot():
     )
 
 
-def iniciar_atualizador_usernames():
-    return subprocess.Popen(
-        [sys.executable, 'update_usernames.py'],
-        cwd=BASE_DIR
-    )
+def proxima_espera(espera, durou):
+    """Espera antes de religar o bot: 3 s; dobra (até 60 s) só se ele cair logo depois de subir."""
+    return 3 if espera is None or durou >= 60 else min(espera * 2, 60)
 
 
 def hospedagem_local_ativada():
@@ -86,20 +86,27 @@ def start_scripts():
         processos.append(bot_process)
         print('[BOT] Bot principal iniciado.')
 
-        usernames_process = iniciar_atualizador_usernames()
-        processos.append(usernames_process)
-        print('[USERS] Atualizador de usernames iniciado.')
-
+        # O update_usernames.py não é mais iniciado: ele regravava os arquivos dos clientes por
+        # fora do bot (risco de perder saldo e compras) e, se parasse, encerrava tudo. O bot já
+        # atualiza o nome de cada cliente em sync_telegram_username().
+        bot_iniciado_em = time.monotonic()
+        espera = None
         runner = None
         proxima_tentativa = 0
 
         while True:
-            for processo in (bot_process, usernames_process):
-                retorno = processo.poll()
-                if retorno is not None:
-                    print(f'[START] Processo finalizou com código {retorno}. Encerrando os demais.')
-                    encerrar(processos)
-                    return
+            retorno = bot_process.poll()
+            if retorno is not None:
+                # Religa só o Bot Pai. Os filhos seguem no ar enquanto ele volta.
+                espera = proxima_espera(espera, time.monotonic() - bot_iniciado_em)
+                motivo = ' (morto pelo sistema: provável falta de memória)' if retorno in (-9, 137) else ''
+                print(f'[START] Bot principal parou com código {retorno}{motivo}. Religando em {espera}s.', flush=True)
+                time.sleep(espera)
+                if auto_update() and runner is not None and runner.poll() is None:
+                    encerrar([runner])  # código novo: os filhos sobem de novo já atualizados
+                bot_process = iniciar_bot()
+                bot_iniciado_em = time.monotonic()
+                processos = [p for p in (bot_process, runner) if p is not None]
             hospedar_local = hospedagem_local_ativada()
             if not hospedar_local and runner is not None and runner.poll() is None:
                 runner.terminate()
@@ -107,7 +114,7 @@ def start_scripts():
             if hospedar_local and (runner is None or runner.poll() is not None) and time.monotonic() >= proxima_tentativa:
                 try:
                     runner = iniciar_hospedagem_local()
-                    processos = [bot_process, usernames_process, runner]
+                    processos = [bot_process, runner]
                     print('[BOTPAI] Gerenciador local iniciado. Os filhos usam a hospedagem deste servidor.', flush=True)
                 except Exception as exc:
                     print(f'[BOTPAI] Falha ao iniciar o gerenciador: {type(exc).__name__}', flush=True)
