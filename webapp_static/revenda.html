@@ -232,10 +232,6 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
 .peditor input{min-height:36px;font-size:13.5px}
 .pprev{grid-column:1/-1;font-size:12px;color:var(--mut);min-height:18px}
 .pprev.err{color:var(--red)}
-.locked{margin:12px 16px 0;display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--mut);background:var(--bg2);border:1px dashed var(--line2);border-radius:10px;padding:7px 8px 7px 10px}
-.locked span{flex:1}
-.locked .i{color:var(--amber)}
-.locked button{border:0;background:none;color:var(--amber);font-weight:600;font-size:12.5px;cursor:pointer;padding:4px 6px;border-radius:6px}
 .pactions{margin-top:auto;padding:14px 16px 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 
 /* Orders */
@@ -381,7 +377,6 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
 <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2 2"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
 <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
-<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
 <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
 <symbol id="i-renew" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
@@ -477,7 +472,7 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
           <button class="btn" type="button" id="reload"><svg class="i sm"><use href="#i-refresh"/></svg>Atualizar catálogo</button>
         </div>
         <form id="globalForm" class="card rulecard">
-          <div class="rulehead"><div class="ruleicon"><svg class="i"><use href="#i-trend"/></svg></div><div><h2>Regra geral de lucro</h2><p>Defina seu lucro uma única vez. A regra vale para todo o catálogo, inclusive produtos novos, e substitui os ajustes individuais.</p></div><span id="ruleBadge" class="pill">Sem regra</span></div>
+          <div class="rulehead"><div class="ruleicon"><svg class="i"><use href="#i-trend"/></svg></div><div><h2>Regra geral de lucro</h2><p>Defina seu lucro uma única vez. A regra vale para todo o catálogo, inclusive produtos novos, e substitui os ajustes individuais. Depois, você pode mudar o preço de cada produto no catálogo abaixo.</p></div><span id="ruleBadge" class="pill">Sem regra</span></div>
           <div class="rulefields">
             <div><label class="lbl" for="globalMode">Como você quer receber?</label><select id="globalMode"><option value="percentual">Porcentagem sobre o custo (%)</option><option value="acrescimo">Lucro fixo por produto (R$)</option></select></div>
             <div><label class="lbl" id="globalLabel" for="globalValue">Porcentagem de lucro (%)</label><input id="globalValue" type="number" inputmode="decimal" min="0" max="10000" step="0.01" value="0" required></div>
@@ -722,7 +717,7 @@ function renderKpis(){const ps=data.produtos,stock=ps.filter(p=>p.estoque>0).len
   $('kMargem').textContent=ps.length?pct(avg):'—';$('kMargemSub').textContent=ps.length?money(avgR)+' de lucro médio por unidade':'Sem produtos no catálogo';}
 function ruleText(rule){return rule?(rule.modo==='percentual'?`${dec.format(Number(rule.valor)||0)}% sobre o custo`:`${money(rule.valor)} de lucro por produto`):'Preços individuais por produto';}
 function renderOvRule(){const box=$('ovRule'),rule=data.regra_geral;box.replaceChildren();const w=node('div','rulebox'),ic=node('div','ruleicon'),t=node('div');ic.append(icon(rule?'trend':'tag'));
-  t.append(node('b','',ruleText(rule)),node('p','',rule?'Aplicada a todo o catálogo, inclusive produtos novos.':'Defina uma regra geral para precificar o catálogo inteiro de uma vez.'),button(rule?'Alterar regra':'Definir regra geral',()=>{go('catalogo');setTimeout(()=>$('globalValue').focus(),0);},'btn sm','sliders'));
+  t.append(node('b','',ruleText(rule)),node('p','',rule?'Aplicada a todo o catálogo, exceto produtos com preço individual.':'Defina uma regra geral para precificar o catálogo inteiro de uma vez.'),button(rule?'Alterar regra':'Definir regra geral',()=>{go('catalogo');setTimeout(()=>$('globalValue').focus(),0);},'btn sm','sliders'));
   w.append(ic,t);box.append(w);}
 function renderOvOrders(){const box=$('ovOrders');box.replaceChildren();if(!data.compras.length){const e=node('div','minempty');e.append(node('p','','Nenhuma compra ainda. Compre acessos com o saldo da sua conta.'),button('Explorar catálogo',()=>go('catalogo'),'btn sm','tag'));box.append(e);return;}
   data.compras.slice(0,4).forEach(c=>{const r=node('div','minirow'),l=node('div');l.append(node('b','',c.nome||'Produto'),node('small','',c.data||'—'));r.append(l,node('span','v num',money(c.valor)));box.append(r);});}
@@ -743,7 +738,6 @@ function productCard(p,compact){const card=node('article','product');
   acts.lastChild.setAttribute('aria-label','Comprar acesso: '+p.nome);acts.firstChild.setAttribute('aria-label','Copiar oferta: '+p.nome);
   card.append(acts);return card;}
 function priceEditor(p){
-  if(data.regra_geral){const l=node('div','locked');l.append(icon('lock','i sm'),node('span','','Preço definido pela regra geral'));l.append(button('Alterar regra',()=>{$('globalForm').scrollIntoView({block:'start'});$('globalValue').focus({preventScroll:true});},''));return l;}
   const f=node('form','peditor'),sel=node('select'),inp=node('input'),save=node('button','btn sm primary','Salvar'),prev=node('small','pprev');
   sel.setAttribute('aria-label','Tipo de preço para '+p.nome);[['fixo','R$'],['percentual','%']].forEach(([v,t])=>{const o=node('option','',t);o.value=v;sel.append(o);});
   const isPct=p.modo==='percentual';sel.value=isPct?'percentual':'fixo';
@@ -777,7 +771,7 @@ $('reload').onclick=async()=>{$('reload').disabled=true;await load();$('reload')
 
 function previewGlobal(){const percent=$('globalMode').value==='percentual',value=Number($('globalValue').value)||0;$('globalLabel').textContent=percent?'Porcentagem de lucro (%)':'Lucro fixo por produto (R$)';$('globalValue').max=percent?10000:100000;$('globalPreview').textContent='Exemplo com custo de R$ 10,00: preço final '+money(percent?10*(1+value/100):10+value)+'.';}
 function renderGlobal(){const rule=data.regra_geral;$('globalMode').value=rule?.modo||'percentual';$('globalValue').value=rule?.valor??0;
-  $('globalStatus').textContent=rule?'Regra geral ativa: '+ruleText(rule)+'. Os preços individuais ficam bloqueados.':'Nenhuma regra geral salva. Os preços individuais serão substituídos ao aplicar.';
+  $('globalStatus').textContent=rule?'Regra geral ativa: '+ruleText(rule)+'. Preços alterados em cada produto prevalecem; aplicar de novo substitui todos.':'Nenhuma regra geral salva. Os preços individuais serão substituídos ao aplicar.';
   const b=$('ruleBadge');b.className='pill '+(rule?'ok':'');b.replaceChildren();if(rule)b.append(node('span','d'));b.append(document.createTextNode(rule?'Regra ativa':'Sem regra'));
   $('cfgRule').textContent=ruleText(rule);renderOvRule();previewGlobal();}
 $('globalMode').onchange=previewGlobal;$('globalValue').oninput=previewGlobal;

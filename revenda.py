@@ -93,6 +93,7 @@ def tratar(w, rota, d, u):
             except (InvalidOperation, ValueError):
                 raise w.Erro('Informe uma porcentagem de 0 a 10000% ou lucro fixo de R$ 0 a R$ 100000.')
             dados['regra_geral'] = {'modo': modo, 'valor': float(valor)}
+            dados['ajustes'] = {}
             _salvar(w, u.id, dados)
             return {'ok': True, 'regra_geral': dados['regra_geral']}
         if rota == '/api/revenda/configurar':
@@ -103,8 +104,6 @@ def tratar(w, rota, d, u):
             _salvar(w, u.id, dados)
             return {'ok': True}
         if rota == '/api/revenda/preco':
-            if dados.get('regra_geral'):
-                raise w.Erro('A regra geral está ativa para todos os produtos. Altere a regra geral.', 409)
             nome = str(d.get('nome') or '')
             produto = next((p for p in w._catalogo() if p['nome'] == nome), None)
             if not produto:
@@ -122,7 +121,8 @@ def tratar(w, rota, d, u):
                 raise w.Erro('Informe um preço fixo igual ou maior que o custo, ou uma margem de 0 a 10000%.')
             regra = {'modo': modo, 'valor': float(valor)}
             preco = calcular_preco(custo, regra)
-            dados.setdefault('precos', {})[nome] = regra
+            # 'ajustes' valem sobre a regra geral; 'precos' antigos, que ela já substituiu, não voltam.
+            dados.setdefault('ajustes' if dados.get('regra_geral') else 'precos', {})[nome] = regra
             _salvar(w, u.id, dados)
             return {'ok': True, 'preco': float(preco)}
         if rota == '/api/revenda/alugar':
@@ -146,7 +146,10 @@ def tratar(w, rota, d, u):
         produtos = []
         for p in w._catalogo():
             custo = float(p['preco'])
-            regra = dados.get('regra_geral') or dados.get('precos', {}).get(p['nome'], custo)
+            if dados.get('regra_geral'):
+                regra = dados.get('ajustes', {}).get(p['nome'], dados['regra_geral'])
+            else:
+                regra = dados.get('precos', {}).get(p['nome'], custo)
             if not isinstance(regra, dict):
                 regra = {'modo': 'fixo', 'valor': regra}
             preco = calcular_preco(custo, regra)

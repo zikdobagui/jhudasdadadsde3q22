@@ -58,8 +58,15 @@ class RevendaTests(unittest.TestCase):
         self.assertEqual([p['preco'] for p in self.call('')['produtos']], [12, 24])
         self.catalog[0]['preco'] = 15
         self.assertEqual(self.call('')['produtos'][0]['preco'], 18)
-        with self.assertRaises(webapp.Erro):
-            self.call('/preco', {'nome': 'Produto A', 'preco': 100})
+
+    def test_preco_individual_prevalece_sobre_regra_geral(self):
+        self.catalog.append({'nome': 'Produto B', 'preco': 30, 'estoque': 1})
+        self.call('/preco', {'nome': 'Produto B', 'preco': 99})
+        self.call('/regra-geral', {'modo': 'acrescimo', 'valor': 5})
+        self.call('/preco', {'nome': 'Produto A', 'preco': 22})
+        self.assertEqual([p['preco'] for p in self.call('')['produtos']], [22, 35])
+        self.call('/regra-geral', {'modo': 'acrescimo', 'valor': 6})
+        self.assertEqual([p['preco'] for p in self.call('')['produtos']], [16, 36])
 
     def test_lucro_fixo_geral_e_isolamento_por_conta(self):
         self.call('/regra-geral', {'modo': 'acrescimo', 'valor': '5,00'})
