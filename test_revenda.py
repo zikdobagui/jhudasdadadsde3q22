@@ -68,6 +68,14 @@ class RevendaTests(unittest.TestCase):
         self.call('/regra-geral', {'modo': 'acrescimo', 'valor': 6})
         self.assertEqual([p['preco'] for p in self.call('')['produtos']], [16, 36])
 
+    def test_porcentagem_geral_bloqueia_preco_individual(self):
+        self.call('/regra-geral', {'modo': 'acrescimo', 'valor': 5})
+        self.call('/preco', {'nome': 'Produto A', 'preco': 22})
+        self.call('/regra-geral', {'modo': 'percentual', 'valor': 20})
+        with self.assertRaises(webapp.Erro):
+            self.call('/preco', {'nome': 'Produto A', 'preco': 100})
+        self.assertEqual(self.call('')['produtos'][0]['preco'], 12)
+
     def test_lucro_fixo_geral_e_isolamento_por_conta(self):
         self.call('/regra-geral', {'modo': 'acrescimo', 'valor': '5,00'})
         self.catalog.append({'nome': 'Produto B', 'preco': 30, 'estoque': 1})

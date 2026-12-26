@@ -104,6 +104,9 @@ def tratar(w, rota, d, u):
             _salvar(w, u.id, dados)
             return {'ok': True}
         if rota == '/api/revenda/preco':
+            if (dados.get('regra_geral') or {}).get('modo') == 'percentual':
+                raise w.Erro('Com porcentagem sobre o custo, o preço individual fica bloqueado. '
+                             'Aplique o lucro fixo por produto para definir cada preço.', 409)
             nome = str(d.get('nome') or '')
             produto = next((p for p in w._catalogo() if p['nome'] == nome), None)
             if not produto:
@@ -147,7 +150,9 @@ def tratar(w, rota, d, u):
         for p in w._catalogo():
             custo = float(p['preco'])
             if dados.get('regra_geral'):
-                regra = dados.get('ajustes', {}).get(p['nome'], dados['regra_geral'])
+                regra = dados['regra_geral']
+                if regra['modo'] == 'acrescimo':
+                    regra = dados.get('ajustes', {}).get(p['nome'], regra)
             else:
                 regra = dados.get('precos', {}).get(p['nome'], custo)
             if not isinstance(regra, dict):

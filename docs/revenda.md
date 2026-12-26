@@ -38,11 +38,12 @@ sobre o custo ou lucro fixo por produto. Exemplo: custo de R$ 10 e margem de
 20% resultam em R$ 12; lucro fixo de R$ 5 resulta em R$ 15. Clique em
 **Aplicar a todos os produtos** para salvar. A regra vale para o catálogo inteiro
 da conta autenticada, incluindo produtos novos e custos atualizados. Ela
-substitui os ajustes individuais anteriores. Depois, cada produto ainda pode
+substitui os ajustes individuais anteriores. Com lucro fixo, cada produto ainda pode
 receber um preço individual, que prevalece até a regra geral ser aplicada de novo.
+Com porcentagem, os preços individuais ficam bloqueados.
 Até salvar a regra geral, os preços anteriores continuam.
 A API `/api/revenda/regra-geral` aceita `modo` (`percentual` ou `acrescimo`) e `valor`.
-O endpoint `/api/revenda/preco` continua aceitando alterações com a regra geral ativa.
+O endpoint `/api/revenda/preco` recusa alterações (409) enquanto a regra geral for percentual.
 
 No bot Telegram, o administrador encontra **Alterar Comissão %** e
 **Comissão fixa R$** em **Configurar indicações**. Salvar um valor ativa o modo
