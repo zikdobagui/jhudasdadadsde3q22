@@ -18,7 +18,7 @@ class PrecosTests(unittest.TestCase):
     def setUp(self):
         self.inicio = os.getcwd()
         self.itens = [{'nome': 'NETFLIX', 'valor': 10, 'stock': 2}, {'nome': 'HBO', 'valor': 20, 'stock': 1}]
-        p = patch.object(CL, '_central_get_stock', lambda config: self.itens)
+        p = self.p = patch.object(CL, '_central_get_stock', lambda config: self.itens)
         p.start()
         self.addCleanup(p.stop)
         self.bots = [self.pasta(), self.pasta()]
@@ -95,6 +95,36 @@ class PrecosTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             CL.salvar_regra_de_preco('percentual', 10)
 
+    def test_mostra_o_fornecedor_e_os_dois_saldos(self):
+        import estoque_rl
+        os.chdir(self.pasta(central_stock_api_url='https://c.test', central_stock_api_key='k', child_api_only=True,
+                            stock_api_provider='central_rl', stock_rl_key='chave-rl'))
+        rl = {'catalogo': {'produtos': [{'nome': 'SPOTIFY', 'custo': 5, 'estoque': 1},
+                                        {'nome': 'Netflix', 'custo': 7, 'estoque': 1}]}, 'saldo': {'saldo': 6}}
+        resposta = SimpleNamespace(raise_for_status=lambda: None,
+                                   json=lambda: {'stock': self.itens, 'saldo': 300})
+        self.p.stop()   # usa a consulta real da central
+        self.addCleanup(self.p.start)
+        with patch.object(central.requests, 'get', return_value=resposta), patch.object(estoque_rl, '_cache', {}), \
+                patch.object(estoque_rl, '_chamar', lambda chave, acao, *a, **k: rl[acao]) as _:
+            catalogo = CL.catalogo_precos()
+        self.assertEqual(catalogo['saldos'], {'central': 300.0, 'rl': 6.0})
+        # Netflix é mais barato na RL, mas o saldo de lá não paga: a venda sai pela central.
+        self.assertEqual({i['nome']: i['origem'] for i in catalogo['itens']},
+                         {'NETFLIX': 'central', 'HBO': 'central', 'SPOTIFY': 'rl'})
+        with patch.object(central.requests, 'get', return_value=resposta), patch.object(estoque_rl, '_cache', {}), \
+                patch.object(estoque_rl, '_chamar', side_effect=estoque_rl.ErroRL('fora do ar')):
+            self.assertEqual(CL.catalogo_precos()['saldos'], {'central': 300.0, 'rl': None})
+
+    def test_central_so_informa_o_saldo_do_dono_da_chave(self):
+        import api_catalogo
+        with patch.object(api_catalogo, 'gerar_catalogo', return_value=[]), \
+                patch.object(api_catalogo, '_reseller_billing_enabled', return_value=True), \
+                patch.object(api_catalogo.database, 'load_user_data', lambda uid: {'saldo': '12.5'} if uid == '7' else None):
+            self.assertEqual(api_catalogo.estoque_para_filhos('7')['saldo'], 12.5)
+            self.assertEqual(api_catalogo.estoque_para_filhos('8')['saldo'], 0.0)
+            self.assertNotIn('saldo', api_catalogo.estoque_para_filhos())
+
     def sinc(self):
         lic = {'api_url': 'https://site.test', 'bot_id': 'B', 'segredo': 's', 'runner_id': 'r'}
         return filho_sync.Sincronizador(Mock(), lic, database=SimpleNamespace(), api=central, post=Mock(),
@@ -147,6 +177,9 @@ class ServidorPrecosTests(Base):
             d = {'tipo': 'evento', 'acao': acao}
             self.assertTrue(servidor._permitido_membro('comando', d, {'store'}))
             self.assertFalse(servidor._permitido_membro('comando', d, {'natal', 'sac', 'promo'}))
+        r = servidor._filtrar_para_membro('eventos', {'eventos': {'precos': {'itens': [], 'saldos': {'rl': 5}}},
+                                                      'comandos': []}, {'permissoes': {'store'}})
+        self.assertEqual(r['eventos'], {'precos': {'itens': []}})   # saldo é só do dono
         r = servidor._filtrar_para_membro('eventos', {'eventos': {'precos': {}, 'sac': {}}, 'comandos': []},
                                           {'permissoes': {'sac'}})
         self.assertEqual(r['eventos'], {'sac': {}})

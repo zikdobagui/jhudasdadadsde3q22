@@ -2506,6 +2506,8 @@ def _filtrar_para_membro(rota, resposta, membro):
         if isinstance(retrato, dict):
             resposta['eventos'] = {k: v for k, v in retrato.items()
                                    if k == 'config' or _EVENTOS_PARTES.get(k) in perms}
+            if isinstance(resposta['eventos'].get('precos'), dict):
+                resposta['eventos']['precos'].pop('saldos', None)   # saldo nos fornecedores: só o dono vê
         acoes = _acoes_evento([c['id'] for c in resposta.get('comandos') or []])
         resposta['comandos'] = [c for c in resposta.get('comandos') or [] if _evento_visivel(acoes.get(c['id']), perms)]
     return resposta

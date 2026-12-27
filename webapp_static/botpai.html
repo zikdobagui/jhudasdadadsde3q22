@@ -931,6 +931,7 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
           <div data-evempty class="empty hide"></div>
           <div data-evbody class="hide">
             <div id="pcAviso" class="callout warn hide" style="margin:0 0 18px" role="status"></div>
+            <div id="pcSaldos" class="kpis" style="margin-bottom:18px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"></div>
             <form id="pcRegra" class="card" style="margin-bottom:18px">
               <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-tag"/></svg><h2>Regra geral</h2></div><p>Vale para todos os produtos deste bot, inclusive os novos, menos os que têm preço próprio.</p></div><span class="badge ok" id="pcRegraAtual">—</span></div>
               <div class="pcrule">
@@ -945,6 +946,7 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
               <div class="pctools">
                 <form class="search" role="search" onsubmit="return false"><svg class="i sm" aria-hidden="true"><use href="#i-search"/></svg><label for="pcBusca" class="sr">Buscar produto</label><input id="pcBusca" type="search" placeholder="Buscar produto" autocomplete="off"></form>
                 <label for="pcFiltro" class="sr">Filtrar produtos</label><select id="pcFiltro"><option value="">Todos os produtos</option><option value="proprio">Com preço próprio</option><option value="semlucro">Sem lucro</option></select>
+                <label for="pcOrigem" class="sr">Filtrar por fornecedor</label><select id="pcOrigem"><option value="">Todos os fornecedores</option><option value="central">Loja central</option><option value="rl">RL STORE</option></select>
                 <span class="help" id="pcTotal" role="status" style="margin:0"></span>
               </div>
               <div id="pcLista"></div>
@@ -1844,6 +1846,8 @@ $('evPedidos').addEventListener('click',async e=>{
 
 /* catálogo e preços: ficam em database/price_overrides.json deste bot */
 const pc={rasc:{},regra:false};   // rasc: o que foi digitado e ainda não foi salvo, por produto
+const PC_FORN={central:'Loja central',rl:'RL STORE'};
+function pcSemSaldo(i){const s=ev.data.precos.saldos?.[i.origem];return s!=null&&s+0.001<i.custo;}
 function pcCalc(custo,modo,v){return modo==='percentual'?custo*(1+v/100):modo==='acrescimo'?custo+v:v;}
 function pcRegraTexto(r){return r?.modo==='acrescimo'?money(r.valor)+' por produto':Number(r?.valor||0).toLocaleString('pt-BR')+'% sobre o custo';}
 function pcPrevia(){
@@ -1863,7 +1867,7 @@ function pcConta(i,modo,valor){
 function pcLinha(i,n,central){
   const modo=central?(i.proprio?.modo||'regra'):'fixo',r=pc.rasc[i.nome]||{modo,valor:i.proprio?.valor??i.preco},ganho=i.preco-i.custo,wait=evPendKey('preco:'+i.nome);
   const op=(v,t)=>`<option value="${v}"${r.modo===v?' selected':''}>${t}</option>`;
-  return `<div class="pcrow" data-i="${n}"><div><h3>${esc(i.nome)}</h3><div class="tags"><span class="badge nodot">${int(i.estoque)} em estoque</span>${i.proprio?'<span class="badge warn nodot">Preço próprio</span>':''}<button type="button" class="linkbtn" data-copiar>Copiar oferta</button></div></div>`
+  return `<div class="pcrow" data-i="${n}"><div><h3>${esc(i.nome)}</h3><div class="tags">${i.origem?`<span class="badge nodot ${i.origem==='rl'?'info':'ok'}" title="Fornecedor">${esc(PC_FORN[i.origem]||i.origem)}</span>`:''}<span class="badge nodot">${int(i.estoque)} em estoque</span>${pcSemSaldo(i)?'<span class="badge bad nodot" title="Seu saldo neste fornecedor não paga este produto: a venda será recusada.">Falta saldo</span>':''}${i.proprio?'<span class="badge warn nodot">Preço próprio</span>':''}<button type="button" class="linkbtn" data-copiar>Copiar oferta</button></div></div>`
     +(central?`<div class="pcnum"><small>Custo</small><b>${money(i.custo)}</b></div>`:'<div></div>')
     +`<div class="pcnum"><small>Preço</small><b>${money(i.preco)}</b></div>`
     +(central?`<div class="pcnum${ganho>0?' gain':''}"><small>Lucro</small><b>${money(ganho)}</b></div>`:'<div></div>')
@@ -1874,7 +1878,9 @@ function renderPrecos(){
   aviso.classList.toggle('hide',!txt);aviso.textContent=txt;
   $('pcRegra').classList.toggle('hide',!d?.central);$('pcLista').parentElement.classList.toggle('hide',!d);
   if(!d)return;
-  const proprios=d.itens.filter(i=>i.proprio).length;
+  const proprios=d.itens.filter(i=>i.proprio).length,saldos=Object.entries(d.saldos||{});
+  $('pcSaldos').classList.toggle('hide',!saldos.length);
+  $('pcSaldos').innerHTML=kpiHtml(saldos.map(([k,v])=>{const meus=d.itens.filter(i=>i.origem===k),falta=meus.filter(pcSemSaldo).length;return {l:'Seu saldo · '+PC_FORN[k],v:v==null?'—':money(v),a:v>0,s:v==null?'Não informado agora':falta?'Não paga '+falta+' de '+meus.length+' produtos':meus.length+(meus.length===1?' produto':' produtos')};}));
   if(d.central){
     $('pcRegraAtual').textContent=pcRegraTexto(d.regra);$('pcSalvar').disabled=evPendKey('preco:regra');
     $('pcSubstituirBox').classList.toggle('hide',!proprios);$('pcSubstituirTexto').textContent=proprios===1?'Trocar também o produto com preço próprio':'Trocar também os '+proprios+' produtos com preço próprio';
@@ -1884,9 +1890,9 @@ function renderPrecos(){
   pcDesenhar();
 }
 function pcDesenhar(){
-  const d=ev.data.precos,q=$('pcBusca').value.trim().toLowerCase(),f=$('pcFiltro').value;
-  const l=d.itens.map((i,n)=>[i,n]).filter(([i])=>(!q||i.nome.toLowerCase().includes(q))&&(!f||(f==='proprio'?i.proprio:d.central&&i.preco<=i.custo))).sort((a,b)=>a[0].nome.localeCompare(b[0].nome,'pt-BR'));
-  $('pcFiltro').classList.toggle('hide',!d.central);
+  const d=ev.data.precos,q=$('pcBusca').value.trim().toLowerCase(),f=$('pcFiltro').value,o=new Set(d.itens.map(i=>i.origem)).size<2?'':$('pcOrigem').value;
+  const l=d.itens.map((i,n)=>[i,n]).filter(([i])=>(!q||i.nome.toLowerCase().includes(q))&&(!o||i.origem===o)&&(!f||(f==='proprio'?i.proprio:d.central&&i.preco<=i.custo))).sort((a,b)=>a[0].nome.localeCompare(b[0].nome,'pt-BR'));
+  $('pcFiltro').classList.toggle('hide',!d.central);$('pcOrigem').classList.toggle('hide',new Set(d.itens.map(i=>i.origem)).size<2);
   $('pcTotal').textContent=l.length===1?'1 produto':l.length+' produtos';
   $('pcLista').innerHTML=l.map(([i,n])=>pcLinha(i,n,d.central)).join('')||'<div class="empty"><h2>'+(d.itens.length?'Nenhum produto encontrado':'Estoque vazio')+'</h2><p>'+(d.itens.length?'Tente outra busca ou filtro.':'Quando houver estoque, os produtos aparecem aqui.')+'</p></div>';
 }
@@ -1909,7 +1915,7 @@ $('pcLista').addEventListener('click',async e=>{
   if(!e.target.matches('[data-copiar]'))return;const [i]=pcItem(e.target);
   try{await navigator.clipboard.writeText([info.nome_loja,i.nome,i.descricao,money(i.preco),info.username?'https://t.me/'+info.username:''].filter(Boolean).join('\n'));toast('Oferta copiada.','ok');}catch(err){toast('O navegador não deixou copiar.','err');}
 });
-$('pcBusca').oninput=pcDesenhar;$('pcFiltro').onchange=pcDesenhar;
+$('pcBusca').oninput=pcDesenhar;$('pcFiltro').onchange=$('pcOrigem').onchange=pcDesenhar;
 $('pcModo').onchange=$('pcValor').oninput=()=>{pc.regra=true;pcPrevia();};
 $('pcRegra').onsubmit=async e=>{
   e.preventDefault();const dados={modo:$('pcModo').value,valor:num($('pcValor').value),substituir:$('pcSubstituir').checked&&!$('pcSubstituirBox').classList.contains('hide')};

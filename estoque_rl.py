@@ -21,6 +21,7 @@ RECUSAS = (400, 402, 404, 409, 413)   # respostas definitivas: nada foi comprado
 
 _lock = threading.RLock()
 _cache = {}
+_saldos = {}   # chave -> saldo da última consulta do catálogo
 _em_uso = set()
 
 
@@ -90,11 +91,17 @@ def estoque(chave):
         except ErroRL:
             if atual and agora - atual[0] < CACHE_FALHA_SEG:
                 return [dict(p) for p in atual[1]]
+            _saldos.pop(chave, None)
             raise
         for p in lista:
             p['sem_saldo'] = disponivel + 0.001 < p['valor']
-        _cache[chave] = (agora, lista)
+        _cache[chave], _saldos[chave] = (agora, lista), disponivel
         return [dict(p) for p in lista]
+
+
+def ultimo_saldo(chave):
+    """Saldo visto por estoque(); None se a RL não respondeu."""
+    return _saldos.get(chave)
 
 
 def _ler_pendentes():

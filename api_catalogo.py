@@ -378,8 +378,9 @@ def modelo_produto():
     return texto.strip()
 
 
-def estoque_para_filhos():
-    """Resposta de /api/stock: produtos com a mesma descrição do bot principal e o modelo da tela."""
+def estoque_para_filhos(dono_id=''):
+    """Resposta de /api/stock: produtos com a mesma descrição do bot principal e o modelo da tela.
+    Com a chave de um dono, traz também o saldo que paga as vendas dele."""
     personalizadas = _descricoes_personalizadas()
     itens = []
     for item in gerar_catalogo():
@@ -387,7 +388,10 @@ def estoque_para_filhos():
         if personalizadas.get(item['name']):
             item['descricao'] = personalizadas[item['name']]
         itens.append(item)
-    return {'stock': itens, 'modelo_produto': modelo_produto()}
+    resposta = {'stock': itens, 'modelo_produto': modelo_produto()}
+    if dono_id and _reseller_billing_enabled():
+        resposta['saldo'] = (_load_user_for_billing(dono_id) or {}).get('saldo', 0.0)
+    return resposta
 
 
 def reservar_primeiro_acesso(servico, child_bot_id='', buyer_id='', sale_id='', reseller_admin_id=''):
@@ -566,10 +570,11 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
         if path in ('/api/stock', '/api/stock/summary'):
-            if not self._autorizado():
+            auth = self._autorizado()
+            if not auth:
                 self._responder_json(401, {'error': 'unauthorized'})
                 return
-            self._responder_json(200, estoque_para_filhos())
+            self._responder_json(200, estoque_para_filhos('' if auth == 'global' else auth))
             return
 
         if path == '/api/user':

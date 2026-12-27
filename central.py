@@ -1307,6 +1307,7 @@ class ControleLogins():
         }
 
     _modelo_central = ''
+    _saldo_central = None   # saldo do dono na loja central, na última consulta
 
     @classmethod
     def _remote_get_stock(cls):
@@ -1351,6 +1352,7 @@ class ControleLogins():
 
     @classmethod
     def _central_get_stock(cls, config):
+        ControleLogins._saldo_central = None
         response = requests.get(
             f"{config['url']}/api/stock",
             headers={'X-Stock-Key': config['key']},
@@ -1362,6 +1364,8 @@ class ControleLogins():
         modelo = dados.get('modelo_produto') if isinstance(dados, dict) else None
         if isinstance(modelo, str) and '{nome_servico}' in modelo:
             ControleLogins._modelo_central = modelo
+        if isinstance(dados, dict) and isinstance(dados.get('saldo'), (int, float)):
+            ControleLogins._saldo_central = float(dados['saldo'])
         return dados.get('stock', [])
 
     @classmethod
@@ -1481,11 +1485,15 @@ class ControleLogins():
 
     @classmethod
     def catalogo_precos(cls):
-        """Produtos com custo e preço deste bot, para a aba Catálogo e preços do painel."""
+        """Produtos com fornecedor, custo e preço deste bot, para a aba Catálogo e preços do painel."""
         itens = {}
         if cls.usando_estoque_central():
             dados = cls._load_price_overrides()
-            for item in cls._remote_get_stock() or []:
+            config = cls._remote_config() or {}
+            provedor = config.get('provedor') or 'central'
+            pares = cls._estoque_combinado(config) if provedor == 'central_rl' else [
+                (provedor, item) for item in cls._remote_get_stock() or []]
+            for origem, item in pares:
                 nome = cls._stock_item_name(item)
                 chave = cls._normalizar_servico(nome)
                 if not chave or chave in itens:
@@ -1493,12 +1501,17 @@ class ControleLogins():
                 proprio = dados['prices'].get(chave)
                 if proprio is not None and not isinstance(proprio, dict):
                     proprio = {'modo': 'fixo', 'valor': proprio}
-                itens[chave] = {'nome': nome, 'custo': float(cls._stock_item_value(item) or 0),
+                itens[chave] = {'nome': nome, 'origem': origem, 'custo': float(cls._stock_item_value(item) or 0),
                                 'preco': float(cls._sale_price_for_item(item) or 0),
                                 'estoque': int(item.get('stock', item.get('quantidade', 0)) or 0),
                                 'descricao': str(item.get('descricao') or '')[:200],
                                 'duracao': item.get('duracao') or 30, 'proprio': proprio}
-            return {'central': True, 'regra': cls._regra_de_preco(dados), 'itens': list(itens.values())[:400]}
+            saldos = {'central': cls._saldo_central} if provedor != 'rl' else {}
+            if provedor != 'central':
+                import estoque_rl
+                saldos['rl'] = estoque_rl.ultimo_saldo(config.get('rl_chave') or config.get('key'))
+            return {'central': True, 'regra': cls._regra_de_preco(dados), 'saldos': saldos,
+                    'itens': list(itens.values())[:400]}
         with open_utf8('database/acessos.json', 'r') as f:
             acessos = json.load(f)['acessos']
         for a in acessos:
