@@ -1494,7 +1494,7 @@ _EVENTO_ACOES = ('config', 'natal_anunciar', 'natal_responder', 'natal_remover',
                  'cupom_criar', 'cupom_desativar',   # cupons: coupons.py do filho
                  'promocoes_salvar',                 # promocoes_automaticas.py do filho
                  'preco_regra', 'preco_salvar')      # preços: central.ControleLogins do filho
-_PROMOCOES_CAMPOS = ('ativo', 'texto', 'intervalo_min_minutos', 'intervalo_max_minutos',
+_PROMOCOES_CAMPOS = ('ativo', 'texto', 'conteudo', 'intervalo_min_minutos', 'intervalo_max_minutos',
                      'limite_diario', 'intervalo_cliente_horas', 'hora_inicio', 'hora_fim')
 _EVENTO_ENVIOS = ('natal_anunciar', 'caixa_enviar')   # um de cada por vez
 EVENTO_DADOS_MAX = 120_000          # bytes do JSON de dados (prêmio "produto" leva uma linha por unidade)
@@ -1748,7 +1748,9 @@ def _validar_evento(d):
             raise ErroBotPai('Ligado/desligado inválido.')
         if 'texto' in dados and (not isinstance(dados['texto'], str) or not dados['texto'].strip()):
             raise ErroBotPai('Escreva pelo menos uma mensagem.')
-        for campo in _PROMOCOES_CAMPOS[2:]:
+        if 'conteudo' in dados and dados['conteudo'] not in ('mensagens', 'produtos'):
+            raise ErroBotPai('Escolha enviar mensagens ou ofertas de produtos.')
+        for campo in _PROMOCOES_CAMPOS[3:]:
             if campo in dados and (isinstance(dados[campo], bool) or not isinstance(dados[campo], (int, float))):
                 raise ErroBotPai('Os intervalos e horários devem ser números inteiros.')
     if acao in ('preco_regra', 'preco_salvar'):

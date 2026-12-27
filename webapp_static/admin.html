@@ -846,13 +846,18 @@ function cardPromocoesAutomaticas() {
     const chave = el('button', {class: 'sw gr', type: 'button', role: 'switch', 'aria-label': 'Ativar promoções automáticas', 'aria-checked': 'false', 'aria-describedby': 'promoAutoDescricao'});
     const txt = el('textarea', {id: 'promoAutoTexto', class: 'txn', rows: 8, style: 'min-height:180px', required: true, placeholder: 'Uma mensagem por linha. Ex.:\n🛍️ Que tal comprar um produto hoje, {nome}?\n🔥 Ofertas da semana no ar!', 'aria-describedby': 'promoAutoTextoAjuda promoAutoContador'});
     txt.value = config.texto || '';
+    const conteudo = el('select', {id: 'promoAutoConteudo'}, el('option', {value: 'mensagens'}, 'Só mensagens'), el('option', {value: 'produtos'}, 'Ofertas de produtos'));
+    conteudo.value = config.conteudo || 'mensagens';
+    const dica = el('p', {class: 'mut promo-auto-info'}, 'Cada envio leva um produto diferente, com preço e botão de compra, junto com uma das mensagens abaixo. Só entram produtos com estoque e que o seu saldo no fornecedor paga.');
     const contador = el('div', {class: 'cnt', id: 'promoAutoContador'}), previa = el('div', {class: 'promo-auto-preview', id: 'promoAutoPrevia', 'aria-label': 'Prévia da mensagem'});
     const atualizarPrevia = () => {
       const linhas = txt.value.split('\n').map(l => l.trim()).filter(Boolean), longa = linhas.find(l => l.length > 1500);
       contador.textContent = `${linhas.length} ${linhas.length === 1 ? 'mensagem' : 'mensagens'} (máx. 50, até 1500 caracteres cada)` + (longa ? ' — uma linha passou de 1500!' : '');
-      previa.textContent = linhas.length ? linhas.map((l, i) => `${i + 1}. ${l.replace(/\{nome\}/g, 'Cliente')}`).join('\n\n') : 'Escreva uma mensagem para visualizar aqui.';
+      const oferta = conteudo.value === 'produtos'; dica.hidden = !oferta;
+      if (oferta && linhas.length) previa.textContent = linhas[0].replace(/\{nome\}/g, 'Cliente') + '\n\n🛍️ Nome do produto\n💰 R$ 19,90\n⏳ 30 dias\n📦 5 em estoque\n\n[ 🛒 Comprar por R$ 19,90 ]\n[ 🏪 Abrir loja ]\n[ 🛍️ Ver catálogo ]\n[ Parar promoções ]';
+      else previa.textContent = linhas.length ? linhas.map((l, i) => `${i + 1}. ${l.replace(/\{nome\}/g, 'Cliente')}`).join('\n\n') : 'Escreva uma mensagem para visualizar aqui.';
     };
-    txt.oninput = () => { atualizarPrevia(); feedback.className = 'promo-auto-feedback mut'; feedback.textContent = 'Texto alterado. Salve para aplicar.'; };
+    conteudo.onchange = txt.oninput = () => { atualizarPrevia(); feedback.className = 'promo-auto-feedback mut'; feedback.textContent = 'Alteração pendente. Salve para aplicar.'; };
     const numero = (id, valor, min, max) => el('input', {id, type: 'number', min, max, step: 1, value: valor, required: true, inputmode: 'numeric'});
     const minimo = numero('promoAutoMin', config.intervalo_min_minutos ?? 30, 15, 1440);
     const maximo = numero('promoAutoMax', config.intervalo_max_minutos ?? 90, 15, 1440);
@@ -871,6 +876,7 @@ function cardPromocoesAutomaticas() {
       const proximo = Number(st.proximo_envio);
       const data = proximo > 0 ? new Intl.DateTimeFormat('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}).format(new Date(proximo * 1000)) : '';
       resumo.textContent = `${Number(st.enviados_hoje) || 0} enviados hoje · ${Number(st.optouts) || 0} clientes optaram por não receber. ` +
+        (st.ultimo_produto ? `Última oferta: ${st.ultimo_produto}. ` : '') + (config.ativo && st.sem_produtos ? 'Nenhum produto disponível para ofertar: confira estoque e saldo. ' : '') +
         (!config.ativo ? 'Programação pausada.' : data ? `Próxima verificação: ${data} (Brasília).` : 'Aguardando o próximo agendamento.');
     };
     const executar = async fn => {
@@ -898,7 +904,7 @@ function cardPromocoesAutomaticas() {
       if (!txt.value.trim()) txt.setCustomValidity('Escreva a mensagem promocional.');
       if (!form.reportValidity()) return;
       executar(async () => {
-        const dados = await api('promocoes/salvar', {ativo: !!config.ativo, texto: txt.value,
+        const dados = await api('promocoes/salvar', {ativo: !!config.ativo, texto: txt.value, conteudo: conteudo.value,
           intervalo_min_minutos: Number(minimo.value), intervalo_max_minutos: Number(maximo.value),
           limite_diario: Number(limite.value), intervalo_cliente_horas: Number(descanso.value),
           hora_inicio: Number(inicio.value), hora_fim: Number(fim.value)});
@@ -909,7 +915,7 @@ function cardPromocoesAutomaticas() {
     [txt, minimo, maximo, limite, descanso, inicio, fim].forEach(i => i.addEventListener('input', () => {
       txt.setCustomValidity(''); minimo.setCustomValidity(''); fim.setCustomValidity('');
     }));
-    fieldset.append(campo('Mensagens (uma por linha — o bot sorteia uma a cada envio)', txt), contador,
+    fieldset.append(campo('O que enviar', conteudo), dica, campo('Mensagens (uma por linha — o bot sorteia uma a cada envio)', txt), contador,
       el('p', {class: 'mut promo-auto-info', id: 'promoAutoTextoAjuda'}, 'Texto simples, com emojis. Cada linha é uma mensagem diferente. Use {nome} para o nome do cliente; a prévia usa “Cliente”.'),
       el('div', {class: 'promo-auto-fields'}, campo('Intervalo mínimo (minutos)', minimo), campo('Intervalo máximo (minutos)', maximo),
         campo('Limite total de envios por dia', limite), campo('Pausa para o mesmo cliente (horas)', descanso),

@@ -346,6 +346,100 @@ class PromocoesAutomaticasTests(unittest.TestCase):
         bot.answer_callback_query.assert_called()
 
 
+class OfertasDeProdutosTests(PromocoesAutomaticasTests):
+    """Repete a suíte da agenda no modo ofertas e confere o que é próprio dele."""
+    def setUp(self):
+        super().setUp()
+        self.imagem = None
+        self.saldos = {'central': 300, 'rl': 6}
+        self.itens = [self.item('Netflix', 14.4, 12, 3)]
+        p = patch.object(promo, '_ofertas_fns', (
+            lambda: {'itens': self.itens, 'saldos': self.saldos},
+            lambda nome: 'exibir_servico|' + nome, lambda nome: self.imagem, None))
+        p.start()
+        self.addCleanup(p.stop)
+
+    @staticmethod
+    def item(nome, preco, custo, estoque, origem='central'):
+        return {'nome': nome, 'preco': preco, 'custo': custo, 'estoque': estoque, 'origem': origem, 'duracao': 30}
+
+    def ativar(self, **dados):
+        return super().ativar(conteudo='produtos', **dados)
+
+    def test_oferta_tem_preco_e_botao_que_abre_o_produto(self):
+        self.usuario()
+        self.ativar(texto='Oi {nome}!')
+        self.vencer_agenda()
+        args, kwargs = self.bot.send_message.call_args
+        self.assertEqual(args[1], 'Oi Ana!\n\n🛍️ Netflix\n💰 R$ 14,40\n⏳ 30 dias\n📦 3 em estoque')
+        botoes = [l[0] for l in kwargs['reply_markup'].to_dict()['inline_keyboard']]
+        self.assertEqual((botoes[0]['text'], botoes[0]['callback_data']), ('🛒 Comprar por R$ 14,40', 'exibir_servico|Netflix'))
+        self.assertEqual(botoes[-1]['callback_data'], 'promo_auto:parar')
+        self.assertEqual(self.status()['ultimo_produto'], 'Netflix')
+
+    def test_so_oferta_o_que_da_para_vender(self):
+        self.itens = [self.item('Esgotado', 10, 5, 0), self.item('Sem saldo RL', 10, 7, 2, 'rl'),
+                      self.item('Prejuizo', 4, 5, 2), self.item('Gratis', 0, 0, 2), self.item('Bom', 8, 6, 2, 'rl')]
+        self.assertEqual([p['nome'] for p in promo._produtos_para_ofertar()], ['Bom'])
+        # Saldo não informado ou estoque próprio (sem custo) não impede a oferta.
+        self.saldos = {'rl': None}
+        self.itens = [self.item('X', 10, 7, 2, 'rl'), {'nome': 'Proprio', 'preco': 5, 'custo': None, 'estoque': 1}]
+        self.assertEqual(len(promo._produtos_para_ofertar()), 2)
+
+    def test_sem_produto_nao_envia_nem_gasta_a_vez_do_cliente(self):
+        self.usuario()
+        itens, self.itens = self.itens, []
+        self.ativar()
+        self.assertEqual(self.vencer_agenda()['acao'], 'sem_produtos')
+        self.bot.send_message.assert_not_called()
+        self.assertTrue(self.status()['sem_produtos'])
+        self.itens = itens
+        self.assertEqual(self.vencer_agenda()['acao'], 'enviado')
+        self.assertFalse(self.status()['sem_produtos'])
+
+    def test_cliente_recebe_todos_os_produtos_antes_de_repetir(self):
+        self.usuario()
+        self.itens = [self.item(n, 10, 5, 1) for n in 'ABC']
+        self.ativar(intervalo_cliente_horas=24)
+        vistos = []
+        for _ in range(5):
+            self.vencer_agenda()
+            vistos.append(self.status()['ultimo_produto'])
+            self.agora += 24 * 3600
+        self.assertEqual(vistos, list('ABCAB'))
+
+    def test_imagem_do_produto_e_volta_para_texto_se_for_recusada(self):
+        self.usuario()
+        self.imagem = str(self.root/'p.jpg')
+        Path(self.imagem).write_bytes(b'x')
+        self.ativar(intervalo_cliente_horas=24)
+        self.vencer_agenda()
+        self.bot.send_photo.assert_called_once()
+        self.bot.send_message.assert_not_called()
+        self.bot.send_photo.side_effect = ErroTelegram(400, 'Bad Request: IMAGE_PROCESS_FAILED')
+        self.agora += 24 * 3600
+        self.assertEqual(self.vencer_agenda()['acao'], 'enviado')
+        self.bot.send_message.assert_called_once()
+        self.bot.send_photo.side_effect = ErroTelegram(403, 'Forbidden: bot was blocked by the user')
+        self.agora += 24 * 3600
+        self.assertEqual(self.vencer_agenda()['acao'], 'falha')
+        self.bot.send_message.assert_called_once()
+        self.assertEqual(self.status()['bloqueados'], 1)
+
+    def test_banco_antigo_ganha_a_coluna_e_conteudo_invalido_e_recusado(self):
+        con = sqlite3.connect(promo.DB_PATH)
+        con.execute("CREATE TABLE envios(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, reservado_em REAL "
+                    "NOT NULL, dia TEXT NOT NULL, status TEXT NOT NULL, erro TEXT NOT NULL DEFAULT '', finalizado_em REAL)")
+        con.execute("INSERT INTO envios(user_id,reservado_em,dia,status) VALUES(1,1,'2026-12-16','enviado')")
+        con.commit()
+        con.close()
+        self.assertEqual(self.status()['ultimo_produto'], '')
+        self.assertEqual(self.status()['enviados_hoje'], 1)
+        with self.assertRaises(ValueError):
+            promo.salvar_config({'conteudo': 'outro'})
+        self.assertEqual(promo.PADRAO['conteudo'], 'mensagens')   # ninguém muda de modo sozinho
+
+
 class MensagensSorteadasTests(unittest.TestCase):
     def test_uma_mensagem_por_linha(self):
         cfg = promo._validar({'texto': '  Oi {nome}  \n\n🔥 Oferta\n'})

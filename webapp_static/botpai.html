@@ -971,7 +971,10 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
             </div>
             <div class="card" style="margin-top:18px">
               <div class="cardhead"><div><div class="ttl"><span class="emo" aria-hidden="true">📣</span><h2>Programação</h2></div><p id="prStatus">—</p></div><label class="toggle"><input type="checkbox" id="prAtivo"><span></span><b id="prAtivoText">Desligadas</b></label></div>
-              <label for="prTexto">Mensagens (uma por linha — o bot sorteia uma a cada envio)</label>
+              <label for="prConteudo">O que enviar</label>
+              <select id="prConteudo"><option value="mensagens">Só mensagens</option><option value="produtos">Ofertas de produtos</option></select>
+              <p class="help hide" id="prDica" style="margin-bottom:14px">Cada envio leva um produto diferente, com preço e botão de compra, junto com uma das mensagens abaixo. Só entram produtos com estoque e que o seu saldo no fornecedor paga.</p>
+              <label for="prTexto" style="margin-top:14px">Mensagens (uma por linha — o bot sorteia uma a cada envio)</label>
               <textarea id="prTexto" rows="8" style="min-height:170px" placeholder="🛍️ Que tal comprar um produto hoje, {nome}?&#10;🔥 Ofertas da semana no ar!"></textarea>
               <p class="dlgcount" id="prCount"></p>
               <div class="evgrid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
@@ -1929,7 +1932,11 @@ function prLinhas(){return $('prTexto').value.split('\n').map(l=>l.trim()).filte
 function prPrevia(){
   const l=prLinhas(),longa=l.some(x=>x.length>1500);
   $('prCount').textContent=l.length+(l.length===1?' mensagem':' mensagens')+' (máx. 50, até 1500 caracteres cada)'+(longa?' — uma linha passou de 1500!':'');
-  $('prPrevia').textContent=l.length?l.map((x,i)=>(i+1)+'. '+x.replace(/\{nome\}/g,'Cliente')).join('\n\n'):'Escreva uma mensagem para ver a prévia.';
+  const of=$('prConteudo').value==='produtos';$('prDica').classList.toggle('hide',!of);
+  if(of&&l.length){
+    const d=ev.data?.precos,p=d?.itens?.find(i=>i.estoque>0&&i.preco>0&&i.preco>=(i.custo||0)&&!pcSemSaldo(i))||{nome:'Nome do produto',preco:19.9,duracao:30,estoque:5};
+    $('prPrevia').textContent=l[0].replace(/\{nome\}/g,'Cliente')+'\n\n🛍️ '+p.nome+'\n💰 '+money(p.preco)+(/^\d+$/.test(p.duracao)?'\n⏳ '+p.duracao+(Number(p.duracao)===1?' dia':' dias'):'')+'\n📦 '+int(p.estoque)+' em estoque\n\n[ 🛒 Comprar por '+money(p.preco)+' ]\n[ 🏪 Abrir loja ]\n[ 🛍️ Ver catálogo ]\n[ Parar promoções ]';
+  }else $('prPrevia').textContent=l.length?l.map((x,i)=>(i+1)+'. '+x.replace(/\{nome\}/g,'Cliente')).join('\n\n'):'Escreva uma mensagem para ver a prévia.';
 }
 function renderPromo(){
   const pd=ev.data&&ev.data.promocoes,body=$('prSalvar').closest('[data-evbody]');
@@ -1937,18 +1944,19 @@ function renderPromo(){
   $('prSalvar').disabled=evPendKey('promo:salvar');
   const cf=pd.config||{},st=pd.status||{};
   const on=setToggle('prAtivo',cf.ativo,'cfg:promo_ativo');$('prAtivoText').textContent=on?'Ligadas':'Desligadas';
-  if(!ev.dirty.promo&&!body.contains(document.activeElement)){$('prTexto').value=cf.texto||'';PR_CAMPOS.forEach(([id,k,pad])=>{$(id).value=cf[k]??pad;});prPrevia();}
+  if(!ev.dirty.promo&&!body.contains(document.activeElement)){$('prTexto').value=cf.texto||'';$('prConteudo').value=cf.conteudo||'mensagens';PR_CAMPOS.forEach(([id,k,pad])=>{$(id).value=cf[k]??pad;});prPrevia();}
   const prox=Number(st.proximo_envio)>0?new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(st.proximo_envio*1000)):'';
-  $('prStatus').textContent=(cf.ativo?(prox?'Próximo envio: '+prox+' · ':'Agendando o próximo envio · '):'Desligadas · ')+int(st.enviados_hoje||0)+' enviadas hoje · '+int(st.optouts||0)+' clientes pediram para parar';
+  $('prStatus').textContent=(cf.ativo?(prox?'Próximo envio: '+prox+' · ':'Agendando o próximo envio · '):'Desligadas · ')+int(st.enviados_hoje||0)+' enviadas hoje · '+int(st.optouts||0)+' clientes pediram para parar'+(st.ultimo_produto?' · Última oferta: '+st.ultimo_produto:'')+(cf.ativo&&st.sem_produtos?' · Nenhum produto disponível para ofertar: confira estoque e saldo':'');
 }
 $('prTexto').addEventListener('input',()=>{ev.dirty.promo=true;prPrevia();});
+$('prConteudo').addEventListener('change',()=>{ev.dirty.promo=true;prPrevia();});
 PR_CAMPOS.forEach(([id])=>$(id).addEventListener('input',()=>{ev.dirty.promo=true;}));
 $('prSalvar').onclick=async()=>{
   const l=prLinhas();
   if(!l.length)return message('Escreva pelo menos uma mensagem.',true);
   if(l.length>50)return message('Use no máximo 50 mensagens (uma por linha).',true);
   if(l.some(x=>x.length>1500))return message('Cada mensagem (cada linha) deve ter até 1500 caracteres.',true);
-  const dados={texto:l.join('\n')};
+  const dados={texto:l.join('\n'),conteudo:$('prConteudo').value};
   for(const [id,k] of PR_CAMPOS){const n=Number($(id).value);if(!Number.isInteger(n))return message('Preencha os intervalos e horários com números inteiros.',true);dados[k]=n;}
   if(dados.intervalo_min_minutos>dados.intervalo_max_minutos)return message('O intervalo mínimo não pode ser maior que o máximo.',true);
   if(dados.hora_inicio>=dados.hora_fim)return message('O horário final deve ser maior que o inicial.',true);

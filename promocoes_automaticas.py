@@ -23,8 +23,10 @@ CONFIG_PATH = BASE_DIR / 'settings' / 'promocoes_automaticas.json'
 DB_PATH = BASE_DIR / 'database' / 'promocoes_automaticas.db'
 USERS_DIR = BASE_DIR / 'database' / 'users'
 TZ = pytz.timezone('America/Sao_Paulo')
+CONTEUDOS = ('mensagens', 'produtos')
 PADRAO = {
     'ativo': False,
+    'conteudo': 'mensagens',   # 'produtos': cada envio oferta um produto do catálogo
     'texto': ('✨ Novidades e ofertas esperam por você, {nome}! Abra o catálogo e confira.\n'
               '🛍️ Que tal comprar um produto hoje, {nome}? Tem coisa nova no catálogo!\n'
               '🔥 Ofertas da semana no ar! Dá uma olhada antes que acabe o estoque.\n'
@@ -67,6 +69,10 @@ def _validar(dados, base=None):
         if not isinstance(dados['ativo'], bool):
             raise ValueError('Ativo deve ser verdadeiro ou falso.')
         cfg['ativo'] = dados['ativo']
+    if 'conteudo' in dados:
+        if dados['conteudo'] not in CONTEUDOS:
+            raise ValueError('Escolha enviar mensagens ou ofertas de produtos.')
+        cfg['conteudo'] = dados['conteudo']
     if 'texto' in dados:
         if not isinstance(dados['texto'], str):
             raise ValueError('Informe o texto da promoção.')
@@ -125,6 +131,13 @@ def _con():
         );
         CREATE INDEX IF NOT EXISTS envios_dia ON envios(dia);
     ''')
+    if 'produto' not in {c['name'] for c in con.execute('PRAGMA table_info(envios)')}:
+        try:
+            con.execute("ALTER TABLE envios ADD COLUMN produto TEXT NOT NULL DEFAULT ''")
+        except sqlite3.OperationalError as erro:   # outro worker criou a coluna primeiro
+            if 'duplicate column' not in str(erro):
+                con.close()
+                raise
     return con
 
 
@@ -213,7 +226,7 @@ def estado(agora=None):
     try:
         dia = _local(agora).strftime('%Y-%m-%d')
         contagem = con.execute("SELECT COUNT(*) total, SUM(status='enviado') ok FROM envios WHERE dia=?", (dia,)).fetchone()
-        ultimo = con.execute('SELECT reservado_em,status,erro FROM envios ORDER BY id DESC LIMIT 1').fetchone()
+        ultimo = con.execute('SELECT reservado_em,status,erro,produto FROM envios ORDER BY id DESC LIMIT 1').fetchone()
         status = {
             'proximo_envio': (_meta(con, 'proximo_envio') or None) if cfg['ativo'] else None,
             'enviados_hoje': int(contagem['ok'] or 0),
@@ -223,6 +236,8 @@ def estado(agora=None):
             'ultimo_envio': ultimo['reservado_em'] if ultimo else None,
             'ultimo_status': ultimo['status'] if ultimo else '',
             'ultimo_erro': ultimo['erro'] if ultimo else '',
+            'ultimo_produto': ultimo['produto'] if ultimo else '',
+            'sem_produtos': cfg['conteudo'] == 'produtos' and bool(_meta(con, 'sem_produtos')),
             'fuso': 'America/Sao_Paulo',
         }
         return {'config': cfg, 'status': status}
@@ -313,6 +328,75 @@ def _renderizar(texto, nome):
     return texto.replace('{nome}', nome)
 
 
+_ofertas_fns = None
+
+
+def definir_ofertas(catalogo, botao, imagem=None, titulo=None):
+    """O bot informa o catálogo (formato de catalogo_precos), o callback que abre o produto,
+    a imagem e o nome de exibição dele."""
+    global _ofertas_fns
+    _ofertas_fns = (catalogo, botao, imagem, titulo)
+
+
+def _produtos_para_ofertar():
+    """Só o que dá para vender agora: com estoque, preço que cobre o custo e saldo no fornecedor."""
+    if _ofertas_fns is None:
+        return []
+    try:
+        catalogo = _ofertas_fns[0]()
+        saldos = catalogo.get('saldos') or {}
+        produtos = []
+        for item in catalogo['itens']:
+            custo, saldo = float(item.get('custo') or 0), saldos.get(item.get('origem'))
+            if item['estoque'] < 1 or item['preco'] <= 0 or item['preco'] < custo:
+                continue
+            if saldo is not None and saldo + 0.001 < custo:
+                continue
+            produtos.append(item)
+        return produtos
+    except Exception as erro:
+        print(f'[PROMOCOES] Catálogo indisponível: {type(erro).__name__}', flush=True)
+        return []
+
+
+def _escolher_produto(con, uid, produtos):
+    """Sorteia entre os que o cliente ainda não recebeu; depois, repete o mais antigo."""
+    vistos = {r['produto']: r['ultimo'] for r in con.execute(
+        "SELECT produto,MAX(id) ultimo FROM envios WHERE user_id=? AND produto<>'' GROUP BY produto", (uid,))}
+    ineditos = [p for p in produtos if p['nome'] not in vistos]
+    return random.choice(ineditos) if ineditos else min(produtos, key=lambda p: vistos[p['nome']])
+
+
+def _reais(valor):
+    return 'R$ ' + f'{valor:,.2f}'.translate(str.maketrans(',.', '.,'))
+
+
+def _texto_oferta(mensagem, produto):
+    titulo = _ofertas_fns[3]
+    linhas = [mensagem, '', f"🛍️ {titulo(produto['nome']) if titulo else produto['nome']}",
+              f"💰 {_reais(produto['preco'])}"]
+    if str(produto.get('duracao') or '').isdigit():
+        dias = int(produto['duracao'])
+        linhas.append(f"⏳ {dias} {'dia' if dias == 1 else 'dias'}")
+    linhas.append(f"📦 {produto['estoque']} em estoque")
+    return '\n'.join(linhas)
+
+
+def _enviar(bot, uid, texto, markup, produto):
+    imagem = _ofertas_fns[2] if produto and _ofertas_fns else None
+    caminho = imagem(produto['nome']) if imagem else None
+    if caminho and len(texto.encode('utf-16-le')) // 2 <= 1024:   # limite da legenda
+        try:
+            with open(caminho, 'rb') as foto:
+                bot.send_photo(uid, foto, caption=texto, reply_markup=markup)
+            return
+        except Exception as erro:
+            codigo, _, bloqueado = _erro_telegram(erro)
+            if not isinstance(erro, OSError) and (codigo != 400 or bloqueado):
+                raise   # só imagem recusada ou ilegível cai para o texto
+    bot.send_message(uid, texto, reply_markup=markup, disable_web_page_preview=True)
+
+
 def ciclo(bot, agora=None):
     """Uma iteração determinística: retorna a ação, nunca envia mais de uma promoção."""
     agora = time.time() if agora is None else float(agora)
@@ -321,7 +405,12 @@ def ciclo(bot, agora=None):
         if not cfg['ativo']:
             return {'acao': 'desativado', 'proximo_envio': None}
         con = _con()
+        produtos = None
         try:
+            # O catálogo pode vir da internet: consulta só na hora do envio e fora da transação.
+            if (cfg['conteudo'] == 'produtos' and _janela(agora, cfg) == agora and
+                    0 < max(_meta(con, 'proximo_envio'), _meta(con, 'adiado_ate')) <= agora):
+                produtos = _produtos_para_ofertar()
             con.execute('BEGIN IMMEDIATE')
             # Reler depois de adquirir a reserva também serializa com salvar_config.
             cfg = configuracao()
@@ -351,16 +440,27 @@ def ciclo(bot, agora=None):
                 _gravar_meta(con, 'proximo_envio', proximo)
                 con.commit()
                 return {'acao': 'limite_diario', 'proximo_envio': proximo}
+            ofertar = cfg['conteudo'] == 'produtos'
+            if ofertar and produtos is None:   # a opção mudou agora: consulta no próximo ciclo
+                con.rollback()
+                return {'acao': 'aguardando', 'proximo_envio': proximo}
             candidatos = _candidatos(con, agora, cfg)
             proximo = _proximo(agora, cfg)
             _gravar_meta(con, 'proximo_envio', proximo)
+            if ofertar:
+                _gravar_meta(con, 'sem_produtos', int(not produtos))
+                if not produtos:
+                    con.commit()
+                    return {'acao': 'sem_produtos', 'proximo_envio': proximo}
             if not candidatos:
                 con.commit()
                 return {'acao': 'sem_clientes', 'proximo_envio': proximo}
             uid, nome = random.choice(candidatos)
+            produto = _escolher_produto(con, uid, produtos) if ofertar else None
             con.execute('INSERT INTO clientes(user_id,ultimo_envio) VALUES(?,?) '
                         'ON CONFLICT(user_id) DO UPDATE SET ultimo_envio=excluded.ultimo_envio', (uid, agora))
-            cursor = con.execute("INSERT INTO envios(user_id,reservado_em,dia,status) VALUES(?,?,?,'reservado')", (uid, agora, dia))
+            cursor = con.execute("INSERT INTO envios(user_id,reservado_em,dia,status,produto) VALUES(?,?,?,'reservado',?)",
+                                 (uid, agora, dia, produto['nome'] if produto else ''))
             envio_id = cursor.lastrowid
             con.commit()
         except Exception:
@@ -381,15 +481,20 @@ def ciclo(bot, agora=None):
             con.close()
         from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
         markup = InlineKeyboardMarkup()
+        if produto:
+            markup.row(InlineKeyboardButton(f"🛒 Comprar por {_reais(produto['preco'])}",
+                                            callback_data=_ofertas_fns[1](produto['nome'])))
         url_loja = _url_loja(uid)
         if url_loja:
-            markup.row(InlineKeyboardButton('🛒 Abrir loja', web_app=WebAppInfo(url=url_loja)))
+            markup.row(InlineKeyboardButton('🏪 Abrir loja' if produto else '🛒 Abrir loja', web_app=WebAppInfo(url=url_loja)))
         markup.row(InlineKeyboardButton('🛍️ Ver catálogo', callback_data='servicos'))
         markup.row(InlineKeyboardButton('Parar promoções', callback_data='promo_auto:parar'))
         texto = _renderizar(random.choice(_mensagens(atual['texto']) or _mensagens(PADRAO['texto'])), nome)
+        if produto:
+            texto = _texto_oferta(texto, produto)
         codigo, espera, bloqueado = 0, 0, False
         try:
-            bot.send_message(uid, texto, reply_markup=markup, disable_web_page_preview=True)
+            _enviar(bot, uid, texto, markup, produto)
             status, erro_resumo = 'enviado', ''
         except Exception as erro:
             codigo, espera, bloqueado = _erro_telegram(erro)

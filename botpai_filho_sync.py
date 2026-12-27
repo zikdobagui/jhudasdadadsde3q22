@@ -50,7 +50,7 @@ def _promocoes_painel():
         return None
 
 
-CAMPOS_PROMOCOES = ('ativo', 'texto', 'intervalo_min_minutos', 'intervalo_max_minutos',
+CAMPOS_PROMOCOES = ('ativo', 'texto', 'conteudo', 'intervalo_min_minutos', 'intervalo_max_minutos',
                     'limite_diario', 'intervalo_cliente_horas', 'hora_inicio', 'hora_fim')
 
 

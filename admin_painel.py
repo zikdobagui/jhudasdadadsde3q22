@@ -1501,7 +1501,7 @@ def tratar(G, cfg, wb, rota, d, u):
         try:
             if r == 'promocoes/estado':
                 return promocoes.estado()
-            campos = ('ativo', 'texto', 'intervalo_min_minutos', 'intervalo_max_minutos',
+            campos = ('ativo', 'texto', 'conteudo', 'intervalo_min_minutos', 'intervalo_max_minutos',
                       'limite_diario', 'intervalo_cliente_horas', 'hora_inicio', 'hora_fim')
             resultado = promocoes.salvar_config({k: d[k] for k in campos if k in d})
             config = resultado.get('config') or {}

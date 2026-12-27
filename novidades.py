@@ -39,6 +39,9 @@ NOVIDADES = [
               '🧑‍💼 Equipe do painel, ou no /admin (ou /adm) do próprio bot → <b>👥 Cadastrar Suporte / Equipe</b>. A pessoa entra em '
               '/botpai → <b>Entrar como equipe</b>, com o ID do bot (BF-...) e o ID do Telegram dela, e recebe o código pelo próprio bot filho. '
               'Licença, pagamentos, admins e ligar/desligar continuam só com o dono. O botão da equipe agora aparece logo na primeira tela do /admin.'},
+    {'id': '2026-12-27-ofertas-produtos', 'tipo': 'novo',
+     'texto': '<b>Ofertas automáticas de produtos.</b> Na aba 📣 Promoções automáticas do painel, em <b>O que enviar</b>, escolha '
+              '<b>Ofertas de produtos</b>: cada envio leva um produto com preço e botão de compra. Só entram produtos que dá para vender na hora.'},
 ]
 
 TITULOS = {'novo': '🆕 <b>Novo</b>', 'melhoria': '✨ <b>Melhorado</b>', 'correcao': '🔧 <b>Corrigido</b>'}

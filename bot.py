@@ -13180,6 +13180,9 @@ nexget.retomar(globals())
 
 lembrete_carrinho.iniciar(globals())
 promocoes_automaticas.definir_url_loja(miniapp_url_for_user)
+promocoes_automaticas.definir_ofertas(
+    api.ControleLogins.catalogo_precos, lambda nome: service_callback_data('exibir_servico', nome),
+    _find_icon_for_service, clean_service_button_name)
 promocoes_automaticas.iniciar(bot)
 
 if BOTPAI_FILHO:
