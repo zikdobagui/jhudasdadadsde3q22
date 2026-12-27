@@ -41,3 +41,15 @@ anunciam portas ao proxy local. A loja web compartilhada exige o gerenciador loc
 As novidades para os administradores ficam em `novidades.py`. Acrescente um item
 com ID único a cada mudança; o estado de envio fica em `database/novidades_avisadas.json`,
 fora do Git. O aviso técnico antigo do atualizador foi removido.
+
+## Estoque da RL STORE (API externa)
+
+No painel do bot filho, aba **Loja**, escolha **RL STORE (API)** em "Origem dos
+produtos" e cole a chave criada na página de revenda deles. A chave é testada
+antes de salvar e nunca volta ao navegador. Cada venda usa o saldo do dono na RL;
+a loja só mostra o que esse saldo consegue comprar.
+
+O código fica em `estoque_rl.py`. Toda compra grava um `pedido_id` em
+`database/rl_pendentes.json` antes da chamada; se a resposta se perder, a próxima
+venda do mesmo produto repete o número e recebe o login já pago. Trocar o dono do
+bot remove a chave salva.

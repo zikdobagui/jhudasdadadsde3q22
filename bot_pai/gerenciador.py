@@ -65,6 +65,9 @@ def configuracao_local():
             'capacidade': max(1, min(50, int(opcoes.get('max_filhos', 1))))}
 
 
+RL_URL = 'https://rlstoresite.rlstore.shop/reapi'   # só exibida no bot; quem chama é estoque_rl.py
+
+
 def memoria_mb():
     """Memória do start.py e de tudo o que ele abriu (principal + filhos)."""
     try:
@@ -388,10 +391,12 @@ def preparar(bot, api_url, runner_id):
                  'botpai_imagem_url': config.get('imagem_url', ''),
                  'link_suporte': config.get('suporte') or 'https://t.me/' + bot['username'],
                  'token_mp': config.get('token_mp', ''), 'child_bot_id': bot['id'],
-                 'child_api_only': bot['estoque_modo'] == 'central',
+                 'child_api_only': bot['estoque_modo'] != 'proprio',
+                 'stock_api_provider': 'rl' if bot['estoque_modo'] == 'rl' else '',
                  'reseller_admin_id': str(bot['dono_id']), 'vencimento_bot': '01/01/2099',
-                 'central_stock_api_url': api_url if bot['estoque_modo'] == 'central' else '',
-                 'central_stock_api_key': bot['segredo'] if bot['estoque_modo'] == 'central' else '',
+                 'central_stock_api_url': {'central': api_url, 'rl': RL_URL}.get(bot['estoque_modo'], ''),
+                 'central_stock_api_key': {'central': bot['segredo'], 'rl': config.get('rl_chave', '')}.get(
+                     bot['estoque_modo'], ''),
                  'sale_price_markup_percent': config.get('markup_percentual', 0)})
     _aplicar_pagamentos(cred, config)
     # Canais definidos no painel (vazio = mensagens vão para o dono no privado).

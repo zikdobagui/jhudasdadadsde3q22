@@ -3175,17 +3175,20 @@ def menu_api_estoque(message):
     url = str(data.get('central_stock_api_url', '')).strip().rstrip('/')
     key = str(data.get('central_stock_api_key', '')).strip()
     status = '🟢 Conectada' if url and key else '🔴 Não configurada'
+    rl = data.get('stock_api_provider') == 'rl'
     masked_key = f'{key[:4]}••••{key[-4:]}' if len(key) >= 10 else ('••••••••' if key else 'Não informada')
     texto = (
-        '🌐 <b>API DE ESTOQUE CENTRAL</b>\n\n'
+        f'🌐 <b>API DE ESTOQUE {"RL STORE" if rl else "CENTRAL"}</b>\n\n'
         f'<b>Status:</b> {status}\n'
         f'<b>URL:</b> <code>{html.escape(url or "Não informada")}</code>\n'
         f'<b>Chave:</b> <code>{html.escape(masked_key)}</code>\n\n'
-        'O bot consulta produtos e reserva acessos diretamente no servidor central. '
-        '<b>Nenhum login fica armazenado neste bot filho.</b>'
+        + ('Cada venda usa o seu saldo na RL STORE. Para trocar a chave ou a margem, abra o painel do bot, aba Loja.'
+           if rl else 'O bot consulta produtos e reserva acessos diretamente no servidor central. '
+                      '<b>Nenhum login fica armazenado neste bot filho.</b>')
     )
     markup = InlineKeyboardMarkup()
-    markup.row(InlineKeyboardButton('[cor:azul] 🔗 CONFIGURAR API', callback_data='alterar_api_estoque_url'))
+    if not rl:
+        markup.row(InlineKeyboardButton('[cor:azul] 🔗 CONFIGURAR API', callback_data='alterar_api_estoque_url'))
     markup.row(InlineKeyboardButton('🧪 TESTAR CONEXÃO', callback_data='testar_api_estoque'))
     markup.row(InlineKeyboardButton('↩️ CONFIGURAÇÕES GERAIS', callback_data='configuracoes_geral'))
     safe_edit_message(message, texto, reply_markup=markup)
@@ -3235,6 +3238,11 @@ def testar_api_estoque(call):
         bot.answer_callback_query(call.id, 'Configure a URL e a chave primeiro.', show_alert=True)
         return
     try:
+        if data.get('stock_api_provider') == 'rl':
+            import estoque_rl
+            r = estoque_rl.testar(key)
+            bot.answer_callback_query(call.id, f'Conexão aprovada: {r["produtos"]} produtos. Saldo na RL: R$ {r["saldo"]:.2f}.', show_alert=True)
+            return
         response = requests.get(f'{url}/api/stock', headers={'X-Stock-Key': key}, timeout=12)
         response.raise_for_status()
         stock = response.json().get('stock', [])

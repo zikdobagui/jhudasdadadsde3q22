@@ -1282,7 +1282,9 @@ class ControleLogins():
             'key': key,
             'child_bot_id': child_bot_id,
             'reseller_admin_id': reseller_admin_id,
-            'sale_price_markup_percent': data.get('sale_price_markup_percent', 0)
+            'sale_price_markup_percent': data.get('sale_price_markup_percent', 0),
+            'provedor': data.get('stock_api_provider', ''),
+            'token': data.get('api-bot', ''),
         }
 
     @classmethod
@@ -1310,6 +1312,9 @@ class ControleLogins():
         config = cls._remote_config()
         if not config:
             return []
+        if config['provedor'] == 'rl':
+            import estoque_rl
+            return estoque_rl.estoque(config['key'])
         response = requests.get(
             f"{config['url']}/api/stock",
             headers={'X-Stock-Key': config['key']},
@@ -1328,6 +1333,13 @@ class ControleLogins():
         config = cls._remote_config()
         if not config:
             return None
+        if config['provedor'] == 'rl':
+            import estoque_rl
+            try:
+                return estoque_rl.comprar(config['key'], servico)
+            except estoque_rl.ErroRL as erro:
+                estoque_rl.avisar_dono(config['token'], config['reseller_admin_id'], erro)
+                raise
         payload = {
             'service': servico,
             'child_bot_id': config['child_bot_id'],
@@ -1347,7 +1359,7 @@ class ControleLogins():
     @classmethod
     def _remote_add(cls, nome, valor, descricao, email, senha, duracao):
         config = cls._remote_config()
-        if not config:
+        if not config or config['provedor'] == 'rl':
             return False
         payload = {
             'nome': nome,

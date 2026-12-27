@@ -58,7 +58,7 @@ CRED_PATH = os.path.join(BASE_DIR, 'settings', 'credenciais.json')
 
 DIAS_GUARDAR_DADOS = 30
 ONLINE_SEGUNDOS = 120
-MODOS_ESTOQUE = ('proprio', 'central')
+MODOS_ESTOQUE = ('proprio', 'central', 'rl')   # rl = API da RL STORE (estoque_rl.py)
 _ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 _RE_TOKEN = re.compile(r'^\d{6,12}:[A-Za-z0-9_-]{30,}$')
 
@@ -269,8 +269,30 @@ def _validar_nome(nome):
 def _validar_modo(modo):
     modo = str(modo or 'proprio').strip().lower()
     if modo not in MODOS_ESTOQUE:
-        raise ErroBotPai('Escolha o estoque: proprio ou central.')
+        raise ErroBotPai('Escolha o estoque: proprio, central ou RL STORE.')
     return modo
+
+
+def _testar_rl(chave):
+    chave = str(chave or '').strip()
+    if not re.fullmatch(r'[\x21-\x7e]{8,300}', chave):
+        raise ErroBotPai('Cole a chave da RL STORE inteira, sem espaços.')
+    import estoque_rl
+    try:
+        return chave, estoque_rl.testar(chave)
+    except estoque_rl.ErroRL as erro:
+        raise ErroBotPai(erro.msg, 409 if erro.status in (401, 403) else 503)
+
+
+def estoque_testar(d, ip, usuario_id=None):
+    """Testa a chave digitada ou, sem ela, a que já está salva."""
+    con = _con()
+    try:
+        row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
+    finally:
+        con.close()
+    _limitar(f'estoque_testar:{row["id"]}', 10, 60)
+    return _testar_rl(d.get('rl_chave') or json.loads(row['config_json'] or '{}').get('rl_chave'))[1]
 
 
 def _token_disponivel(token, con, ignorar_bot_id=None):
@@ -480,6 +502,7 @@ def _info(row, con=None):
         'pagador': ({'nome': config['pagador']['nome'],
                      'cpf': '***.' + config['pagador']['cpf'][3:6] + '.***-' + config['pagador']['cpf'][-2:]}
                     if config.get('pagador') else None),
+        'rl_configurada': bool(config.get('rl_chave')),
         'pagador_padrao': bool(not config.get('pagador') and row['hospedagem'] != 'externa'
                                and _pagador_padrao()),
         'gateways': [{'id': gw, 'nome': nome, 'campos': list(campos),
@@ -681,6 +704,8 @@ def resgatar(d, ip, url_site, usuario_id=None):
     dono_id = _validar_dono(d.get('dono_id'))
     verificado = usuario_id is not None and str(usuario_id) == dono_id and int(usuario_id) < 10**13
     modo = _validar_modo(d.get('estoque_modo'))
+    if modo == 'rl':
+        raise ErroBotPai('Cadastre o bot primeiro e conecte a RL STORE na aba Loja do painel.')
     if not _normalizar_key(d.get('key')):
         raise ErroBotPai('Cole a key que voce recebeu.')
     con = _con()
@@ -777,11 +802,19 @@ def editar(d, ip, usuario_id=None):
                 token_validado = _validar_token(d['token'], con, ignorar_bot_id=row['id'])
         finally:
             con.close()
+    rl_chave = str(d.get('rl_chave') or '').strip()
+    if rl_chave:
+        con = _con()
+        try:
+            _bot_autenticado(con, d, ip, usuario_id=usuario_id)
+        finally:
+            con.close()
+        rl_chave = _testar_rl(rl_chave)[0]   # chave errada nunca é salva
     with _lock:
         con = _con()
         try:
             row = _bot_autenticado(con, d, ip, usuario_id=usuario_id)
-            campos = {}
+            campos, config = {}, json.loads(row['config_json'] or '{}')
             if d.get('nome_loja') is not None:
                 campos['nome_loja'] = _validar_nome(d.get('nome_loja'))
             novo_dono = None
@@ -792,6 +825,9 @@ def editar(d, ip, usuario_id=None):
                     # no Telegram antes de usar o saldo central ou aparecer na revenda.
                     campos['dono_id'] = novo_dono
                     campos['dono_verificado'] = 0
+                    # A chave da RL gasta o saldo do dono antigo: não passa para o novo.
+                    if config.pop('rl_chave', None):
+                        campos['config_json'] = json.dumps(config)
                 else:
                     novo_dono = None
             if d.get('estoque_modo') is not None:
@@ -801,7 +837,6 @@ def editar(d, ip, usuario_id=None):
                     raise ErroBotPai('Escolha hospedagem da equipe ou externa.')
                 campos['hospedagem'] = d['hospedagem']
             if isinstance(d.get('config'), dict):
-                config = json.loads(row['config_json'] or '{}')
                 for k in ('suporte', 'imagem_url', 'token_mp', 'pushinpay_token'):
                     if k in d['config']:
                         valor = str(d['config'][k] or '').strip()
@@ -820,6 +855,13 @@ def editar(d, ip, usuario_id=None):
                     config['markup_percentual'] = valor
                 _aplicar_config_avancada(config, d['config'])
                 campos['config_json'] = json.dumps(config)
+            if rl_chave:
+                config['rl_chave'] = rl_chave
+                campos['config_json'] = json.dumps(config)
+            if campos.get('estoque_modo', row['estoque_modo']) == 'rl' and not config.get('rl_chave'):
+                if campos.get('estoque_modo') == 'rl' and not novo_dono:
+                    raise ErroBotPai('Informe a chave da RL STORE para usar o estoque deles.')
+                campos['estoque_modo'] = 'proprio'
             if token_validado:
                 campos['token'] = _token_disponivel(token_validado[0], con, ignorar_bot_id=row['id'])
                 campos['username'] = token_validado[1]
@@ -849,7 +891,7 @@ GATEWAYS = {
     'virtualpay': ('VirtualPay', ('client_id', 'client_secret')),
     'nexget': ('NexGet', ('authorization', 'api_secret')),
 }
-_SEGREDOS = ('token_mp', 'pushinpay_token', 'gateways', 'pagador')
+_SEGREDOS = ('token_mp', 'pushinpay_token', 'gateways', 'pagador', 'rl_chave')
 
 
 def _cpf_valido(cpf):
@@ -2473,6 +2515,7 @@ def tratar(rota, d, ip, url_site, usuario_id=None):
         return equipe_filho_api(d, url_site)
     painel_rotas = {'vincular-codigo': vincular_codigo, 'vincular-confirmar': vincular_confirmar,
                     'painel': painel, 'acao': acao, 'editar': editar, 'renovar': renovar,
+                    'estoque-testar': estoque_testar,
                     'clientes': clientes, 'comando': comando, 'comandos': comandos, 'eventos': eventos}
     if 'equipe_sessao' in d:
         # Membro da equipe do filho: só as rotas/ações mapeadas para as permissões dele.
