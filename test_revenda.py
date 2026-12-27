@@ -22,7 +22,7 @@ class RevendaTests(unittest.TestCase):
                          'descricao': '30 dias', 'duracao': 30, 'img': '/img'}]
         self.w = SimpleNamespace(_escrever=escrever, Erro=webapp.Erro,
             G={'database': SimpleNamespace(_connect=lambda: self.conn,
-                load_user_data=lambda uid: {'compras': []}),
+                compras_antigas_api=lambda dados: [], load_user_data=lambda uid: {'compras': []}),
                'api': SimpleNamespace(InfoUser=SimpleNamespace(saldo=lambda uid: 50))},
             _catalogo=lambda: self.catalog, _cfg=lambda: {}, _suporte=lambda: '')
         self.u = SimpleNamespace(id=123, nome='Maria')

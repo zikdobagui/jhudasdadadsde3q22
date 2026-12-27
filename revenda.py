@@ -100,9 +100,10 @@ def tratar(w, rota, d, u):
             produtos.append({k: p.get(k) for k in ('nome', 'descricao', 'estoque', 'img', 'duracao')})
             produtos[-1]['custo'] = float(p['preco'])
         user = w.G['database'].load_user_data(u.id) or {}
-        compras = [{'nome': str(c.get('servico') or c.get('produto') or ''),
+        historico = w.G['database'].compras_antigas_api(user) + (user.get('compras') or [])
+        compras = [{'nome': str(c.get('servico') or c.get('produto') or '') + (' · via API' if c.get('origem') == 'api' else ''),
                     'valor': c.get('valor', 0), 'data': str(c.get('data') or '')}
-                   for c in reversed((user.get('compras') or [])[-30:])]
+                   for c in reversed(historico[-30:])]
         try:
             bots, bots_disponiveis = _bots(u.id), True
         except (OSError, ValueError, TypeError, sqlite3.Error):

@@ -394,6 +394,25 @@ def estoque_para_filhos(dono_id=''):
     return resposta
 
 
+def _compra_api(acesso, valor, child_bot_id, buyer_id, sale_id):
+    """Compra no formato do histórico do usuário (central.MudancaHistorico.add_compra)."""
+    import pytz
+    from datetime import datetime, timedelta
+    agora = datetime.now(pytz.timezone('America/Sao_Paulo'))
+    compra = {
+        'servico': acesso.get('nome', ''), 'valor': valor,
+        'email': acesso.get('email', ''), 'senha': acesso.get('senha', ''),
+        'data': agora.strftime('%d/%m/%Y às %H:%M:%S'),
+        'origem': 'api', 'child_bot_id': child_bot_id, 'buyer_id': buyer_id, 'sale_id': sale_id,
+    }
+    try:
+        dias = int(acesso.get('duracao'))
+        compra.update(duracao=dias, expira_em=(agora + timedelta(days=dias)).isoformat())
+    except (TypeError, ValueError, OverflowError):
+        pass   # produto sem prazo definido continua no histórico
+    return compra
+
+
 def reservar_primeiro_acesso(servico, child_bot_id='', buyer_id='', sale_id='', reseller_admin_id=''):
     servico = _clean_text(servico)
     child_bot_id = _clean_text(child_bot_id)
@@ -423,13 +442,9 @@ def reservar_primeiro_acesso(servico, child_bot_id='', buyer_id='', sale_id='', 
                             'current_balance': float(reseller.get('saldo', 0) or 0)
                         }
                     reseller['saldo'] = round(float(reseller.get('saldo', 0) or 0) - valor, 2)
-                    reseller.setdefault('compras_fornecedor', []).append({
-                        'servico': acesso.get('nome', ''),
-                        'valor': valor,
-                        'child_bot_id': child_bot_id,
-                        'buyer_id': buyer_id,
-                        'sale_id': sale_id,
-                    })
+                    reseller.setdefault('compras', []).append(
+                        _compra_api(acesso, valor, child_bot_id, buyer_id, sale_id))
+                    reseller['total_compras'] = int(reseller.get('total_compras') or 0) + 1
                     _save_user_for_billing(reseller_admin_id, reseller)
 
                 reservado = acessos.pop(index)

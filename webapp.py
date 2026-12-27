@@ -1617,11 +1617,12 @@ def _perfil(u):
     api, db = G['api'], G['database']
     d = db.load_user_data(u.id) or {}
     p = _prefs(u.id)
-    todas = d.get('compras', []) or []
+    todas = db.compras_antigas_api(d) + (d.get('compras', []) or [])
     pags = d.get('pagamentos', []) or []
     compras = []
     for c in reversed(todas[-60:]):
-        compras.append({'nome': str(c.get('servico') or c.get('produto') or ''), 'valor': c.get('valor'),
+        nome = str(c.get('servico') or c.get('produto') or '') + (' · via API' if c.get('origem') == 'api' else '')
+        compras.append({'nome': nome, 'valor': c.get('valor'),
                         'email': c.get('email'), 'senha': c.get('senha'), 'data': str(c.get('data') or '')})
     pagamentos = [{'valor': x.get('valor'), 'data': str(x.get('data') or '')} for x in reversed(pags[-30:])]
     try:

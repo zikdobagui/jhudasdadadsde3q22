@@ -867,8 +867,10 @@ class InfoUser():
         user_data = load_user_data(id)
         if user_data:
             historico = f'HISTÓRICO DETALHADO @{CredentialsChange.user_bot()}\n_______________________\n\nCOMPRAS:\n'
-            for compra in user_data.get("compras", []):
-                historico += f'Serviço: {compra["servico"]}\nValor: {compra["valor"]}\nEmail: {compra["email"]}\nSenha: {compra["senha"]}\nData: {compra["data"]}\n\n'
+            import database
+            for compra in database.compras_antigas_api(user_data) + user_data.get("compras", []):
+                via_api = ' (via API)' if compra.get('origem') == 'api' else ''
+                historico += f'Serviço: {compra["servico"]}{via_api}\nValor: {compra["valor"]}\nEmail: {compra["email"]}\nSenha: {compra["senha"]}\nData: {compra["data"] or "não registrada"}\n\n'
 
             historico += '_______________________\n\nPAGAMENTOS:\n'
             for pagamento in user_data.get("pagamentos", []):

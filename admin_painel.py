@@ -627,6 +627,9 @@ def _cliente_ver(G, uid, wb):
     base = _cliente_linha(r, wb, emails)
     base['compras_lista'] = [dict(x) for x in con.execute(
         'SELECT rowid_ai id, produto, valor, data, email, senha FROM compras WHERE user_id=? ORDER BY rowid_ai DESC LIMIT 30', (uid,))]
+    antigas = G['database'].compras_antigas_api(G['database'].load_user_data(uid) or {})
+    base['compras_lista'] += [{'id': None, 'produto': c['servico'] + ' · via API', 'valor': c['valor'], 'data': '', 'email': '', 'senha': ''}
+                              for c in reversed(antigas)]
     base['pagamentos_lista'] = [dict(x) for x in con.execute(
         'SELECT id_pagamento, valor, data FROM pagamentos WHERE user_id=? ORDER BY rowid DESC LIMIT 20', (uid,))]
     base['movimentacoes'] = [dict(x) for x in con.execute(

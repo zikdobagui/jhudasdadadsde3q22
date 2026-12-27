@@ -53,6 +53,11 @@ def load_user_data(user_id):
             return json.load(f)
     return None
 
+def compras_antigas_api(user_data):
+    """Compras pela API de quando elas não guardavam data nem login: só para mostrar no histórico."""
+    return [{'servico': c.get('servico', ''), 'valor': c.get('valor', 0), 'email': '', 'senha': '',
+             'data': '', 'origem': 'api'} for c in user_data.get('compras_fornecedor') or []]
+
 # Função para inicializar os dados de um novo usuário
 def initialize_user(user_id, username=None):
     user_data = {
