@@ -107,6 +107,10 @@ def _con():
             visto_em REAL DEFAULT 0,
             apagado_em REAL
         );
+        CREATE TABLE IF NOT EXISTS ajustes (
+            chave TEXT PRIMARY KEY,
+            valor TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS filho_snapshot (
             bot_id TEXT PRIMARY KEY,
             atualizado_em REAL NOT NULL,
@@ -159,6 +163,7 @@ def _con():
                        'lease_ate': 'REAL DEFAULT 0', 'dados_removidos': 'INTEGER DEFAULT 0',
                        'hospedagem': "TEXT DEFAULT 'gerenciada'",
                        'dono_verificado': 'INTEGER DEFAULT 0',
+                       'aprovado': 'INTEGER DEFAULT 0',
                        'loja_porta': 'INTEGER DEFAULT 0', 'loja_visto_em': 'REAL DEFAULT 0'}.items():
         if nome not in colunas:
             con.execute(f'ALTER TABLE bots ADD COLUMN {nome} {tipo}')
@@ -542,6 +547,98 @@ def listar_bots():
         return [_info(r, con) for r in con.execute('SELECT * FROM bots WHERE apagado_em IS NULL ORDER BY criado_em DESC')]
     finally:
         con.close()
+
+
+def _ajuste(con, chave, padrao=None):
+    row = con.execute('SELECT valor FROM ajustes WHERE chave=?', (chave,)).fetchone()
+    return json.loads(row['valor']) if row else padrao
+
+
+def _salvar_ajuste(con, chave, valor):
+    con.execute('INSERT INTO ajustes (chave, valor) VALUES (?,?) '
+                'ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor', (chave, json.dumps(valor)))
+
+
+def _hospedagem_local(con, agora):
+    """Último contato do gerenciador deste servidor, ou None se ele não estiver respondendo."""
+    local = _ajuste(con, 'hospedagem_local')
+    return local if local and 0 <= agora - local['visto_em'] < ONLINE_SEGUNDOS else None
+
+
+def _tem_vaga(row, agora):
+    return bool(row['runner_id']) and (row['lease_ate'] or 0) > agora
+
+
+def painel_admin():
+    """Bots filhos com a situação da hospedagem, para o painel do ADM."""
+    agora = time.time()
+    con = _con()
+    try:
+        local, bots = _hospedagem_local(con, agora), []
+        for row in con.execute('SELECT * FROM bots WHERE apagado_em IS NULL ORDER BY criado_em DESC'):
+            fila = (_status(row, agora) == 'ativo' and row['desejado'] == 'ligado'
+                    and row['hospedagem'] == 'gerenciada' and not _tem_vaga(row, agora))
+            bots.append({**_info(row, con), 'na_fila': fila})
+        return {'bots': bots, 'hospedagem': {
+            'ativa': bool(local), 'vagas': local['vagas'] if local else 0,
+            'memoria_mb': local.get('memoria_mb') if local else None,
+            'usadas': sum(_tem_vaga(r, agora) and r['desejado'] == 'ligado' for r in con.execute(
+                'SELECT * FROM bots WHERE apagado_em IS NULL AND runner_id=?',
+                (local['runner_id'],))) if local else 0}}
+    finally:
+        con.close()
+
+
+def ativar_bot(bot_id):
+    """ADM libera a vaga de um bot da fila, sem tirar do ar os que já estão ligados."""
+    agora = time.time()
+    with _lock:
+        con = _con()
+        try:
+            row = con.execute('SELECT * FROM bots WHERE id=? AND apagado_em IS NULL', (str(bot_id or ''),)).fetchone()
+            if not row:
+                raise ErroBotPai('Bot não encontrado.', 404)
+            if _status(row, agora) != 'ativo':
+                raise ErroBotPai('A licença deste bot venceu. Renove antes de ativar.', 409)
+            if row['hospedagem'] != 'gerenciada':
+                raise ErroBotPai('Este bot está configurado para rodar em outra máquina. '
+                                 'Troque para hospedagem da equipe no painel do bot.', 409)
+            local = _hospedagem_local(con, agora)
+            if not local:
+                raise ErroBotPai('O gerenciador de bots não está respondendo. Aguarde 1 minuto e tente de novo.', 503)
+            # Quem já está no ar também fica aprovado: a vaga nova nunca toma o lugar de outro bot.
+            con.execute("UPDATE bots SET aprovado=1 WHERE runner_id=? AND lease_ate>? AND desejado='ligado'",
+                        (local['runner_id'], agora))
+            con.execute("UPDATE bots SET aprovado=1, desejado='ligado' WHERE id=?", (row['id'],))
+            aprovados = con.execute("SELECT COUNT(*) FROM bots WHERE aprovado=1 AND desejado='ligado' "
+                                    "AND hospedagem='gerenciada' AND apagado_em IS NULL AND expira_em>?",
+                                    (agora,)).fetchone()[0]
+            if aprovados > 50:
+                raise ErroBotPai('O limite é de 50 bots ligados neste servidor.', 409)
+            _salvar_ajuste(con, 'vagas', max(local['vagas'], aprovados))
+            con.commit()
+        finally:
+            con.close()
+
+
+def desligar_bot(bot_id):
+    """ADM desliga um bot e devolve a vaga dele; os dados e a licença continuam."""
+    with _lock:
+        con = _con()
+        try:
+            cur = con.execute("UPDATE bots SET desejado='desligado', aprovado=0 WHERE id=? AND apagado_em IS NULL",
+                              (str(bot_id or ''),))
+            if not cur.rowcount:
+                raise ErroBotPai('Bot não encontrado.', 404)
+            # A vaga aberta por uma ativação fecha junto; a configurada no servidor continua.
+            vagas = _ajuste(con, 'vagas')
+            if vagas is not None:
+                ligados = con.execute("SELECT COUNT(*) FROM bots WHERE aprovado=1 AND desejado='ligado' "
+                                      "AND apagado_em IS NULL").fetchone()[0]
+                _salvar_ajuste(con, 'vagas', max(1, min(vagas, ligados)))
+            con.commit()
+        finally:
+            con.close()
 
 
 def estender_bot(bot_id, duracao):
@@ -1112,8 +1209,14 @@ def runner_sync(d, url_site):
                                 (json.dumps(estado), agora, str(bot_id), runner_id))
             for bot_id in apagados:
                 con.execute('UPDATE bots SET dados_removidos=1 WHERE id=? AND apagado_em IS NOT NULL', (bot_id,))
+            if runner_id.startswith('local-'):
+                capacidade = min(50, max(capacidade, int(_ajuste(con, 'vagas', 0))))
+                memoria = d.get('memoria_mb')
+                _salvar_ajuste(con, 'hospedagem_local', {
+                    'runner_id': runner_id, 'visto_em': agora, 'vagas': capacidade,
+                    'memoria_mb': memoria if type(memoria) is int else None})
             ligar, apagar = [], []
-            for row in con.execute('SELECT * FROM bots ORDER BY (runner_id=?) DESC, criado_em', (runner_id,)).fetchall():
+            for row in con.execute('SELECT * FROM bots ORDER BY aprovado DESC, (runner_id=?) DESC, criado_em', (runner_id,)).fetchall():
                 status = _status(row, agora)
                 if status == 'ativo' and row['desejado'] == 'ligado' and row['hospedagem'] == 'gerenciada':
                     if len(ligar) < capacidade and _reservar_runner(con, row, runner_id, agora):

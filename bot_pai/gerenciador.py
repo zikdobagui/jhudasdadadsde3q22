@@ -65,6 +65,21 @@ def configuracao_local():
             'capacidade': max(1, min(50, int(opcoes.get('max_filhos', 1))))}
 
 
+def memoria_mb():
+    """Memória do start.py e de tudo o que ele abriu (principal + filhos)."""
+    try:
+        raiz = psutil.Process(os.getppid())
+        total = 0
+        for proc in [raiz, *raiz.children(recursive=True)]:
+            try:
+                total += proc.memory_info().rss
+            except psutil.Error:
+                pass
+        return total // 2**20
+    except psutil.Error:
+        return None
+
+
 def caminho_bot(bot_id):
     if not RE_ID.fullmatch(str(bot_id)):
         raise ValueError('ID do bot invalido.')
@@ -485,7 +500,7 @@ class Gerenciador:
         if individual:
             payload.update(bot_id=self.cfg['bot_id'], chave=self.cfg['chave'])
         else:
-            payload['runner_key'] = self.cfg['runner_key']
+            payload.update(runner_key=self.cfg['runner_key'], memoria_mb=memoria_mb())
         resposta = requests.post(self.url + '/api/botpai/' + ('instancia' if individual else 'runner'),
                                  json=payload, timeout=(8, 20))
         resposta.raise_for_status()

@@ -99,6 +99,35 @@ class ServidorTests(unittest.TestCase):
         dados = servidor.runner_sync({**self.runner, 'capacidade': 1}, 'https://site.test')
         self.assertEqual(len(dados['bots']), 1)
 
+    def test_adm_ativa_bot_da_fila_sem_derrubar_os_outros(self):
+        local = {**self.runner, 'runner_id': 'local-A-1234567890', 'capacidade': 1, 'memoria_mb': 300}
+        ligados = lambda: {b['id'] for b in servidor.runner_sync(local, 'https://site.test')['bots']}
+        a, b, c = (self.criar(token_id=n)['bot_id'] for n in (222222222, 333333333, 444444444))
+        with self.assertRaises(servidor.ErroBotPai):   # gerenciador ainda não apareceu
+            servidor.ativar_bot(b)
+        self.assertEqual(ligados(), {a})
+        painel = servidor.painel_admin()
+        self.assertEqual({x['id'] for x in painel['bots'] if x['na_fila']}, {b, c})
+        self.assertEqual(painel['hospedagem'], {'ativa': True, 'vagas': 1, 'usadas': 1, 'memoria_mb': 300})
+        servidor.ativar_bot(c)                         # o mais novo passa na frente de b
+        self.assertEqual(ligados(), {a, c})
+        self.assertEqual([x['id'] for x in servidor.painel_admin()['bots'] if x['na_fila']], [b])
+        servidor.desligar_bot(c)                       # a vaga extra fecha: b continua esperando
+        self.assertEqual(ligados(), {a})
+        servidor.desligar_bot(a)                       # a vaga padrão fica livre para o próximo
+        self.assertEqual(ligados(), {b})
+        with self.assertRaises(servidor.ErroBotPai):
+            servidor.ativar_bot('BF-00000000')
+
+    def test_vaga_extra_nao_vale_para_gerenciador_externo(self):
+        self.criar()
+        self.criar(token_id=333333333)
+        con = servidor._con()
+        servidor._salvar_ajuste(con, 'vagas', 5)
+        con.commit()
+        con.close()
+        self.assertEqual(len(servidor.runner_sync({**self.runner, 'capacidade': 1}, 'https://site.test')['bots']), 1)
+
     def test_trocar_dono_desfaz_vinculo_e_pagamentos_nao_vazam(self):
         bot = self.criar()
         servidor.vincular_dono(self.auth(bot), 'teste', 123456789)

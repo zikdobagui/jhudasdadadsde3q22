@@ -1208,7 +1208,7 @@ function setSupport(url){
 document.querySelectorAll('.js-support').forEach(a=>a.addEventListener('click',e=>{const u=a.getAttribute('href');if(!u||u==='#'){e.preventDefault();return;}try{if(tg&&/^https:\/\/t\.me\//i.test(u)&&tg.openTelegramLink){e.preventDefault();tg.openTelegramLink(u);}}catch(err){}}));
 
 /* ---------- render principal ---------- */
-const PROC={iniciando:'Iniciando',falha_telegram:'Reconectando',falha_inicializacao:'Falha',desligado:'Desligado',desligando:'Desligando'};
+const PROC={iniciando:'Iniciando',falha_telegram:'Reconectando',falha_inicializacao:'Falha',desligado:'Desligado',desligando:'Desligando',aguardando_gerenciador:'Aguardando ativação'};
 function render(d,fill=true){
   info=d;
   if(d.servidor_em)skew=toTs(d.servidor_em)-Date.now();
@@ -1228,7 +1228,7 @@ function render(d,fill=true){
   $('online').textContent=procTxt;
   $('desired').textContent='Solicitado: '+(d.desejado==='ligado'?'ligado':'desligado');
   $('stockState').textContent=d.estoque_modo==='central'?'Central':'Próprio';
-  const note=d.erro||(d.status==='vencido'?'Licença vencida. Renove para voltar a ligar. Retenção até '+d.apagar_em_texto:(d.online?'Conexão com o Telegram confirmada. O bot está recebendo comandos.':(d.processo_ativo?'Processo iniciado. Aguardando a primeira conexão com o Telegram.':'Pedido registrado. Aguardando o gerenciador e uma vaga na hospedagem. Isso ainda não confirma que o bot está ligado.')));
+  const note=d.erro||(d.status==='vencido'?'Licença vencida. Renove para voltar a ligar. Retenção até '+d.apagar_em_texto:(d.online?'Conexão com o Telegram confirmada. O bot está recebendo comandos.':(d.processo_ativo?'Processo iniciado. Aguardando a primeira conexão com o Telegram.':d.hospedagem==='externa'?'Aguardando o gerenciador da sua máquina se conectar.':'Pedido registrado. Aguardando a equipe liberar a vaga do seu bot.')));
   const nt=d.erro||d.status==='vencido'?'bad':(d.online?'ok':'info');
   $('processNote').className='callout '+nt;$('processNote').querySelector('use').setAttribute('href','#i-'+(nt==='ok'?'checkc':nt==='bad'?'alert':'info'));$('processNoteText').textContent=note;
   // acesso por chave x sessão do dono

@@ -5,6 +5,8 @@ automaticamente um gerenciador local, permitindo hospedar filhos na própria
 Square Cloud. Em `settings/botpai.json`, `hospedar_local: true` ativa esse modo e
 `max_filhos: 1` limita a um filho por padrão. A memória real precisa comportar o
 principal e o filho; o limite não representa garantia de capacidade do plano.
+Bots além do limite ficam em **Aguardando ativação** no painel ADM, aba Bot Pai /
+Keys, onde o ADM ativa (abre mais uma vaga) ou desliga cada bot.
 Publique também esse arquivo e reinicie a aplicação principal, não só o filho.
 
 No log deve aparecer `[BOTPAI] Gerenciador local iniciado`. O gerenciador usa a

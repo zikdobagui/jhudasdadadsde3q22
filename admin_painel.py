@@ -1398,7 +1398,7 @@ def tratar(G, cfg, wb, rota, d, u):
         try:
             if r == 'botpai/listar':
                 return {'keys': [{**k, 'duracao_texto': bp.duracao_texto(k['duracao_seg'])}
-                                 for k in bp.listar_keys(100)], 'bots': bp.listar_bots()}
+                                 for k in bp.listar_keys(100)], **bp.painel_admin()}
             if r == 'botpai/gerar':
                 quantidade = str(d.get('quantidade', 1))
                 if not re.fullmatch(r'\d{1,2}', quantidade):
@@ -1406,6 +1406,10 @@ def tratar(G, cfg, wb, rota, d, u):
                 keys, segundos = bp.gerar_keys(d.get('duracao'), quantidade, criada_por=u.id)
                 _registrar(u, 'botpai_gerar_keys', f'{len(keys)} licencas de {segundos}s')
                 return {'keys': keys, 'duracao_texto': bp.duracao_texto(segundos)}
+            if r in ('botpai/ativar', 'botpai/desligar'):
+                (bp.ativar_bot if r == 'botpai/ativar' else bp.desligar_bot)(d.get('bot_id'))
+                _registrar(u, r.replace('/', '_'), str(d.get('bot_id')))
+                return {'ok': True}
             if r == 'botpai/revogar':
                 if not bp.revogar_key(d.get('key')):
                     raise ErroAdmin('Key não encontrada, já usada ou cancelada.', 409)

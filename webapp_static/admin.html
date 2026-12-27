@@ -707,10 +707,27 @@ VIEWS.botpai = async () => {
         if (confirmar('Cancelar esta key ainda não utilizada?')) acao(null, async () => { await api('botpai/revogar', {key:k.codigo}); toast('Key cancelada.', 'ok'); ir('botpai'); });
       }}, 'Cancelar') : '');
   })) : el('div', {class:'vazio'}, 'Nenhuma key gerada. Escolha o prazo e gere a primeira.');
-  const bots = d.bots.length ? el('div', {class:'ls'}, ...d.bots.map(b => el('div', {class:'it'},
-    el('div', {class:'m'}, el('b', {}, b.nome_loja + ' · ' + b.id), el('small', {}, 'Dono: ' + b.dono_id + ' · Vence: ' + b.expira_texto + ' · ' + b.status)))))
-    : el('div', {class:'vazio'}, 'Nenhum bot ativado ainda.');
-  $('main').replaceChildren(el('div', {class:'grid g2'}, el('div', {class:'card'}, el('h3', {}, 'Gerar licença de bot'), el('p', {class:'mut'}, 'Keys de uso único para cadastrar ou renovar um bot filho.'), form), el('div', {class:'card'}, el('h3', {}, 'Últimas keys'), lista)),
+  const h = d.hospedagem, fila = d.bots.filter(b => b.na_fila), outros = d.bots.filter(b => !b.na_fila);
+  const uso = h.memoria_mb ? ` O servidor está usando ${h.memoria_mb} MB de memória agora.` : '';
+  const situacao = b => b.na_fila ? ['or', 'Aguardando ativação'] : b.status === 'vencido' ? ['rd', 'Licença vencida'] : b.online ? ['gr', 'Online']
+    : b.desejado !== 'ligado' ? ['', 'Desligado'] : b.erro ? ['rd', 'Com erro'] : b.hospedagem === 'externa' ? ['bl', 'Em outra máquina'] : ['bl', 'Iniciando'];
+  const linhaBot = b => {
+    const [cor, texto] = situacao(b);
+    const ativar = b.na_fila || (b.desejado !== 'ligado' && b.status === 'ativo' && b.hospedagem !== 'externa');
+    const btn = b.status === 'vencido' || (!ativar && b.hospedagem === 'externa') ? '' : el('button', {class:'btn sm ' + (ativar ? 'pr' : 'rd')}, ativar ? 'Ativar' : 'Desligar');
+    if (btn) btn.onclick = () => {
+      if (!confirmar(ativar ? `Ativar ${b.nome_loja}?${uso} Cada bot ligado usa mais memória.` : `Desligar ${b.nome_loja}? O bot para de atender, mas os dados e a licença continuam.`)) return;
+      acao(btn, async () => { await api(ativar ? 'botpai/ativar' : 'botpai/desligar', {bot_id:b.id}); ir('botpai'); }, ativar ? 'Bot liberado. Ele liga em até 1 minuto.' : 'Bot desligado.');
+    };
+    return el('div', {class:'it', style:'flex-wrap:wrap;gap:8px'},
+      el('div', {class:'m'}, el('b', {}, b.nome_loja + ' · ' + b.id), el('small', {}, (b.username ? '@' + b.username + ' · ' : '') + 'Dono: ' + b.dono_id + ' · Vence: ' + b.expira_texto), b.erro ? el('small', {}, b.erro) : ''),
+      el('span', {class:'tag ' + cor}, texto), btn);
+  };
+  const bots = outros.length ? el('div', {class:'ls'}, ...outros.map(linhaBot)) : el('div', {class:'vazio'}, 'Nenhum bot ativado ainda.');
+  const pendentes = el('div', {class:'card', style:'margin-bottom:16px'}, el('h3', {}, `Aguardando ativação (${fila.length})`),
+    el('p', {class:'mut'}, h.ativa ? `${h.usadas} de ${h.vagas} vaga(s) em uso.${uso}` : 'O gerenciador de bots não está respondendo. Os bots só ligam quando ele voltar.'),
+    fila.length ? el('div', {class:'ls'}, ...fila.map(linhaBot)) : el('div', {class:'vazio'}, 'Nenhum bot esperando.'));
+  $('main').replaceChildren(pendentes, el('div', {class:'grid g2'}, el('div', {class:'card'}, el('h3', {}, 'Gerar licença de bot'), el('p', {class:'mut'}, 'Keys de uso único para cadastrar ou renovar um bot filho.'), form), el('div', {class:'card'}, el('h3', {}, 'Últimas keys'), lista)),
     el('div', {class:'card', style:'margin-top:16px'}, el('h3', {}, 'Bots licenciados'), bots));
 };
 
@@ -754,7 +771,7 @@ VIEWS.revenda = async () => {
       });
       const info = `Conta ${s.uid} · ${s.username ? '@' + s.username : 'sem bot informado'}${s.criado_em ? ' · ' + fdata(String(s.criado_em).replace('T', ' ')) : ''}`;
       return el('div', {class: 'it', style: 'flex-wrap:wrap;gap:8px'}, el('div', {class: 'm'}, el('b', {}, s.loja || 'Loja sem nome'), el('small', {}, info)), el('span', {class: 'tag ' + st[0]}, st[1]), ...bts);
-    })) : el('div', {class: 'vazio'}, 'Nenhum pedido de aluguel ainda.'),
+    })) : el('div', {class: 'vazio'}, 'Nenhum pedido de aluguel ainda. Bot já cadastrado com key é ativado na aba Bot Pai / Keys.'),
     el('p', {class: 'mut', style: 'font-size:12.5px;margin-top:12px'}, 'Os mesmos pedidos que aparecem em Solicitações na página de revenda.')));
 };
 
