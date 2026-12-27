@@ -47,7 +47,12 @@ fora do Git. O aviso técnico antigo do atualizador foi removido.
 No painel do bot filho, aba **Loja**, escolha **RL STORE (API)** em "Origem dos
 produtos" e cole a chave criada na página de revenda deles. A chave é testada
 antes de salvar e nunca volta ao navegador. Cada venda usa o saldo do dono na RL;
-a loja só mostra o que esse saldo consegue comprar.
+sem saldo os produtos continuam na loja, mas a venda é recusada sem cobrar o
+cliente e o dono recebe um aviso no Telegram.
+
+**Estoque central + RL STORE** junta as duas APIs. Produto com o mesmo nome nas duas
+é vendido pela de menor custo; quando acaba, ou falta saldo na RL, vale o da outra. Se uma API cair, a
+outra continua vendendo.
 
 O código fica em `estoque_rl.py`. Toda compra grava um `pedido_id` em
 `database/rl_pendentes.json` antes da chamada; se a resposta se perder, a próxima

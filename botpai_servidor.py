@@ -58,7 +58,7 @@ CRED_PATH = os.path.join(BASE_DIR, 'settings', 'credenciais.json')
 
 DIAS_GUARDAR_DADOS = 30
 ONLINE_SEGUNDOS = 120
-MODOS_ESTOQUE = ('proprio', 'central', 'rl')   # rl = API da RL STORE (estoque_rl.py)
+MODOS_ESTOQUE = ('proprio', 'central', 'rl', 'central_rl')   # rl = API da RL STORE (estoque_rl.py)
 _ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 _RE_TOKEN = re.compile(r'^\d{6,12}:[A-Za-z0-9_-]{30,}$')
 
@@ -704,7 +704,7 @@ def resgatar(d, ip, url_site, usuario_id=None):
     dono_id = _validar_dono(d.get('dono_id'))
     verificado = usuario_id is not None and str(usuario_id) == dono_id and int(usuario_id) < 10**13
     modo = _validar_modo(d.get('estoque_modo'))
-    if modo == 'rl':
+    if modo in ('rl', 'central_rl'):
         raise ErroBotPai('Cadastre o bot primeiro e conecte a RL STORE na aba Loja do painel.')
     if not _normalizar_key(d.get('key')):
         raise ErroBotPai('Cole a key que voce recebeu.')
@@ -858,10 +858,11 @@ def editar(d, ip, usuario_id=None):
             if rl_chave:
                 config['rl_chave'] = rl_chave
                 campos['config_json'] = json.dumps(config)
-            if campos.get('estoque_modo', row['estoque_modo']) == 'rl' and not config.get('rl_chave'):
-                if campos.get('estoque_modo') == 'rl' and not novo_dono:
+            modo = campos.get('estoque_modo', row['estoque_modo'])
+            if modo in ('rl', 'central_rl') and not config.get('rl_chave'):
+                if 'estoque_modo' in campos and not novo_dono:
                     raise ErroBotPai('Informe a chave da RL STORE para usar o estoque deles.')
-                campos['estoque_modo'] = 'proprio'
+                campos['estoque_modo'] = 'proprio' if modo == 'rl' else 'central'
             if token_validado:
                 campos['token'] = _token_disponivel(token_validado[0], con, ignorar_bot_id=row['id'])
                 campos['username'] = token_validado[1]
@@ -1396,7 +1397,7 @@ def dono_por_segredo(segredo):
         return None
     con = _con()
     try:
-        for row in con.execute("SELECT * FROM bots WHERE estoque_modo='central' AND dono_verificado=1 AND apagado_em IS NULL"):
+        for row in con.execute("SELECT * FROM bots WHERE estoque_modo IN ('central','central_rl') AND dono_verificado=1 AND apagado_em IS NULL"):
             if _iguais(row['segredo'], segredo) and _status(row) == 'ativo' and row['desejado'] == 'ligado':
                 return row['dono_id']
     finally:

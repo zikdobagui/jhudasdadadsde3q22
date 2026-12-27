@@ -1284,6 +1284,7 @@ class ControleLogins():
             'reseller_admin_id': reseller_admin_id,
             'sale_price_markup_percent': data.get('sale_price_markup_percent', 0),
             'provedor': data.get('stock_api_provider', ''),
+            'rl_chave': data.get('stock_rl_key', ''),
             'token': data.get('api-bot', ''),
         }
 
@@ -1315,6 +1316,41 @@ class ControleLogins():
         if config['provedor'] == 'rl':
             import estoque_rl
             return estoque_rl.estoque(config['key'])
+        if config['provedor'] == 'central_rl':
+            return [item for _, item in cls._estoque_combinado(config)]
+        return cls._central_get_stock(config)
+
+    @classmethod
+    def _estoque_combinado(cls, config):
+        """[(origem, item)] das duas APIs. Produto repetido: só o de menor custo, para o preço mostrado
+        ser o cobrado; quando ele acaba ou falta saldo na RL, vale o da outra. Uma API fora do ar não
+        esconde a outra."""
+        def ordem(item):
+            return bool(item.get('sem_saldo')), float(cls._stock_item_value(item) or 0)
+
+        import estoque_rl
+        escolhidos, falhas = {}, []
+        for origem, buscar in (('central', lambda: cls._central_get_stock(config)),
+                               ('rl', lambda: estoque_rl.estoque(config['rl_chave']))):
+            try:
+                itens = buscar() or []
+            except Exception as exc:
+                print(f"[ESTOQUE {origem.upper()}] Falha ao consultar: {type(exc).__name__}")
+                falhas.append(exc)
+                continue
+            for item in itens:
+                nome = cls._normalizar_servico(cls._stock_item_name(item))
+                if not nome or int(item.get('stock', item.get('quantidade', 0)) or 0) < 1:
+                    continue
+                atual = escolhidos.get(nome)
+                if not atual or ordem(item) < ordem(atual[1]):
+                    escolhidos[nome] = (origem, item)
+        if len(falhas) == 2:
+            raise falhas[0]
+        return list(escolhidos.values())
+
+    @classmethod
+    def _central_get_stock(cls, config):
         response = requests.get(
             f"{config['url']}/api/stock",
             headers={'X-Stock-Key': config['key']},
@@ -1333,10 +1369,19 @@ class ControleLogins():
         config = cls._remote_config()
         if not config:
             return None
-        if config['provedor'] == 'rl':
+        chave_rl = config['key'] if config['provedor'] == 'rl' else ''
+        if config['provedor'] == 'central_rl':
+            origem, item = next((par for par in cls._estoque_combinado(config) if cls._normalizar_servico(
+                cls._stock_item_name(par[1])) == cls._normalizar_servico(servico)), (None, None))
+            if not origem:
+                return None
+            servico = cls._stock_item_name(item)
+            if origem == 'rl':
+                chave_rl = config['rl_chave']
+        if chave_rl:
             import estoque_rl
             try:
-                return estoque_rl.comprar(config['key'], servico)
+                return estoque_rl.comprar(chave_rl, servico)
             except estoque_rl.ErroRL as erro:
                 estoque_rl.avisar_dono(config['token'], config['reseller_admin_id'], erro)
                 raise

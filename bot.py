@@ -3175,14 +3175,14 @@ def menu_api_estoque(message):
     url = str(data.get('central_stock_api_url', '')).strip().rstrip('/')
     key = str(data.get('central_stock_api_key', '')).strip()
     status = '🟢 Conectada' if url and key else '🔴 Não configurada'
-    rl = data.get('stock_api_provider') == 'rl'
+    rl = {'rl': 'RL STORE', 'central_rl': 'CENTRAL + RL STORE'}.get(data.get('stock_api_provider'))
     masked_key = f'{key[:4]}••••{key[-4:]}' if len(key) >= 10 else ('••••••••' if key else 'Não informada')
     texto = (
-        f'🌐 <b>API DE ESTOQUE {"RL STORE" if rl else "CENTRAL"}</b>\n\n'
+        f'🌐 <b>API DE ESTOQUE {rl or "CENTRAL"}</b>\n\n'
         f'<b>Status:</b> {status}\n'
         f'<b>URL:</b> <code>{html.escape(url or "Não informada")}</code>\n'
         f'<b>Chave:</b> <code>{html.escape(masked_key)}</code>\n\n'
-        + ('Cada venda usa o seu saldo na RL STORE. Para trocar a chave ou a margem, abra o painel do bot, aba Loja.'
+        + ('Cada venda da RL STORE usa o seu saldo lá. Para trocar a chave ou a margem, abra o painel do bot, aba Loja.'
            if rl else 'O bot consulta produtos e reserva acessos diretamente no servidor central. '
                       '<b>Nenhum login fica armazenado neste bot filho.</b>')
     )
@@ -3238,16 +3238,19 @@ def testar_api_estoque(call):
         bot.answer_callback_query(call.id, 'Configure a URL e a chave primeiro.', show_alert=True)
         return
     try:
-        if data.get('stock_api_provider') == 'rl':
+        rl = ''
+        if data.get('stock_api_provider') in ('rl', 'central_rl'):
             import estoque_rl
-            r = estoque_rl.testar(key)
-            bot.answer_callback_query(call.id, f'Conexão aprovada: {r["produtos"]} produtos. Saldo na RL: R$ {r["saldo"]:.2f}.', show_alert=True)
-            return
+            r = estoque_rl.testar(data.get('stock_rl_key') or key)
+            rl = f'RL: {r["produtos"]} produtos, saldo R$ {r["saldo"]:.2f}. '
+            if data['stock_api_provider'] == 'rl':
+                bot.answer_callback_query(call.id, 'Conexão aprovada. ' + rl, show_alert=True)
+                return
         response = requests.get(f'{url}/api/stock', headers={'X-Stock-Key': key}, timeout=12)
         response.raise_for_status()
         stock = response.json().get('stock', [])
         total = sum(int(item.get('stock', item.get('quantidade', 0)) or 0) for item in stock)
-        bot.answer_callback_query(call.id, f'Conexão aprovada: {len(stock)} produtos e {total} acessos.', show_alert=True)
+        bot.answer_callback_query(call.id, f'Conexão aprovada. {rl}Central: {len(stock)} produtos e {total} acessos.', show_alert=True)
     except Exception as error:
         bot.answer_callback_query(call.id, f'Falha na conexão: {str(error)[:120]}', show_alert=True)
 

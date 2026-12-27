@@ -62,7 +62,8 @@ def produtos(chave):
     saida = []
     for p in lista:
         try:
-            nome, custo, estoque = p['nome'], float(p['custo']), int(p['estoque'])
+            # A vitrine cria uma linha por unidade: 999 basta e não pesa em produto "ilimitado".
+            nome, custo, estoque = p['nome'], float(p['custo']), min(int(p['estoque']), 999)
             duracao = int(p.get('duracao') or 30)
         except (AttributeError, KeyError, TypeError, ValueError):
             continue
@@ -77,7 +78,8 @@ def testar(chave):
 
 
 def estoque(chave):
-    """Catálogo com cache de 1 minuto. Só mostra a quantidade que o saldo na RL consegue comprar."""
+    """Catálogo com cache de 1 minuto. 'sem_saldo' marca o que o saldo na RL não paga: aparece na loja,
+    mas a venda é recusada sem cobrar o cliente e o dono é avisado."""
     with _lock:
         agora = time.time()
         atual = _cache.get(chave)
@@ -90,7 +92,7 @@ def estoque(chave):
                 return [dict(p) for p in atual[1]]
             raise
         for p in lista:
-            p['stock'] = min(p['stock'], int((disponivel + 0.001) // p['valor']))
+            p['sem_saldo'] = disponivel + 0.001 < p['valor']
         _cache[chave] = (agora, lista)
         return [dict(p) for p in lista]
 

@@ -392,10 +392,12 @@ def preparar(bot, api_url, runner_id):
                  'link_suporte': config.get('suporte') or 'https://t.me/' + bot['username'],
                  'token_mp': config.get('token_mp', ''), 'child_bot_id': bot['id'],
                  'child_api_only': bot['estoque_modo'] != 'proprio',
-                 'stock_api_provider': 'rl' if bot['estoque_modo'] == 'rl' else '',
+                 'stock_api_provider': bot['estoque_modo'] if bot['estoque_modo'] in ('rl', 'central_rl') else '',
+                 'stock_rl_key': config.get('rl_chave', '') if bot['estoque_modo'] == 'central_rl' else '',
                  'reseller_admin_id': str(bot['dono_id']), 'vencimento_bot': '01/01/2099',
-                 'central_stock_api_url': {'central': api_url, 'rl': RL_URL}.get(bot['estoque_modo'], ''),
-                 'central_stock_api_key': {'central': bot['segredo'], 'rl': config.get('rl_chave', '')}.get(
+                 'central_stock_api_url': {'central': api_url, 'central_rl': api_url, 'rl': RL_URL}.get(bot['estoque_modo'], ''),
+                 'central_stock_api_key': {'central': bot['segredo'], 'central_rl': bot['segredo'],
+                                           'rl': config.get('rl_chave', '')}.get(
                      bot['estoque_modo'], ''),
                  'sale_price_markup_percent': config.get('markup_percentual', 0)})
     _aplicar_pagamentos(cred, config)
