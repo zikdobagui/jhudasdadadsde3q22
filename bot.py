@@ -3182,7 +3182,7 @@ def menu_api_estoque(message):
         f'<b>Status:</b> {status}\n'
         f'<b>URL:</b> <code>{html.escape(url or "Não informada")}</code>\n'
         f'<b>Chave:</b> <code>{html.escape(masked_key)}</code>\n\n'
-        + ('Cada venda da RL STORE usa o seu saldo lá. Para trocar a chave ou a margem, abra o painel do bot, aba Loja.'
+        + ('Cada venda da RL STORE usa o seu saldo lá. No painel do bot, troque a chave na aba Loja e os preços na aba Catálogo e preços.'
            if rl else 'O bot consulta produtos e reserva acessos diretamente no servidor central. '
                       '<b>Nenhum login fica armazenado neste bot filho.</b>')
     )

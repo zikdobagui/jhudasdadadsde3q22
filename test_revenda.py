@@ -31,84 +31,18 @@ class RevendaTests(unittest.TestCase):
         with patch('admin_painel.eh_admin', return_value=False):
             return revenda.tratar(self.w, '/api/revenda'+route, data or {}, user or self.u)
 
-    def test_precos_isolados_por_usuario(self):
-        self.call('/preco', {'nome': 'Produto A', 'preco': '15,50'})
-        self.assertEqual(self.call('')['produtos'][0]['margem'], 5.5)
-        outro = SimpleNamespace(id=456, nome='João')
-        self.assertEqual(self.call('', user=outro)['produtos'][0]['preco'], 10)
-
-    def test_rejeita_precos_invalidos_e_abaixo_do_custo(self):
-        for preco in ('NaN', 'Infinity', '-2', '9.99', 'abc', '100001'):
-            with self.subTest(preco=preco), self.assertRaises(webapp.Erro):
-                self.call('/preco', {'nome': 'Produto A', 'preco': preco})
-
-    def test_margem_percentual_acompanha_custo(self):
-        self.call('/preco', {'nome': 'Produto A', 'modo': 'percentual', 'preco': 20})
-        self.assertEqual(self.call('')['produtos'][0]['preco'], 12)
-        self.catalog[0]['preco'] = 15
-        produto = self.call('')['produtos'][0]
-        self.assertEqual(produto['preco'], 18)
-        self.assertEqual(produto['valor_regra'], 20)
-        self.assertEqual(produto['modo'], 'percentual')
-
-    def test_regra_geral_percentual_substitui_individuais_e_cobre_novos(self):
-        self.call('/preco', {'nome': 'Produto A', 'preco': 99})
-        self.call('/regra-geral', {'modo': 'percentual', 'valor': 20})
-        self.catalog.append({'nome': 'Novo produto', 'preco': 20, 'estoque': 5})
-        self.assertEqual([p['preco'] for p in self.call('')['produtos']], [12, 24])
-        self.catalog[0]['preco'] = 15
-        self.assertEqual(self.call('')['produtos'][0]['preco'], 18)
-
-    def test_preco_individual_prevalece_sobre_regra_geral(self):
-        self.catalog.append({'nome': 'Produto B', 'preco': 30, 'estoque': 1})
-        self.call('/preco', {'nome': 'Produto B', 'preco': 99})
-        self.call('/regra-geral', {'modo': 'acrescimo', 'valor': 5})
-        self.call('/preco', {'nome': 'Produto A', 'preco': 22})
-        self.assertEqual([p['preco'] for p in self.call('')['produtos']], [22, 35])
-        self.call('/regra-geral', {'modo': 'acrescimo', 'valor': 6})
-        self.assertEqual([p['preco'] for p in self.call('')['produtos']], [16, 36])
-
-    def test_porcentagem_geral_bloqueia_preco_individual(self):
-        self.call('/regra-geral', {'modo': 'acrescimo', 'valor': 5})
-        self.call('/preco', {'nome': 'Produto A', 'preco': 22})
-        self.call('/regra-geral', {'modo': 'percentual', 'valor': 20})
-        with self.assertRaises(webapp.Erro):
-            self.call('/preco', {'nome': 'Produto A', 'preco': 100})
-        self.assertEqual(self.call('')['produtos'][0]['preco'], 12)
-
-    def test_lucro_fixo_geral_e_isolamento_por_conta(self):
-        self.call('/regra-geral', {'modo': 'acrescimo', 'valor': '5,00'})
-        self.catalog.append({'nome': 'Produto B', 'preco': 30, 'estoque': 1})
-        self.assertEqual([p['preco'] for p in self.call('')['produtos']], [15, 35])
-        outro = SimpleNamespace(id=456, nome='Outro revendedor')
-        self.assertEqual(self.call('', user=outro)['produtos'][0]['preco'], 10)
-
-    def test_regra_geral_invalida_preserva_a_anterior(self):
-        self.call('/regra-geral', {'modo': 'percentual', 'valor': 20})
-        for modo, valor in [('percentual', 'NaN'), ('acrescimo', -1), ('fixo', 10), ('percentual', 10001)]:
-            with self.subTest(modo=modo, valor=valor), self.assertRaises(webapp.Erro):
-                self.call('/regra-geral', {'modo': modo, 'valor': valor})
-        self.assertEqual(self.call('')['regra_geral'], {'modo': 'percentual', 'valor': 20})
-
-    def test_preco_fixo_permanece_com_custo_menor(self):
-        self.call('/preco', {'nome': 'Produto A', 'modo': 'fixo', 'preco': 15})
-        self.catalog[0]['preco'] = 8
-        self.assertEqual(self.call('')['produtos'][0]['preco'], 15)
-
-    def test_preco_legado_continua_fixo(self):
+    def test_catalogo_mostra_so_o_custo(self):
+        """Os preços de venda são de cada bot (test_precos_bot.py); aqui não existe mais regra compartilhada."""
         revenda._ler(self.w, self.u.id)
-        revenda._salvar(self.w, self.u.id, {'precos': {'Produto A': 14}})
-        self.assertEqual(self.call('')['produtos'][0]['preco'], 14)
-
-    def test_rejeita_percentual_invalido(self):
-        for valor in ('NaN', '-1', '10001'):
-            with self.subTest(valor=valor), self.assertRaises(webapp.Erro):
-                self.call('/preco', {'nome': 'Produto A', 'modo': 'percentual', 'preco': valor})
-
-    def test_mudanca_de_custo_nao_exibe_prejuizo_como_lucro(self):
-        self.call('/preco', {'nome': 'Produto A', 'preco': 12})
-        self.catalog[0]['preco'] = 14
-        self.assertEqual(self.call('')['produtos'][0]['margem'], 0)
+        revenda._salvar(self.w, self.u.id, {'precos': {'Produto A': 14}, 'regra_geral': {'modo': 'acrescimo', 'valor': 70}})
+        resposta = self.call('')
+        self.assertEqual(resposta['produtos'], [{'nome': 'Produto A', 'descricao': '30 dias', 'estoque': 3,
+                                                 'img': '/img', 'duracao': 30, 'custo': 10.0}])
+        self.assertNotIn('regra_geral', resposta)
+        for rota in ('/preco', '/regra-geral'):
+            with self.assertRaises(webapp.Erro) as erro:
+                self.call(rota, {'nome': 'Produto A', 'modo': 'percentual', 'preco': 20, 'valor': 20})
+            self.assertEqual(erro.exception.status, 404)
 
     def test_pedido_aluguel_persistente_sem_cobranca_e_sem_token(self):
         self.call('/alugar', {'loja': 'Minha loja', 'username': '@minhaloja_bot', 'token_bot': 'segredo'})

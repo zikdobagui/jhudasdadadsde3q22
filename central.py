@@ -1449,28 +1449,108 @@ class ControleLogins():
     @classmethod
     def _save_price_overrides(cls, data):
         os.makedirs(os.path.dirname(cls._price_overrides_path), exist_ok=True)
-        with open_utf8(cls._price_overrides_path, 'w') as f:
+        # Troca atômica: uma venda no meio da gravação não pode ler o arquivo pela metade.
+        with open_utf8(cls._price_overrides_path + '.tmp', 'w') as f:
             json.dump(data, f, indent=4, ensure_ascii=False)
+        os.replace(cls._price_overrides_path + '.tmp', cls._price_overrides_path)
+
+    @classmethod
+    def _regra_de_preco(cls, dados):
+        """Regra geral deste bot; sem ela, vale a margem antiga da configuração."""
+        if isinstance(dados.get('regra'), dict):
+            return dados['regra']
+        markup = (cls._remote_config() or {}).get('sale_price_markup_percent', 0)
+        return {'modo': 'percentual', 'valor': float(markup or 0)}
 
     @classmethod
     def _sale_price_for_service(cls, nome, supplier_price=0):
-        overrides = cls._load_price_overrides().get('prices', {})
-        key = cls._normalizar_servico(nome)
-        if key in overrides:
-            try:
-                return float(overrides[key])
-            except (TypeError, ValueError):
-                pass
-
-        config = cls._remote_config() or {}
+        dados = cls._load_price_overrides()
+        proprio = dados['prices'].get(cls._normalizar_servico(nome))
         try:
-            markup = float(config.get('sale_price_markup_percent', 0) or 0)
-            base_price = float(supplier_price or 0)
-            if markup > 0:
-                return round(base_price * (1 + markup / 100), 2)
-        except (TypeError, ValueError):
+            if proprio is not None and not isinstance(proprio, dict):
+                return float(proprio)   # preço definido pelo menu do bot
+            regra = proprio or cls._regra_de_preco(dados)
+            custo, valor = float(supplier_price or 0), float(regra['valor'])
+            if regra['modo'] == 'fixo':
+                return round(max(custo, valor), 2)   # custo subiu acima do preço: não vende com prejuízo
+            if valor > 0:
+                return round(custo + valor if regra['modo'] == 'acrescimo' else custo * (1 + valor / 100), 2)
+        except (KeyError, TypeError, ValueError):
             pass
         return supplier_price
+
+    @classmethod
+    def catalogo_precos(cls):
+        """Produtos com custo e preço deste bot, para a aba Catálogo e preços do painel."""
+        itens = {}
+        if cls.usando_estoque_central():
+            dados = cls._load_price_overrides()
+            for item in cls._remote_get_stock() or []:
+                nome = cls._stock_item_name(item)
+                chave = cls._normalizar_servico(nome)
+                if not chave or chave in itens:
+                    continue
+                proprio = dados['prices'].get(chave)
+                if proprio is not None and not isinstance(proprio, dict):
+                    proprio = {'modo': 'fixo', 'valor': proprio}
+                itens[chave] = {'nome': nome, 'custo': float(cls._stock_item_value(item) or 0),
+                                'preco': float(cls._sale_price_for_item(item) or 0),
+                                'estoque': int(item.get('stock', item.get('quantidade', 0)) or 0),
+                                'descricao': str(item.get('descricao') or '')[:200],
+                                'duracao': item.get('duracao') or 30, 'proprio': proprio}
+            return {'central': True, 'regra': cls._regra_de_preco(dados), 'itens': list(itens.values())[:400]}
+        with open_utf8('database/acessos.json', 'r') as f:
+            acessos = json.load(f)['acessos']
+        for a in acessos:
+            item = itens.setdefault(a['nome'], {
+                'nome': a['nome'], 'custo': None, 'preco': float(a.get('valor') or 0), 'estoque': 0,
+                'descricao': str(a.get('descricao') or '')[:200], 'duracao': a.get('duracao') or 30, 'proprio': None})
+            item['estoque'] += 1
+        return {'central': False, 'regra': None, 'itens': list(itens.values())[:400]}
+
+    @staticmethod
+    def _valor_de_preco(modo, valor):
+        limite = 10000 if modo == 'percentual' else 100000
+        valor = float(valor)
+        if not 0 <= valor <= limite:   # também recusa NaN
+            raise ValueError('Informe uma porcentagem de 0 a 10000% ou um valor de R$ 0 a R$ 100000.')
+        return round(valor, 2)
+
+    @classmethod
+    def salvar_regra_de_preco(cls, modo, valor, substituir=False):
+        if not cls.usando_estoque_central():
+            raise ValueError('No estoque próprio, defina o preço em cada produto.')
+        if modo not in ('percentual', 'acrescimo'):
+            raise ValueError('Escolha porcentagem ou lucro fixo.')
+        dados = cls._load_price_overrides()
+        dados['regra'] = {'modo': modo, 'valor': cls._valor_de_preco(modo, valor)}
+        if substituir:
+            dados['prices'] = {}
+        cls._save_price_overrides(dados)
+
+    @classmethod
+    def salvar_preco_do_produto(cls, nome, modo, valor=None):
+        """modo: 'fixo' (R$), 'percentual' (sobre o custo) ou 'regra' (volta a seguir a regra geral)."""
+        if modo not in ('fixo', 'percentual', 'regra'):
+            raise ValueError('Tipo de preço inválido.')
+        catalogo = cls.catalogo_precos()
+        item = next((i for i in catalogo['itens'] if i['nome'] == nome), None)
+        if not item:
+            raise ValueError('Este produto não está mais no estoque. Atualize a lista.')
+        if not catalogo['central']:
+            if modo != 'fixo':
+                raise ValueError('No estoque próprio, informe o preço em reais.')
+            cls.mudar_valor_por_nome(nome, cls._valor_de_preco(modo, valor))
+            return
+        dados = cls._load_price_overrides()
+        if modo == 'regra':
+            dados['prices'].pop(cls._normalizar_servico(nome), None)
+        else:
+            valor = cls._valor_de_preco(modo, valor)
+            if modo == 'fixo' and valor < item['custo']:
+                raise ValueError(f'O preço não pode ser menor que o custo de R$ {item["custo"]:.2f}.')
+            dados['prices'][cls._normalizar_servico(nome)] = {'modo': modo, 'valor': valor}
+        cls._save_price_overrides(dados)
 
     @classmethod
     def _sale_price_for_item(cls, item):

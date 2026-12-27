@@ -129,7 +129,7 @@ h3{font-size:14.5px;font-weight:600}
 .alert>.i{color:var(--lvl)}
 .alerttext{flex:1;font-size:13.5px;min-width:0}
 .alerttext span{color:var(--mut)}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .kpi{padding:16px 18px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-width:0}
 .klab{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mut);font-weight:500}
 .klab .i{color:var(--dim)}
@@ -186,14 +186,6 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
 .hint a{color:var(--amber)}
 
 /* Catalog */
-.rulecard{padding:18px;margin-bottom:8px}
-.rulehead{display:flex;gap:12px;align-items:flex-start;margin-bottom:16px}
-.rulehead>div:nth-child(2){flex:1;min-width:0}
-.rulehead p{font-size:13px;color:var(--mut);margin-top:3px;max-width:720px}
-.rulefields{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:12px;align-items:end}
-.rulefoot{display:flex;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;margin-top:10px;font-size:12.5px}
-#globalPreview{color:var(--green)}
-#globalStatus{color:var(--mut)}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:20px 0 14px}
 .searchbox{position:relative;flex:1 1 240px;max-width:340px}
 .searchbox .i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--dim);pointer-events:none}
@@ -219,23 +211,10 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
 .badge.ok{color:var(--green);background:var(--greenbg);border-color:rgba(123,224,181,.25)}
 .badge.no{color:var(--red);background:var(--redbg);border-color:rgba(255,123,123,.25)}
 .pdesc{padding:10px 16px 0;font-size:12.5px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:calc(2*1.55em + 10px)}
-.pnums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 16px 0;border:1px solid var(--line);border-radius:10px;background:var(--bg2)}
+.pnums{display:grid;margin:14px 16px 0;border:1px solid var(--line);border-radius:10px;background:var(--bg2)}
 .pnums div{padding:8px 10px;min-width:0}
-.pnums div+div{border-left:1px solid var(--line)}
 .pnums small{display:block;font-size:11px;color:var(--dim)}
 .pnums b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
-.pnums .profit b{color:var(--green)}
-.pnums .profit.zero b{color:var(--mut)}
-.pnums .profit small em{font-style:normal;color:var(--green)}
-.peditor{margin:12px 16px 0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}
-.peditor select{width:auto;padding:0 8px;min-height:36px;font-size:13px}
-.peditor input{min-height:36px;font-size:13.5px}
-.pprev{grid-column:1/-1;font-size:12px;color:var(--mut);min-height:18px}
-.pprev.err{color:var(--red)}
-.locked{margin:12px 16px 0;display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--mut);background:var(--bg2);border:1px dashed var(--line2);border-radius:10px;padding:7px 8px 7px 10px}
-.locked span{flex:1}
-.locked .i{color:var(--amber)}
-.locked button{border:0;background:none;color:var(--amber);font-weight:600;font-size:12.5px;cursor:pointer;padding:4px 6px;border-radius:6px}
 .pactions{margin-top:auto;padding:14px 16px 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 
 /* Orders */
@@ -311,7 +290,7 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
 .toast.out{opacity:0}
 .fab{display:none;position:fixed;right:16px;bottom:calc(16px + var(--safe-b));z-index:30;align-items:center;gap:8px;height:48px;padding:0 18px 0 15px;border-radius:999px;background:var(--amber);color:#1d1404;font-weight:650;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.2)}
 
-@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ovgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1100px){.ovgrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:899px){
  .shell{display:block}.sidebar{display:none}
  .topbar{padding:10px 16px;min-height:54px}.crumbs{display:none}.mbrand{display:flex}
@@ -326,13 +305,11 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
  .fab{display:inline-flex}
  .toasts{left:16px;right:16px;width:auto;bottom:calc(76px + var(--safe-b))}
  .rentgrid,.cfggrid{grid-template-columns:minmax(0,1fr)}
- .rulefields{grid-template-columns:minmax(0,1fr)}
- .rulefields .btn{width:100%}
  h1{font-size:23px}
 }
 @media(max-width:560px){
  .topsupport span{display:none}.topsupport{padding:0;width:36px}
- .kpis{gap:8px}.kpi{padding:13px 14px}.kval{font-size:19px}.klab{font-size:12px}.klab .i{display:none}.ksub{font-size:11.5px;white-space:nowrap}
+ .kpis{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:first-child{grid-column:1/-1}.kpi{padding:13px 14px}.kval{font-size:19px}.klab{font-size:12px}.klab .i{display:none}.ksub{font-size:11.5px;white-space:nowrap}
  .hero .heroactions,.phead .heroactions{width:100%}.heroactions .btn{flex:1}
  
  .minibot{padding:12px 14px}.minicd{min-width:0}.minicd .bar{width:84px}
@@ -341,7 +318,6 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
  .table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n v" "d v";gap:2px 12px;padding:12px 14px;border-bottom:1px solid var(--line);align-items:center}
  .table tbody tr:last-child{border-bottom:0}
  .table td{padding:0;border:0}.table td.n{grid-area:n}.table td.d{grid-area:d;font-size:12px;padding-left:38px}.table td.v{grid-area:v}
- .rulehead .ruleicon{display:none}
  .alert{flex-wrap:wrap}.alert .btn{width:100%}
  .dlgactions .btn{flex:1}
 }
@@ -397,7 +373,7 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
     <nav class="nav" aria-label="Seções da revenda">
       <button class="navbtn active" type="button" data-page="inicio"><svg class="i"><use href="#i-grid"/></svg>Visão geral</button>
       <button class="navbtn" type="button" data-page="bots"><svg class="i"><use href="#i-bot"/></svg>Meus bots<span class="count hide" id="navBotCount"></span></button>
-      <button class="navbtn" type="button" data-page="catalogo"><svg class="i"><use href="#i-tag"/></svg>Catálogo e preços</button>
+      <button class="navbtn" type="button" data-page="catalogo"><svg class="i"><use href="#i-tag"/></svg>Catálogo</button>
       <button class="navbtn" type="button" data-page="compras"><svg class="i"><use href="#i-receipt"/></svg>Minhas compras</button>
       <button class="navbtn" type="button" data-page="alugar"><svg class="i"><use href="#i-plus"/></svg>Alugar bot</button>
       <button class="navbtn" type="button" data-page="config"><svg class="i"><use href="#i-sliders"/></svg>Configurações</button>
@@ -427,7 +403,7 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
     <nav class="mtabs" aria-label="Seções da revenda">
       <button type="button" class="active" data-page="inicio"><svg class="i"><use href="#i-grid"/></svg>Visão geral</button>
       <button type="button" data-page="bots"><svg class="i"><use href="#i-bot"/></svg>Meus bots</button>
-      <button type="button" data-page="catalogo"><svg class="i"><use href="#i-tag"/></svg>Catálogo e preços</button>
+      <button type="button" data-page="catalogo"><svg class="i"><use href="#i-tag"/></svg>Catálogo</button>
       <button type="button" data-page="compras"><svg class="i"><use href="#i-receipt"/></svg>Compras</button>
       <button type="button" data-page="alugar"><svg class="i"><use href="#i-plus"/></svg>Alugar bot</button>
       <button type="button" data-page="config"><svg class="i"><use href="#i-sliders"/></svg>Configurações</button>
@@ -442,23 +418,22 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
       <section id="page-inicio" data-section aria-labelledby="h-inicio">
         <div class="hero">
           <div><div class="eyebrow">Espaço do revendedor</div><h1 id="h-inicio" tabindex="-1">Olá, <span id="greetName">revendedor</span>.</h1><p id="greetSub">Aqui está o resumo da sua revenda.</p></div>
-          <div class="heroactions"><button class="btn" type="button" data-go="bots"><svg class="i sm"><use href="#i-bot"/></svg>Meus bots</button><button class="btn primary" type="button" data-go="catalogo"><svg class="i sm"><use href="#i-tag"/></svg>Ajustar preços</button></div>
+          <div class="heroactions"><button class="btn" type="button" data-go="bots"><svg class="i sm"><use href="#i-bot"/></svg>Meus bots</button><button class="btn primary" type="button" data-go="catalogo"><svg class="i sm"><use href="#i-tag"/></svg>Ver catálogo</button></div>
         </div>
         <div id="ovAlert"></div>
         <div class="kpis">
           <div class="kpi"><div class="klab"><svg class="i sm"><use href="#i-wallet"/></svg>Saldo para compras</div><div class="kval amber" id="kSaldo">—</div><div class="ksub">Disponível na sua conta</div></div>
           <div class="kpi"><div class="klab"><svg class="i sm"><use href="#i-box"/></svg>Produtos no catálogo</div><div class="kval" id="kProdutos">—</div><div class="ksub" id="kProdutosSub">—</div></div>
-          <div class="kpi"><div class="klab"><svg class="i sm"><use href="#i-trend"/></svg>Margem média</div><div class="kval" id="kMargem">—</div><div class="ksub" id="kMargemSub">—</div></div>
           <div class="kpi"><div class="klab"><svg class="i sm"><use href="#i-bot"/></svg>Bots ativos</div><div class="kval" id="kBots">—</div><div class="ksub" id="kBotsSub">—</div></div>
         </div>
         <div class="ovgrid">
           <div class="card"><div class="cardhead"><div><h2>Meus bots</h2><p>Validade dos planos em tempo real</p></div><button class="btn sm ghost" type="button" data-go="bots">Ver todos<svg class="i sm"><use href="#i-chevron"/></svg></button></div><div id="ovBots"></div></div>
           <div class="stack">
-            <div class="card"><div class="cardhead"><h2>Regra de lucro</h2></div><div id="ovRule" class="cardbody"></div></div>
+            <div class="card"><div class="cardhead"><h2>Preços de venda</h2></div><div id="ovRule" class="cardbody"></div></div>
             <div class="card"><div class="cardhead"><h2>Compras recentes</h2><button class="btn sm ghost" type="button" data-go="compras">Ver todas<svg class="i sm"><use href="#i-chevron"/></svg></button></div><div id="ovOrders"></div></div>
           </div>
         </div>
-        <div class="sectionhead"><div><h2>Destaques do catálogo</h2><p>Produtos com estoque e o melhor lucro por unidade.</p></div><button class="btn sm" type="button" data-go="catalogo">Ver catálogo<svg class="i sm"><use href="#i-chevron"/></svg></button></div>
+        <div class="sectionhead"><div><h2>Destaques do catálogo</h2><p>Os produtos com mais unidades em estoque.</p></div><button class="btn sm" type="button" data-go="catalogo">Ver catálogo<svg class="i sm"><use href="#i-chevron"/></svg></button></div>
         <div class="pgrid" id="featured"></div>
       </section>
 
@@ -473,28 +448,17 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
 
       <section id="page-catalogo" data-section class="hide" aria-labelledby="h-catalogo">
         <div class="phead">
-          <div><div class="eyebrow">Produtos e preços</div><h1 id="h-catalogo" tabindex="-1">Catálogo e preços</h1><p>O preço é seu. O custo e a disponibilidade acompanham o estoque da loja.</p></div>
+          <div><div class="eyebrow">Produtos</div><h1 id="h-catalogo" tabindex="-1">Catálogo</h1><p>Compre acessos com o seu saldo. O preço que seus clientes pagam fica no painel de cada bot.</p></div>
           <button class="btn" type="button" id="reload"><svg class="i sm"><use href="#i-refresh"/></svg>Atualizar catálogo</button>
         </div>
-        <form id="globalForm" class="card rulecard">
-          <div class="rulehead"><div class="ruleicon"><svg class="i"><use href="#i-trend"/></svg></div><div><h2>Regra geral de lucro</h2><p>Defina seu lucro uma única vez. A regra vale para todo o catálogo, inclusive produtos novos, e substitui os ajustes individuais. Com lucro fixo, você ainda pode mudar o preço de cada produto no catálogo abaixo.</p></div><span id="ruleBadge" class="pill">Sem regra</span></div>
-          <div class="rulefields">
-            <div><label class="lbl" for="globalMode">Como você quer receber?</label><select id="globalMode"><option value="percentual">Porcentagem sobre o custo (%)</option><option value="acrescimo">Lucro fixo por produto (R$)</option></select></div>
-            <div><label class="lbl" id="globalLabel" for="globalValue">Porcentagem de lucro (%)</label><input id="globalValue" type="number" inputmode="decimal" min="0" max="10000" step="0.01" value="0" required></div>
-            <div><button class="btn primary" type="submit"><svg class="i sm"><use href="#i-check"/></svg>Aplicar a todos os produtos</button></div>
-          </div>
-          <div class="rulefoot"><small id="globalPreview"></small><small id="globalStatus" role="status"></small></div>
-        </form>
         <div class="toolbar">
           <div class="searchbox"><label for="search" class="sr">Pesquisar produto</label><svg class="i sm"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Pesquisar produto…" autocomplete="off"></div>
           <div class="seg" id="filters" role="group" aria-label="Filtrar produtos">
             <button type="button" data-filter="todos" aria-pressed="true">Todos <em></em></button>
             <button type="button" data-filter="estoque" aria-pressed="false">Em estoque <em></em></button>
-            <button type="button" data-filter="lucro" aria-pressed="false">Com lucro <em></em></button>
-            <button type="button" data-filter="semlucro" aria-pressed="false">Sem lucro <em></em></button>
           </div>
           <label for="sort" class="sr">Ordenar produtos</label>
-          <select id="sort" class="sortsel"><option value="">Ordem do catálogo</option><option value="nome">Nome (A–Z)</option><option value="lucro">Maior lucro</option><option value="preco">Menor preço</option><option value="estoque">Mais estoque</option></select>
+          <select id="sort" class="sortsel"><option value="">Ordem do catálogo</option><option value="nome">Nome (A–Z)</option><option value="custo">Menor custo</option><option value="estoque">Mais estoque</option></select>
           <small id="results" class="results" role="status"></small>
         </div>
         <div class="pgrid" id="catalog"></div>
@@ -544,7 +508,7 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
         <div class="cfggrid">
           <form id="storeForm" class="card formcard">
             <h2>Identidade da loja</h2>
-            <p>Esse nome aparece nas ofertas que você copia para seus clientes.</p>
+            <p>Esse nome já vem preenchido quando você solicita um bot.</p>
             <div class="field"><label class="lbl" for="storeName">Nome da loja</label><input id="storeName" required minlength="2" maxlength="60" placeholder="Como sua loja se chama?"></div>
             <button class="btn primary" type="submit"><svg class="i sm"><use href="#i-check"/></svg>Salvar minha loja</button>
           </form>
@@ -553,7 +517,6 @@ a.botuser:hover{color:var(--amber);text-decoration:underline}
             <dl class="dl">
               <div><dt>Nome</dt><dd id="cfgName">—</dd></div>
               <div><dt>Saldo</dt><dd id="cfgSaldo" class="num">—</dd></div>
-              <div><dt>Regra de lucro</dt><dd id="cfgRule">—</dd></div>
             </dl>
             <div class="linklist">
               <a href="/botpai"><svg class="i sm"><use href="#i-key"/></svg>Painel do bot (Bot Pai)<svg class="i sm ext"><use href="#i-ext"/></svg></a>
@@ -596,7 +559,7 @@ const DAY=86400000,PLAN=30*DAY;
 const tg=window.Telegram?.WebApp;
 if(tg?.initData){try{tg.ready();tg.expand();tg.setHeaderColor?.('#0d0e10');tg.setBackgroundColor?.('#0d0e10');}catch(e){}}
 let data=null,page='inicio',selected=null,purchasing=false,loadedAt=Date.now(),filter='todos',first=true;
-const PAGES={inicio:'Visão geral',bots:'Meus bots',catalogo:'Catálogo e preços',compras:'Minhas compras',alugar:'Alugar bot',config:'Configurações',admin:'Solicitações'};
+const PAGES={inicio:'Visão geral',bots:'Meus bots',catalogo:'Catálogo',compras:'Minhas compras',alugar:'Alugar bot',config:'Configurações',admin:'Solicitações'};
 
 /* ---------- helpers ---------- */
 function icon(n,cls='i'){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class',cls);s.setAttribute('aria-hidden','true');const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-'+n);s.append(u);return s;}
@@ -640,7 +603,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(data
 function state(title,text,login){const box=$('state');box.replaceChildren();const ic=node('div','stateicon');ic.append(icon(login?'lock':'alert'));const row=node('div','staterow');
   if(login)row.append(linkBtn('Entrar na loja','/','btn primary','store'));else row.append(button('Tentar novamente',load,'btn primary','refresh'));
   row.append(supportBtn('btn','Suporte'));box.append(ic,node('h2','',title),node('p','',text),row);box.classList.remove('hide');}
-function normalize(d){d=d||{};['produtos','compras','bots'].forEach(k=>{if(!Array.isArray(d[k]))d[k]=[];});d.produtos=d.produtos.map(p=>({...p,nome:String(p.nome||''),custo:Number(p.custo)||0,preco:Number(p.preco)||0,margem:Number(p.margem)||0,estoque:Number(p.estoque)||0}));return d;}
+function normalize(d){d=d||{};['produtos','compras','bots'].forEach(k=>{if(!Array.isArray(d[k]))d[k]=[];});d.produtos=d.produtos.map(p=>({...p,nome:String(p.nome||''),custo:Number(p.custo)||0,estoque:Number(p.estoque)||0}));return d;}
 async function load(){try{const d=await api('/api/revenda');data=normalize(d);loadedAt=Date.now();render();$('state').classList.add('hide');$('app').classList.remove('hide');
     if(first){first=false;go(location.hash.slice(1)||'inicio',{focus:false});}}
   catch(e){if(data&&e.status!==401){toast(e.message,'err');return;}
@@ -657,7 +620,7 @@ function render(){const nome=data.nome||'Revendedor',loja=data.loja||'';
   $('adminNav').classList.toggle('hide',!data.admin);$('adminTab').classList.toggle('hide',!data.admin);
   $('cfgName').textContent=nome;$('cfgSaldo').textContent=money(data.saldo);
   applySupport();
-  renderKpis();renderOvBots();renderOvOrders();renderBots();renderGlobal();renderCatalog();renderOrders();renderRental();updateLive();}
+  renderKpis();renderOvBots();renderOvOrders();renderBots();renderOvRule();renderCatalog();renderOrders();renderRental();updateLive();}
 
 /* ---------- bots: time ---------- */
 function botRemaining(b){if(b.expira_em!=null&&b.expira_em!==''&&Number.isFinite(Number(b.expira_em)))return Number(b.expira_em)*1000-Date.now();
@@ -683,7 +646,7 @@ function botCard(b,i){const card=node('article','botcard');card.dataset.botidx=i
   const meta=node('div','vmeta'),exp=node('span');exp.append(icon('calendar','i sm'),document.createTextNode('Expira em '+expiryText(b)));meta.append(exp,node('span','',b.status||''));
   val.append(vt,cd,bar,meta);
   const pu=safeUrl(b.painel_url),acts=node('div','botactions');
-  acts.append(pu?linkBtn('Gerenciar bot',pu,'btn primary','sliders'):linkBtn('Abrir pelo link privado','/botpai','btn primary','key'),linkBtn('Renovar',pu||'/botpai','btn','renew'),supportBtn('btn','Suporte','Suporte sobre '+(b.name||'este bot')));
+  acts.append(pu?linkBtn('Gerenciar bot',pu,'btn primary','sliders'):linkBtn('Abrir pelo link privado','/botpai','btn primary','key'),...(pu?[linkBtn('Preços',precosUrl(b),'btn','tag')]:[]),linkBtn('Renovar',pu||'/botpai','btn','renew'),supportBtn('btn','Suporte','Suporte sobre '+(b.name||'este bot')));
   card.append(head,val,acts);
   if(!pu){const h=node('p','hint','Este bot abre pelo link privado recebido na ativação. Sem ele, acesse ');const a=node('a','','/botpai');a.href='/botpai';h.append(a,document.createTextNode(' e entre com a sua key.'));card.append(h);}
   return card;}
@@ -716,72 +679,42 @@ setInterval(updateLive,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateLive();});
 
 /* ---------- overview ---------- */
-function renderKpis(){const ps=data.produtos,stock=ps.filter(p=>p.estoque>0).length,wc=ps.filter(p=>p.custo>0);
-  $('kSaldo').textContent=money(data.saldo);$('kProdutos').textContent=ps.length;$('kProdutosSub').textContent=stock+' com estoque disponível';
-  const avg=wc.length?wc.reduce((s,p)=>s+(p.preco-p.custo)/p.custo,0)/wc.length*100:0,avgR=ps.length?ps.reduce((s,p)=>s+p.margem,0)/ps.length:0;
-  $('kMargem').textContent=ps.length?pct(avg):'—';$('kMargemSub').textContent=ps.length?money(avgR)+' de lucro médio por unidade':'Sem produtos no catálogo';}
-function ruleText(rule){return rule?(rule.modo==='percentual'?`${dec.format(Number(rule.valor)||0)}% sobre o custo`:`${money(rule.valor)} de lucro por produto`):'Preços individuais por produto';}
-function renderOvRule(){const box=$('ovRule'),rule=data.regra_geral;box.replaceChildren();const w=node('div','rulebox'),ic=node('div','ruleicon'),t=node('div');ic.append(icon(rule?'trend':'tag'));
-  t.append(node('b','',ruleText(rule)),node('p','',rule?(rule.modo==='percentual'?'Aplicada a todo o catálogo, inclusive produtos novos.':'Aplicada a todo o catálogo, exceto produtos com preço individual.'):'Defina uma regra geral para precificar o catálogo inteiro de uma vez.'),button(rule?'Alterar regra':'Definir regra geral',()=>{go('catalogo');setTimeout(()=>$('globalValue').focus(),0);},'btn sm','sliders'));
-  w.append(ic,t);box.append(w);}
+function renderKpis(){const ps=data.produtos,stock=ps.filter(p=>p.estoque>0).length;
+  $('kSaldo').textContent=money(data.saldo);$('kProdutos').textContent=ps.length;$('kProdutosSub').textContent=stock+' com estoque disponível';}
+function precosUrl(b){const pu=safeUrl(b.painel_url);return pu?pu+'&aba=prices':'';}
+function renderOvRule(){const box=$('ovRule');box.replaceChildren();const w=node('div','rulebox'),ic=node('div','ruleicon'),t=node('div'),bots=data.bots.filter(precosUrl);ic.append(icon('tag'));
+  t.append(node('b','','Cada bot tem os próprios preços'),node('p','',bots.length?'Escolha o bot para definir a regra geral e o preço de cada produto.':'Quando você tiver um bot, os preços ficam no painel dele.'));
+  const r=node('div','btnrow');bots.forEach(b=>r.append(linkBtn('Preços de '+(b.name||'meu bot'),precosUrl(b),'btn sm','tag')));t.append(r);w.append(ic,t);box.append(w);}
 function renderOvOrders(){const box=$('ovOrders');box.replaceChildren();if(!data.compras.length){const e=node('div','minempty');e.append(node('p','','Nenhuma compra ainda. Compre acessos com o saldo da sua conta.'),button('Explorar catálogo',()=>go('catalogo'),'btn sm','tag'));box.append(e);return;}
   data.compras.slice(0,4).forEach(c=>{const r=node('div','minirow'),l=node('div');l.append(node('b','',c.nome||'Produto'),node('small','',c.data||'—'));r.append(l,node('span','v num',money(c.valor)));box.append(r);});}
 
 /* ---------- catalog ---------- */
-function productCard(p,compact){const card=node('article','product');
+function productCard(p){const card=node('article','product');
   const head=node('div','phead2'),thumb=node('div','pthumb'),fb=initials(p.nome,2),img=String(p.img||'');
   if(/^(https?:\/\/|\/(?!\/)|data:image\/)/i.test(img)){const im=node('img');im.alt='';im.loading='lazy';im.decoding='async';im.onerror=()=>{thumb.textContent=fb;};im.src=img;thumb.append(im);}else thumb.textContent=fb;
   const title=node('div','ptitle'),meta=node('div','pmeta');title.append(node('h3','',p.nome));
   meta.append(node('span','badge '+(p.estoque>0?'ok':'no'),p.estoque>0?`${p.estoque} em estoque`:'Esgotado'),node('span','badge',`${p.duracao||30} dias`));title.append(meta);head.append(thumb,title);
   card.append(head,node('p','pdesc',p.descricao||'Acesso digital disponível no catálogo da loja.'));
-  const nums=node('div','pnums'),c1=node('div'),c2=node('div'),c3=node('div','profit'+(p.margem>0?'':' zero'));
-  c1.append(node('small','','Seu custo'),node('b','',money(p.custo)));c2.append(node('small','','Seu preço'),node('b','',money(p.preco)));
-  const pl=node('small','','Lucro ');if(p.custo>0&&p.margem>0)pl.append(node('em','','+'+pct(p.margem/p.custo*100)));c3.append(pl,node('b','',money(p.margem)));nums.append(c1,c2,c3);card.append(nums);
-  if(!compact)card.append(priceEditor(p));
+  const nums=node('div','pnums'),c1=node('div');
+  c1.append(node('small','','Seu custo'),node('b','',money(p.custo)));nums.append(c1);card.append(nums);
   const acts=node('div','pactions');
-  acts.append(button('Copiar oferta',()=>copyOffer(p),'btn sm','copy'),button('Comprar',()=>openPurchase(p),'btn sm primary','cart'));
-  acts.lastChild.setAttribute('aria-label','Comprar acesso: '+p.nome);acts.firstChild.setAttribute('aria-label','Copiar oferta: '+p.nome);
+  acts.append(button('Comprar',()=>openPurchase(p),'btn sm primary','cart'));
+  acts.lastChild.setAttribute('aria-label','Comprar acesso: '+p.nome);
   card.append(acts);return card;}
-function priceEditor(p){
-  if(data.regra_geral?.modo==='percentual'){const l=node('div','locked');l.append(icon('lock','i sm'),node('span','','Preço definido pela porcentagem. Para mudar por produto, aplique o lucro fixo.'));l.append(button('Alterar regra',()=>{$('globalForm').scrollIntoView({block:'start'});$('globalValue').focus({preventScroll:true});},''));return l;}
-  const f=node('form','peditor'),sel=node('select'),inp=node('input'),save=node('button','btn sm primary','Salvar'),prev=node('small','pprev');
-  sel.setAttribute('aria-label','Tipo de preço para '+p.nome);[['fixo','R$'],['percentual','%']].forEach(([v,t])=>{const o=node('option','',t);o.value=v;sel.append(o);});
-  const isPct=p.modo==='percentual';sel.value=isPct?'percentual':'fixo';
-  inp.type='number';inp.inputMode='decimal';inp.min='0';inp.step='0.01';inp.setAttribute('aria-label','Valor do preço para '+p.nome);
-  const pctNow=()=>p.custo>0?Math.round((p.preco/p.custo-1)*10000)/100:0;
-  inp.value=isPct?(p.valor_regra??pctNow()):p.preco.toFixed(2);save.type='submit';prev.setAttribute('aria-live','polite');
-  const calc=()=>{const v=Number(String(inp.value).replace(',','.')),fixo=sel.value==='fixo';inp.max=fixo?'100000':'10000';
-    let err='';if(inp.value===''||!Number.isFinite(v)||v<0)err='Informe um valor válido.';else if(fixo&&v<p.custo)err='O preço fixo deve ser igual ou maior que o custo ('+money(p.custo)+').';else if(v>(fixo?100000:10000))err=fixo?'Máximo de R$ 100.000.':'Máximo de 10.000%.';
-    const price=fixo?v:p.custo*(1+v/100);prev.classList.toggle('err',!!err);inp.setAttribute('aria-invalid',err?'true':'false');save.disabled=!!err;
-    prev.textContent=err||`Novo preço: ${money(price)} · lucro ${money(price-p.custo)}`;return !err;};
-  sel.onchange=()=>{inp.value=sel.value==='fixo'?p.preco.toFixed(2):pctNow();calc();};inp.oninput=calc;
-  f.onsubmit=async e=>{e.preventDefault();if(!calc())return;save.disabled=true;try{const r=await api('/api/revenda/preco',{nome:p.nome,modo:sel.value,preco:inp.value});toast(`Preço de ${p.nome} salvo: ${money(r.preco)}.`);await load();}catch(err){toast(err.message,'err');save.disabled=false;}};
-  f.append(sel,inp,save,prev);calc();return f;}
-async function copyOffer(p){const text=`${data.loja||'Minha loja'}\n${p.nome}\n${p.descricao||''}\n${money(p.preco)}\nConsulte a disponibilidade antes de pagar.`;
-  try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);else{const t=node('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();if(!ok)throw new Error();}toast('Oferta copiada para compartilhar.');}
-  catch(e){toast('Não foi possível copiar. Permita o acesso à área de transferência.','err');}}
-const FILTERS={todos:()=>true,estoque:p=>p.estoque>0,lucro:p=>p.margem>0,semlucro:p=>!(p.margem>0)};
+const FILTERS={todos:()=>true,estoque:p=>p.estoque>0};
 function renderCatalog(){const q=$('search').value.trim().toLocaleLowerCase('pt-BR');
   const base=data.produtos.filter(p=>!q||(p.nome+' '+(p.descricao||'')).toLocaleLowerCase('pt-BR').includes(q));
   document.querySelectorAll('#filters [data-filter]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.filter===filter));b.querySelector('em').textContent=base.filter(FILTERS[b.dataset.filter]).length;});
-  let items=base.filter(FILTERS[filter]);const s=$('sort').value,cmp={nome:(a,b)=>a.nome.localeCompare(b.nome,'pt-BR'),lucro:(a,b)=>b.margem-a.margem,preco:(a,b)=>a.preco-b.preco,estoque:(a,b)=>b.estoque-a.estoque}[s];if(cmp)items=[...items].sort(cmp);
+  let items=base.filter(FILTERS[filter]);const s=$('sort').value,cmp={nome:(a,b)=>a.nome.localeCompare(b.nome,'pt-BR'),custo:(a,b)=>a.custo-b.custo,estoque:(a,b)=>b.estoque-a.estoque}[s];if(cmp)items=[...items].sort(cmp);
   $('results').textContent=items.length===1?'1 produto':items.length+' produtos';
   $('catalog').replaceChildren(...items.map(p=>productCard(p)));
   if(!items.length)$('catalog').append(data.produtos.length?empty('Nenhum produto encontrado','Tente outro nome ou remova os filtros.',button('Limpar filtros',()=>{$('search').value='';filter='todos';renderCatalog();},'btn'),'search'):empty('Catálogo vazio','O estoque está vazio no momento. Atualize o catálogo mais tarde.',button('Atualizar',load,'btn','refresh')));
-  const feat=data.produtos.filter(p=>p.estoque>0).sort((a,b)=>b.margem-a.margem).slice(0,4);
-  $('featured').replaceChildren(...(feat.length?feat:data.produtos.slice(0,4)).map(p=>productCard(p,true)));
+  const feat=data.produtos.filter(p=>p.estoque>0).sort((a,b)=>b.estoque-a.estoque).slice(0,4);
+  $('featured').replaceChildren(...(feat.length?feat:data.produtos.slice(0,4)).map(p=>productCard(p)));
   if(!data.produtos.length)$('featured').append(empty('Sua vitrine está quase pronta','Assim que houver estoque, os produtos aparecerão aqui.'));}
 document.querySelectorAll('#filters [data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;renderCatalog();});
 $('search').oninput=renderCatalog;$('sort').onchange=renderCatalog;
 $('reload').onclick=async()=>{$('reload').disabled=true;await load();$('reload').disabled=false;};
-
-function previewGlobal(){const percent=$('globalMode').value==='percentual',value=Number($('globalValue').value)||0;$('globalLabel').textContent=percent?'Porcentagem de lucro (%)':'Lucro fixo por produto (R$)';$('globalValue').max=percent?10000:100000;$('globalPreview').textContent='Exemplo com custo de R$ 10,00: preço final '+money(percent?10*(1+value/100):10+value)+'.';}
-function renderGlobal(){const rule=data.regra_geral;$('globalMode').value=rule?.modo||'percentual';$('globalValue').value=rule?.valor??0;
-  $('globalStatus').textContent=rule?'Regra geral ativa: '+ruleText(rule)+(rule.modo==='percentual'?'. Os preços individuais ficam bloqueados.':'. Preços alterados em cada produto prevalecem; aplicar de novo substitui todos.'):'Nenhuma regra geral salva. Os preços individuais serão substituídos ao aplicar.';
-  const b=$('ruleBadge');b.className='pill '+(rule?'ok':'');b.replaceChildren();if(rule)b.append(node('span','d'));b.append(document.createTextNode(rule?'Regra ativa':'Sem regra'));
-  $('cfgRule').textContent=ruleText(rule);renderOvRule();previewGlobal();}
-$('globalMode').onchange=previewGlobal;$('globalValue').oninput=previewGlobal;
-$('globalForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,'/api/revenda/regra-geral',{modo:$('globalMode').value,valor:$('globalValue').value},'Regra aplicada a todos os produtos da sua revenda.');};
 
 /* ---------- orders ---------- */
 function renderOrders(){const box=$('orders'),sum=$('ordersSummary');box.replaceChildren();sum.replaceChildren();
@@ -810,7 +743,7 @@ $('storeForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,'/api/reve
 $('rentForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,'/api/revenda/alugar',{loja:$('rentStore').value,username:$('botUsername').value},'Solicitação recebida. Nenhuma cobrança foi realizada.');};
 
 /* ---------- purchase ---------- */
-function openPurchase(p){selected=p;$('purchaseTitle').textContent='Comprar '+p.nome;$('purchaseText').textContent=`Será descontado ${money(p.custo)} do seu saldo para comprar 1 acesso. Seu preço de revenda salvo é ${money(p.preco)}. O estoque será conferido ao confirmar.`;$('delivery').classList.add('hide');$('confirmPurchase').classList.remove('hide');$('confirmPurchase').disabled=false;$('purchase').showModal();}
+function openPurchase(p){selected=p;$('purchaseTitle').textContent='Comprar '+p.nome;$('purchaseText').textContent=`Será descontado ${money(p.custo)} do seu saldo para comprar 1 acesso. O estoque será conferido ao confirmar.`;$('delivery').classList.add('hide');$('confirmPurchase').classList.remove('hide');$('confirmPurchase').disabled=false;$('purchase').showModal();}
 $('closePurchase').onclick=()=>{if(!purchasing)$('purchase').close();};$('purchase').addEventListener('cancel',e=>{if(purchasing)e.preventDefault();});
 $('confirmPurchase').onclick=async()=>{if(purchasing)return;purchasing=true;$('confirmPurchase').disabled=true;$('closePurchase').disabled=true;try{const r=await api('/api/comprar',{itens:[{nome:selected.nome,qtd:1,preco:selected.custo}]});$('purchaseTitle').textContent=r.entregues?.length?'Compra concluída':'Compra não concluída';$('purchaseText').textContent=r.aviso||'Guarde os dados do acesso. A entrega também segue o fluxo da sua conta.';$('delivery').textContent=(r.entregues||[]).map(p=>`${p.nome}\nLogin: ${p.email}\nSenha: ${p.senha}\n${p.descricao||''}`).join('\n\n');$('delivery').classList.toggle('hide',!r.entregues?.length);$('confirmPurchase').classList.add('hide');if(r.entregues?.length)toast('Compra concluída.');await load();}catch(e){$('purchaseText').textContent=e.message+' Confira suas compras antes de tentar novamente.';$('confirmPurchase').classList.add('hide');}finally{purchasing=false;$('closePurchase').disabled=false;}};
 

@@ -1,28 +1,16 @@
-"""Área de revenda: preferências por conta e solicitações de aluguel sem tokens."""
+"""Área de revenda: preferências por conta e solicitações de aluguel sem tokens.
+
+Os preços de venda não ficam aqui: cada bot tem os seus, na aba Catálogo e preços do painel dele.
+"""
 import json
 import re
 import sqlite3
 import time
 import threading
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 LOCK = threading.RLock()
 BASE = Path(__file__).resolve().parent
-
-
-def calcular_preco(custo, regra):
-    custo = Decimal(str(custo))
-    if not isinstance(regra, dict):
-        regra = {'modo': 'fixo', 'valor': regra}
-    valor = Decimal(str(regra['valor']))
-    if regra['modo'] == 'percentual':
-        preco = custo * (1 + valor / 100)
-    elif regra['modo'] == 'acrescimo':
-        preco = custo + valor
-    else:
-        preco = valor
-    return float(max(custo, preco).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
 
 
 def _iniciar(w):
@@ -82,20 +70,6 @@ def _bots(uid):
 def tratar(w, rota, d, u):
     with LOCK:
         dados = _ler(w, u.id)
-        if rota == '/api/revenda/regra-geral':
-            modo = d.get('modo')
-            try:
-                valor = Decimal(str(d.get('valor', '')).replace(',', '.'))
-                if (modo not in ('percentual', 'acrescimo') or not valor.is_finite()
-                        or valor < 0 or valor > (10000 if modo == 'percentual' else 100000)):
-                    raise ValueError()
-                valor = valor.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            except (InvalidOperation, ValueError):
-                raise w.Erro('Informe uma porcentagem de 0 a 10000% ou lucro fixo de R$ 0 a R$ 100000.')
-            dados['regra_geral'] = {'modo': modo, 'valor': float(valor)}
-            dados['ajustes'] = {}
-            _salvar(w, u.id, dados)
-            return {'ok': True, 'regra_geral': dados['regra_geral']}
         if rota == '/api/revenda/configurar':
             nome = str(d.get('loja') or '').strip()
             if not 2 <= len(nome) <= 60:
@@ -103,31 +77,6 @@ def tratar(w, rota, d, u):
             dados['loja'] = nome
             _salvar(w, u.id, dados)
             return {'ok': True}
-        if rota == '/api/revenda/preco':
-            if (dados.get('regra_geral') or {}).get('modo') == 'percentual':
-                raise w.Erro('Com porcentagem sobre o custo, o preço individual fica bloqueado. '
-                             'Aplique o lucro fixo por produto para definir cada preço.', 409)
-            nome = str(d.get('nome') or '')
-            produto = next((p for p in w._catalogo() if p['nome'] == nome), None)
-            if not produto:
-                raise w.Erro('Produto indisponível. Atualize o catálogo.', 409)
-            try:
-                modo = d.get('modo', 'fixo')
-                valor = Decimal(str(d.get('preco', '')).replace(',', '.'))
-                custo = Decimal(str(produto['preco']))
-                if (modo not in ('fixo', 'percentual') or not valor.is_finite() or valor < 0
-                        or valor > (10000 if modo == 'percentual' else 100000)
-                        or (modo == 'fixo' and valor < custo)):
-                    raise ValueError()
-                valor = valor.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            except (InvalidOperation, ValueError):
-                raise w.Erro('Informe um preço fixo igual ou maior que o custo, ou uma margem de 0 a 10000%.')
-            regra = {'modo': modo, 'valor': float(valor)}
-            preco = calcular_preco(custo, regra)
-            # 'ajustes' valem sobre a regra geral; 'precos' antigos, que ela já substituiu, não voltam.
-            dados.setdefault('ajustes' if dados.get('regra_geral') else 'precos', {})[nome] = regra
-            _salvar(w, u.id, dados)
-            return {'ok': True, 'preco': float(preco)}
         if rota == '/api/revenda/alugar':
             loja = str(d.get('loja') or dados.get('loja') or '').strip()
             username = str(d.get('username') or '').strip().lstrip('@')
@@ -148,19 +97,8 @@ def tratar(w, rota, d, u):
             raise w.Erro('Rota inexistente.', 404)
         produtos = []
         for p in w._catalogo():
-            custo = float(p['preco'])
-            if dados.get('regra_geral'):
-                regra = dados['regra_geral']
-                if regra['modo'] == 'acrescimo':
-                    regra = dados.get('ajustes', {}).get(p['nome'], regra)
-            else:
-                regra = dados.get('precos', {}).get(p['nome'], custo)
-            if not isinstance(regra, dict):
-                regra = {'modo': 'fixo', 'valor': regra}
-            preco = calcular_preco(custo, regra)
             produtos.append({k: p.get(k) for k in ('nome', 'descricao', 'estoque', 'img', 'duracao')})
-            produtos[-1].update(custo=custo, preco=preco, margem=round(preco - custo, 2),
-                                modo=regra['modo'], valor_regra=regra['valor'])
+            produtos[-1]['custo'] = float(p['preco'])
         user = w.G['database'].load_user_data(u.id) or {}
         compras = [{'nome': str(c.get('servico') or c.get('produto') or ''),
                     'valor': c.get('valor', 0), 'data': str(c.get('data') or '')}
@@ -173,7 +111,6 @@ def tratar(w, rota, d, u):
         papel, perms = admin_painel.acesso(w.G, w._cfg(), u)   # equipe com "revenda" também vê as solicitações
         return {'admin': papel == 'admin' or (papel == 'equipe' and 'revenda' in perms),
                 'nome': u.nome, 'loja': dados.get('loja', ''), 'saldo': w.G['api'].InfoUser.saldo(u.id),
-                'regra_geral': dados.get('regra_geral'),
                 'produtos': produtos, 'compras': compras, 'bots': bots,
                 'bots_disponiveis': bots_disponiveis, 'aluguel': dados.get('aluguel'),
                 'suporte': w._suporte()}

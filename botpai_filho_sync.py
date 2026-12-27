@@ -27,6 +27,7 @@ ROTA = '/api/botpai/filho-sync'
 INTERVALO_PADRAO = 15
 SNAPSHOT_SEG = 60
 EVENTOS_SEG = 60
+PRECOS_SEG = 120   # consulta o estoque para a aba Catálogo e preços
 EVENTOS_MAX_BYTES = 900_000  # o servidor ignora retratos acima de 1 MB
 MAX_CLIENTES = 5000
 MSGS_POR_SEGUNDO = 20
@@ -205,6 +206,7 @@ class Sincronizador:
         self.eventos_hash = None
         self.ultimo_eventos = 0.0
         self.forcar_eventos = False
+        self.precos, self.ultimo_precos = None, 0.0
 
     # ---------------------------------------------------------------- eventos (Natal, caixa, SAC)
     def _modulo_eventos(self):
@@ -217,18 +219,37 @@ class Sincronizador:
                 self._eventos = False
         return self._eventos or None
 
+    def _precos_painel(self, agora):
+        """Catálogo com os preços deste bot. Se o estoque falhar, mantém a última lista e avisa."""
+        logins = getattr(self.api, 'ControleLogins', None)
+        if logins is None:
+            return None
+        if self.precos is None or agora - self.ultimo_precos >= PRECOS_SEG:
+            self.ultimo_precos = agora
+            try:
+                self.precos = logins.catalogo_precos()
+            except Exception as erro:
+                _log(f'falha ao ler os preços ({type(erro).__name__}).')
+                self.precos = {**(self.precos or {'central': True, 'regra': None, 'itens': []}),
+                               'erro': 'O estoque não respondeu agora. O bot tenta de novo em 2 minutos.'}
+        return self.precos
+
     def _retrato_eventos(self, agora):
         """(json, hash) do eventos_loja.estado() quando é hora de mandar; senão None."""
         mod = self._modulo_eventos()
         if mod is None:
             return None
         try:
+            precos = self._precos_painel(agora)
+            extra = {'precos': precos} if precos else {}
             estado = mod.estado()
+            estado.update(extra)
             estado['cupons'] = _cupons_painel()
             estado['promocoes'] = _promocoes_painel()
             texto = json.dumps(estado, ensure_ascii=False, sort_keys=True, default=str)
             if len(texto.encode('utf-8')) > EVENTOS_MAX_BYTES:
                 estado = mod.estado(limite=50)
+                estado.update(extra)
                 estado['cupons'] = _cupons_painel()[:50]
                 estado['promocoes'] = _promocoes_painel()
                 texto = json.dumps(estado, ensure_ascii=False, sort_keys=True, default=str)
@@ -252,6 +273,8 @@ class Sincronizador:
             return self._cupom(cid, acao, params)
         if acao == 'promocoes_salvar':
             return self._promocoes(cid, params)
+        if acao in ('preco_regra', 'preco_salvar'):
+            return self._preco(cid, acao, params)
         erro_evento = getattr(mod, 'ErroEvento', None)
         try:
             resultado = mod.acao(acao, params, autor='painel')
@@ -301,6 +324,23 @@ class Sincronizador:
             return self._resultado(cid, 'erro', {'erro': 'Falha ao salvar as promoções no bot. Tente de novo.'})
         finally:
             self.forcar_eventos = True
+        self._resultado(cid, 'feito', {'ok': True})
+
+    def _preco(self, cid, acao, params):
+        """Preços ficam no database/price_overrides.json deste bot filho: nenhum bot vê os do outro."""
+        logins = self.api.ControleLogins
+        try:
+            if acao == 'preco_regra':
+                logins.salvar_regra_de_preco(params.get('modo'), params.get('valor'), params.get('substituir') is True)
+            else:
+                logins.salvar_preco_do_produto(params.get('nome'), params.get('modo'), params.get('valor'))
+        except (ValueError, TypeError) as erro:
+            return self._resultado(cid, 'erro', {'erro': str(erro)[:300] or 'Preço inválido.'})
+        except Exception as erro:
+            _log(f'falha ao salvar preço ({type(erro).__name__}: {str(erro)[:120]}).')
+            return self._resultado(cid, 'erro', {'erro': 'O estoque não respondeu e o preço não foi salvo. Tente de novo.'})
+        finally:
+            self.ultimo_precos, self.forcar_eventos = 0.0, True
         self._resultado(cid, 'feito', {'ok': True})
 
     # ---------------------------------------------------------------- rede

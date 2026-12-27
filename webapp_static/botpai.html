@@ -274,6 +274,15 @@ details.more .inner label:first-child{margin-top:0}
 .nbadge{margin-left:auto;min-width:20px;height:19px;padding:0 6px;border-radius:99px;background:var(--acc);color:var(--ink);font-size:11px;font-weight:700;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}
 .nbadge:empty{display:none}
 .evbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--t3);font-size:12.5px}
+.pcrule{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:12px;align-items:end}
+.pctools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px}.pctools select{width:auto}
+.pcrow{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,82px) minmax(270px,1.2fr);gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--b1)}
+.pcrow h3{font-size:14px;margin:0 0 5px;overflow-wrap:anywhere}.pcrow .tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pcnum small{display:block;font-size:11px;color:var(--t3)}.pcnum b{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}.pcnum.gain b{color:var(--ok)}
+.pced{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(76px,.8fr) auto;gap:6px}.pced select,.pced input{min-height:38px;font-size:13px;padding:0 9px}
+.pced small{grid-column:1/-1;color:var(--t3);font-size:12px;min-height:16px}.pced small.err{color:var(--bad)}
+@media(max-width:1050px){.pcrow{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.pcrow>:first-child,.pced{grid-column:1/-1}}
+@media(max-width:620px){.pcrule{grid-template-columns:minmax(0,1fr)}}
 .evpending{display:flex;gap:12px;align-items:flex-start;padding:12px 15px;border-radius:12px;border:1px solid var(--info-b);background:var(--info-bg);color:#cfe1ff;font-size:13px;margin:0 0 18px}
 .evpending b{color:var(--t1)}
 .evpending ul{margin:4px 0 0;padding-left:18px;color:#a9c6f5;font-size:12.5px}
@@ -520,6 +529,7 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
 <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.2V5a1.5 1.5 0 0 1 1.5-1.5h7.2a2 2 0 0 1 1.4.6l6.8 6.8a2 2 0 0 1 0 2.8l-6.7 6.7a2 2 0 0 1-2.8 0l-6.8-6.8a2 2 0 0 1-.6-1.4z"/><circle cx="8.3" cy="8.3" r="1.3"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
 <symbol id="i-checkc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.6-4.9"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
@@ -560,6 +570,7 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
       <button class="navitem" type="button" data-tab="natal"><span class="emo" aria-hidden="true">🎄</span><span>Natal</span><span class="nbadge" id="navNatalN" aria-label="pedidos pendentes"></span></button>
       <button class="navitem" type="button" data-tab="sac"><span class="emo" aria-hidden="true">💬</span><span>SAC</span><span class="nbadge" id="navSacN" aria-label="mensagens em aberto"></span></button>
       <button class="navitem" type="button" data-tab="promo"><span class="emo" aria-hidden="true">📣</span><span>Promoções automáticas</span></button>
+      <button class="navitem" type="button" data-tab="prices"><svg class="i" aria-hidden="true"><use href="#i-tag"/></svg><span>Catálogo e preços</span></button>
       <button class="navitem" type="button" data-tab="store"><svg class="i" aria-hidden="true"><use href="#i-store"/></svg><span>Loja</span></button>
       <button class="navitem" type="button" data-tab="teamtab"><svg class="i" aria-hidden="true"><use href="#i-mega"/></svg><span>Equipe e canais</span></button>
       <button class="navitem" type="button" data-tab="welcome"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>Boas-vindas</span></button>
@@ -913,6 +924,34 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
         </div>
 
         <!-- Loja -->
+        <div class="pane" data-pane="prices">
+          <div class="phead"><div><div class="eyebrow">Vendas</div><h1>Catálogo e preços</h1><p>Os preços daqui valem só para <b>este bot</b>. Seus outros bots continuam com os preços deles.</p></div><div class="evbar" data-evbar></div></div>
+          <div data-evoffline class="callout warn hide" style="margin:0 0 18px"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><div><b>Seu bot está offline.</b> O que você salvar fica na fila e é aplicado quando ele voltar.</div></div>
+          <div data-evpend></div>
+          <div data-evempty class="empty hide"></div>
+          <div data-evbody class="hide">
+            <div id="pcAviso" class="callout warn hide" style="margin:0 0 18px" role="status"></div>
+            <form id="pcRegra" class="card" style="margin-bottom:18px">
+              <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-tag"/></svg><h2>Regra geral</h2></div><p>Vale para todos os produtos deste bot, inclusive os novos, menos os que têm preço próprio.</p></div><span class="badge ok" id="pcRegraAtual">—</span></div>
+              <div class="pcrule">
+                <div><label for="pcModo">Como você quer lucrar?</label><select id="pcModo"><option value="percentual">Porcentagem sobre o custo (%)</option><option value="acrescimo">Lucro fixo por produto (R$)</option></select></div>
+                <div><label for="pcValor" id="pcValorLabel">Porcentagem de lucro (%)</label><input id="pcValor" type="number" inputmode="decimal" min="0" step="0.01" required></div>
+                <button class="btn primary" type="submit" id="pcSalvar">Salvar regra</button>
+              </div>
+              <p class="help" id="pcPrevia"></p>
+              <label class="toggle" id="pcSubstituirBox" style="margin-top:12px"><input type="checkbox" id="pcSubstituir"><span></span><b id="pcSubstituirTexto" style="white-space:normal;min-width:0"></b></label>
+            </form>
+            <div class="card">
+              <div class="pctools">
+                <form class="search" role="search" onsubmit="return false"><svg class="i sm" aria-hidden="true"><use href="#i-search"/></svg><label for="pcBusca" class="sr">Buscar produto</label><input id="pcBusca" type="search" placeholder="Buscar produto" autocomplete="off"></form>
+                <label for="pcFiltro" class="sr">Filtrar produtos</label><select id="pcFiltro"><option value="">Todos os produtos</option><option value="proprio">Com preço próprio</option><option value="semlucro">Sem lucro</option></select>
+                <span class="help" id="pcTotal" role="status" style="margin:0"></span>
+              </div>
+              <div id="pcLista"></div>
+            </div>
+          </div>
+        </div>
+
         <div class="pane" data-pane="promo">
           <div class="phead"><div><div class="eyebrow">Vendas</div><h1>📣 Promoções automáticas</h1><p>Mantém o bot ativo falando com os clientes: de tempos em tempos o bot sorteia <b>um</b> cliente e manda para ele uma mensagem de promoção (ex.: “Que tal comprar um produto hoje?”). Não é transmissão em massa e não faz spam.</p></div><div class="evbar" data-evbar></div></div>
           <div data-evoffline class="callout warn hide" style="margin:0 0 18px"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><div><b>Seu bot está offline.</b> O que você salvar fica na fila e é aplicado quando ele voltar.</div></div>
@@ -959,7 +998,6 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
               <div class="donoonly"><label for="hosting">Onde o bot vai rodar?</label><select id="hosting"><option value="gerenciada">Hospedagem da equipe</option><option value="externa">Minha máquina / outro servidor</option></select></div>
               <div><label for="support">Link do seu suporte</label><input id="support" type="url" placeholder="https://t.me/seusuporte"></div>
               <div><label for="image">Imagem de apresentação (opcional)</label><input id="image" type="url" placeholder="https://seusite/imagem.png"></div>
-              <div><label for="markup">Margem sobre o custo (%)</label><input id="markup" type="number" min="0" max="10000" step="0.01"><p class="help">Vale para o estoque central e a RL STORE. Com 0%, você vende pelo preço de custo.</p></div>
               <div class="donoonly"><label for="editToken">Trocar token do bot (opcional)</label><input id="editToken" type="password" autocomplete="new-password" placeholder="Deixe vazio para manter"></div>
             </div>
             <div class="formactions"><button class="btn primary" type="submit">Salvar configurações</button></div>
@@ -1245,7 +1283,7 @@ function render(d,fill=true){
   updatePlan();
   if(fill){
     $('editName').value=d.nome_loja;$('editOwner').value=d.dono_id;$('editStock').value=d.estoque_modo;$('rlKey').value='';$('rlKey').placeholder=d.rl_configurada?'Chave salva. Deixe vazio para manter':'Cole a chave aqui';$('rlState').textContent='';rlUi();$('hosting').value=d.hospedagem||'gerenciada';
-    $('support').value=d.config?.suporte||'';$('image').value=d.config?.imagem_url||'';$('markup').value=d.config?.markup_percentual||0;
+    $('support').value=d.config?.suporte||'';$('image').value=d.config?.imagem_url||'';
     const cf=d.config||{};
     $('admins').value=(cf.admins||[]).join('\n');$('logChannel').value=cf.canal_log||'';$('salesChannel').value=cf.canal_vendas||'';
     const temGw=(d.gateways||[]).some(g=>g.configurado);
@@ -1341,7 +1379,7 @@ $('editStock').onchange=rlUi;
 $('rlTest').onclick=async()=>{const b=$('rlTest'),s=$('rlState');b.disabled=true;s.textContent='Testando…';try{const r=await api('estoque-testar',{rl_chave:$('rlKey').value.trim()});s.textContent='Conexão OK: '+r.produtos+' produtos. Seu saldo na RL: '+Number(r.saldo).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+'.'+(r.saldo>0?'':' Coloque saldo na RL STORE para as vendas serem entregues.');}catch(e){s.textContent=e.message;}finally{b.disabled=false;}};
 
 /* ---------- formulários existentes ---------- */
-$('settings').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{const config={suporte:$('support').value,imagem_url:$('image').value,markup_percentual:$('markup').value};if(isEquipe()){render(await api('editar',{nome_loja:$('editName').value,config}));message('Configuração salva. O gerenciador aplicará a alteração.');return;}const novoDono=$('editOwner').value.trim();if(info&&novoDono!==String(info.dono_id)&&!(await ask({title:'Trocar o dono para o ID '+novoDono+'?',text:'A vinculação atual será desfeita e o novo dono confirma pelo código no Telegram.',ok:'Trocar dono',danger:true})))return;const d=await api('editar',{nome_loja:$('editName').value,dono_id:novoDono,estoque_modo:$('editStock').value,rl_chave:usaRl()?$('rlKey').value.trim():'',hospedagem:$('hosting').value,token:$('editToken').value,config});$('editToken').value='';render(d);message(info&&!d.dono_verificado&&novoDono!==''?'Configuração salva. Agora vincule o dono com o código no Telegram (aba Visão geral).':'Configuração salva. O gerenciador aplicará a alteração.');});};
+$('settings').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{const config={suporte:$('support').value,imagem_url:$('image').value};if(isEquipe()){render(await api('editar',{nome_loja:$('editName').value,config}));message('Configuração salva. O gerenciador aplicará a alteração.');return;}const novoDono=$('editOwner').value.trim();if(info&&novoDono!==String(info.dono_id)&&!(await ask({title:'Trocar o dono para o ID '+novoDono+'?',text:'A vinculação atual será desfeita e o novo dono confirma pelo código no Telegram.',ok:'Trocar dono',danger:true})))return;const d=await api('editar',{nome_loja:$('editName').value,dono_id:novoDono,estoque_modo:$('editStock').value,rl_chave:usaRl()?$('rlKey').value.trim():'',hospedagem:$('hosting').value,token:$('editToken').value,config});$('editToken').value='';render(d);message(info&&!d.dono_verificado&&novoDono!==''?'Configuração salva. Agora vincule o dono com o código no Telegram (aba Visão geral).':'Configuração salva. O gerenciador aplicará a alteração.');});};
 $('team').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{const admins=$('admins').value.split(/[\s,;]+/).map(s=>s.trim()).filter(Boolean);render(await api('editar',{config:{admins,canal_log:$('logChannel').value.trim(),canal_vendas:$('salesChannel').value.trim()}}));message('Equipe e canais salvos. O bot reinicia para aplicar.');});};
 $('payments').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{const gateways={};document.querySelectorAll('#gatewayList .gw').forEach(card=>{const campos={};card.querySelectorAll('[data-campo]').forEach(i=>{if(i.value.trim())campos[i.dataset.campo]=i.value.trim();});if(Object.keys(campos).length)gateways[card.dataset.gw]=campos;});const ativo=document.querySelector('input[name=gwAtivo]:checked');const config={gateways,pix_automatico:$('pixAuto').checked,pix_manual:$('pixManual').checked,min_pix:$('minPix').value,max_pix:$('maxPix').value,expiracao_pix:$('expPix').value,bonus_pix:$('bonusPix').value,bonus_pix_min:$('bonusMin').value};if(ativo)config.gateway_ativo=ativo.value;const pn=$('payerName').value.trim(),pc=$('payerCpf').value.replace(/\D/g,'');if(pc||(pn&&pn!==(info?.pagador?.nome||''))){config.pagador_nome=pn;config.pagador_cpf=pc;}render(await api('editar',{config}));message('Pagamentos salvos. O bot reinicia para aplicar.');});};
 $('payerRemove').onclick=async()=>{if(!(await ask({title:'Remover o pagador salvo?',ok:'Remover',danger:true})))return;try{render(await api('editar',{config:{pagador_remover:true}}));message('Pagador removido.');}catch(e){message(e.message,true);}};
@@ -1377,7 +1415,7 @@ $('access').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{ren
 /* ---------- equipe do painel: membro logado ---------- */
 const EQ_ABAS=['overview','clients','messages','natal','sac','promo','store','welcome','accesstab'];
 function isEquipe(){return !!auth?.equipe_sessao;}
-function abasPermitidas(){if(!isEquipe())return null;const p=(info?.equipe?.permissoes||[]).filter(x=>EQ_ABAS.includes(x));return p.length?p:['overview'];}
+function abasPermitidas(){if(!isEquipe())return null;const p=(info?.equipe?.permissoes||[]).filter(x=>EQ_ABAS.includes(x));if(p.includes('store'))p.push('prices');return p.length?p:['overview'];}
 function podeAba(name){const a=abasPermitidas();return !a||a.includes(name);}
 function aplicarPapel(){
   const eq=isEquipe(),a=abasPermitidas(),perms=info?.equipe?.permissoes||[];
@@ -1438,7 +1476,7 @@ function showTab(name){
   if(info){
     if(name==='clients'){loadClientes(!!cli.data);loadComandos();}
     if(name==='messages')loadComandos();
-    if(name==='natal'||name==='sac'||name==='promo'){renderEventos();evTick();}
+    if(evOn()){renderEventos();evTick();}
     if(name==='teamtab'&&!isEquipe())loadEquipe();
   }
 }
@@ -1589,7 +1627,7 @@ const ev={data:null,ts:null,online:false,comandos:[],pend:{},known:{},loaded:fal
 const NATAL_PADRAO='🎄 <b>O Natal chegou!</b>\n\nEste ano o Papai Noel passa por aqui também. 🎅\nToque no botão abaixo e conte o que você gostaria de ganhar: vamos escolher alguns pedidos para realizar! 🎁\n\n✨ Boas festas e obrigado por estar com a gente!';
 const PREMIO={saldo:['💰','Saldo'],gift:['🎟️','Gift card'],cupom:['🏷️','Cupom'],desconto:['💸','Desconto'],produto:['📦','Produto']};
 const ABERTO=s=>s==='pendente'||s==='enviado';
-function evOn(){return currentTab==='natal'||currentTab==='sac'||currentTab==='promo';}
+function evOn(){return ['natal','sac','promo','prices'].includes(currentTab);}
 function evActive(){return !!info&&!document.hidden&&evOn()&&!$('panel').classList.contains('hide');}
 function ago(v){const t=toTs(v);if(t==null)return null;const s=Math.max(0,Math.round((now()-t)/1000));if(s<45)return '';const m=Math.round(s/60);if(m<60)return m+' min';const h=Math.round(m/60);if(h<24)return h+' h';const d=Math.round(h/24);return d+(d>1?' dias':' dia');}
 function evAge(){if(!ev.ts)return 'Ainda sem dados do bot';const a=ago(ev.ts);return a?'Dados de '+a+' atrás':'Dados atualizados agora';}
@@ -1668,14 +1706,14 @@ function renderEventos(){
   const n=ev.data?.natal?.contagem?.pendente,s=ev.data?.sac?.contagem?.aberto;
   $('navNatalN').textContent=n>0?(n>99?'99+':String(n)):'';$('navSacN').textContent=s>0?(s>99?'99+':String(s)):'';
   if(!tem)return;
-  try{renderNatal();renderCaixa();renderCupons();renderSac();renderPromo();}catch(e){console.error(e);}
+  try{renderNatal();renderCaixa();renderCupons();renderSac();renderPromo();renderPrecos();}catch(e){console.error(e);}
 }
 function evEmptyHtml(){
   let t,p;
   if(!ev.loaded&&!ev.err){t='Carregando…';p='Buscando os dados de eventos do seu bot.';}
   else if(ev.err){t='Não foi possível carregar';p=esc(ev.err);}
-  else if(!ev.online){t='Bot offline';p='Os pedidos de Natal, a caixa surpresa e o SAC aparecem aqui quando o bot estiver <b>online</b>. Ligue o bot na aba Visão geral.';}
-  else{t='Aguardando o bot';p='O bot envia esses dados até 1 minuto depois de ligar. Se não aparecer, ele precisa ser atualizado para a versão com Natal e SAC (reinicie o bot pela Visão geral).';}
+  else if(!ev.online){t='Bot offline';p='Os dados desta aba aparecem aqui quando o bot estiver <b>online</b>. Ligue o bot na aba Visão geral.';}
+  else{t='Aguardando o bot';p='O bot envia esses dados até 1 minuto depois de ligar. Se não aparecer, reinicie o bot pela Visão geral para atualizar a versão.';}
   return '<div class="emicon">'+(ev.loaded||ev.err?ico(ev.err?'alert':'clock','lg'):'<span class="spin" style="width:22px;height:22px"></span>')+'</div><h2>'+t+'</h2><p>'+p+'</p>';
 }
 function setToggle(id,val,key){const el=$(id);const p=evPendKey(key);el.disabled=p;if(!p)el.checked=!!val;return el.checked;}
@@ -1803,6 +1841,81 @@ $('evPedidos').addEventListener('click',async e=>{
     }
   }catch(err){message(err.message,true);}
 });
+
+/* catálogo e preços: ficam em database/price_overrides.json deste bot */
+const pc={rasc:{},regra:false};   // rasc: o que foi digitado e ainda não foi salvo, por produto
+function pcCalc(custo,modo,v){return modo==='percentual'?custo*(1+v/100):modo==='acrescimo'?custo+v:v;}
+function pcRegraTexto(r){return r?.modo==='acrescimo'?money(r.valor)+' por produto':Number(r?.valor||0).toLocaleString('pt-BR')+'% sobre o custo';}
+function pcPrevia(){
+  const pct=$('pcModo').value==='percentual',v=num($('pcValor').value);
+  $('pcValorLabel').textContent=pct?'Porcentagem de lucro (%)':'Lucro por produto (R$)';$('pcValor').max=pct?10000:100000;
+  $('pcPrevia').textContent=v>=0?'Exemplo: um produto que custa R$ 10,00 será vendido por '+money(pcCalc(10,$('pcModo').value,v))+'.':'';
+}
+/* devolve o erro (ou '') e o preço que o cliente vai pagar */
+function pcConta(i,modo,valor){
+  if(modo==='regra')return ['',pcCalc(i.custo,ev.data.precos.regra?.modo||'percentual',Number(ev.data.precos.regra?.valor)||0)];
+  const v=num(valor);
+  if(!(v>=0))return ['Informe um valor válido.'];
+  if(v>(modo==='percentual'?10000:100000))return [modo==='percentual'?'Máximo de 10.000%.':'Máximo de R$ 100.000.'];
+  if(modo==='fixo'&&i.custo!=null&&v<i.custo)return ['Menor que o custo de '+money(i.custo)+'.'];
+  return ['',pcCalc(i.custo||0,modo,v)];
+}
+function pcLinha(i,n,central){
+  const modo=central?(i.proprio?.modo||'regra'):'fixo',r=pc.rasc[i.nome]||{modo,valor:i.proprio?.valor??i.preco},ganho=i.preco-i.custo,wait=evPendKey('preco:'+i.nome);
+  const op=(v,t)=>`<option value="${v}"${r.modo===v?' selected':''}>${t}</option>`;
+  return `<div class="pcrow" data-i="${n}"><div><h3>${esc(i.nome)}</h3><div class="tags"><span class="badge nodot">${int(i.estoque)} em estoque</span>${i.proprio?'<span class="badge warn nodot">Preço próprio</span>':''}<button type="button" class="linkbtn" data-copiar>Copiar oferta</button></div></div>`
+    +(central?`<div class="pcnum"><small>Custo</small><b>${money(i.custo)}</b></div>`:'<div></div>')
+    +`<div class="pcnum"><small>Preço</small><b>${money(i.preco)}</b></div>`
+    +(central?`<div class="pcnum${ganho>0?' gain':''}"><small>Lucro</small><b>${money(ganho)}</b></div>`:'<div></div>')
+    +`<form class="pced"><select aria-label="Tipo de preço de ${esc(i.nome)}"${central?'':' disabled'}>${central?op('regra','Regra geral'):''}${op('fixo','Preço (R$)')}${central?op('percentual','Lucro (%)'):''}</select><input type="number" inputmode="decimal" min="0" step="0.01" aria-label="Valor de ${esc(i.nome)}" value="${esc(r.modo==='regra'?'':r.valor)}"${r.modo==='regra'?' disabled':''}><button class="btn sm primary"${wait||!pc.rasc[i.nome]?' disabled':''}>${wait?'Salvando…':'Salvar'}</button><small aria-live="polite"></small></form></div>`;
+}
+function renderPrecos(){
+  const d=ev.data?.precos,aviso=$('pcAviso'),txt=!d?'Reinicie o bot pela Visão geral para liberar esta aba.':d.erro||'';
+  aviso.classList.toggle('hide',!txt);aviso.textContent=txt;
+  $('pcRegra').classList.toggle('hide',!d?.central);$('pcLista').parentElement.classList.toggle('hide',!d);
+  if(!d)return;
+  const proprios=d.itens.filter(i=>i.proprio).length;
+  if(d.central){
+    $('pcRegraAtual').textContent=pcRegraTexto(d.regra);$('pcSalvar').disabled=evPendKey('preco:regra');
+    $('pcSubstituirBox').classList.toggle('hide',!proprios);$('pcSubstituirTexto').textContent=proprios===1?'Trocar também o produto com preço próprio':'Trocar também os '+proprios+' produtos com preço próprio';
+    if(!pc.regra&&d.regra){$('pcModo').value=d.regra.modo;$('pcValor').value=d.regra.valor;pcPrevia();}
+  }
+  if($('pcLista').contains(document.activeElement)&&document.activeElement.matches('input,select'))return;   // não apaga o que está sendo digitado
+  pcDesenhar();
+}
+function pcDesenhar(){
+  const d=ev.data.precos,q=$('pcBusca').value.trim().toLowerCase(),f=$('pcFiltro').value;
+  const l=d.itens.map((i,n)=>[i,n]).filter(([i])=>(!q||i.nome.toLowerCase().includes(q))&&(!f||(f==='proprio'?i.proprio:d.central&&i.preco<=i.custo))).sort((a,b)=>a[0].nome.localeCompare(b[0].nome,'pt-BR'));
+  $('pcFiltro').classList.toggle('hide',!d.central);
+  $('pcTotal').textContent=l.length===1?'1 produto':l.length+' produtos';
+  $('pcLista').innerHTML=l.map(([i,n])=>pcLinha(i,n,d.central)).join('')||'<div class="empty"><h2>'+(d.itens.length?'Nenhum produto encontrado':'Estoque vazio')+'</h2><p>'+(d.itens.length?'Tente outra busca ou filtro.':'Quando houver estoque, os produtos aparecem aqui.')+'</p></div>';
+}
+function pcItem(el){const row=el.closest('.pcrow');return [ev.data.precos.itens[row.dataset.i],row];}
+function pcMudou(e){
+  const [i,row]=pcItem(e.target),s=row.querySelector('select'),inp=row.querySelector('input'),nota=row.querySelector('.pced small');
+  if(e.target===s){inp.disabled=s.value==='regra';inp.value=s.value==='regra'?'':s.value==='fixo'?i.preco.toFixed(2):i.custo>0?Math.max(0,Math.round((i.preco/i.custo-1)*10000)/100):0;}
+  pc.rasc[i.nome]={modo:s.value,valor:inp.value};
+  const [erro,preco]=pcConta(i,s.value,inp.value);
+  nota.className=erro?'err':'';nota.textContent=erro||'Novo preço: '+money(preco)+(i.custo!=null?' · lucro '+money(preco-i.custo):'');
+  row.querySelector('.pced button').disabled=!!erro||evPendKey('preco:'+i.nome);
+}
+$('pcLista').addEventListener('input',pcMudou);
+$('pcLista').addEventListener('submit',async e=>{
+  e.preventDefault();const [i]=pcItem(e.target),r=pc.rasc[i.nome];if(!r||pcConta(i,r.modo,r.valor)[0])return;
+  document.activeElement.blur();
+  try{await sendEvento('preco_salvar',{nome:i.nome,modo:r.modo,valor:r.modo==='regra'?null:num(r.valor)},{key:'preco:'+i.nome,label:'Preço de '+i.nome,ok:()=>{delete pc.rasc[i.nome];return 'Preço de '+i.nome+' salvo.';}});}catch(err){message(err.message,true);}
+});
+$('pcLista').addEventListener('click',async e=>{
+  if(!e.target.matches('[data-copiar]'))return;const [i]=pcItem(e.target);
+  try{await navigator.clipboard.writeText([info.nome_loja,i.nome,i.descricao,money(i.preco),info.username?'https://t.me/'+info.username:''].filter(Boolean).join('\n'));toast('Oferta copiada.','ok');}catch(err){toast('O navegador não deixou copiar.','err');}
+});
+$('pcBusca').oninput=pcDesenhar;$('pcFiltro').onchange=pcDesenhar;
+$('pcModo').onchange=$('pcValor').oninput=()=>{pc.regra=true;pcPrevia();};
+$('pcRegra').onsubmit=async e=>{
+  e.preventDefault();const dados={modo:$('pcModo').value,valor:num($('pcValor').value),substituir:$('pcSubstituir').checked&&!$('pcSubstituirBox').classList.contains('hide')};
+  if(dados.substituir&&!(await ask({title:'Apagar os preços próprios?',text:'Os produtos com preço próprio neste bot passam a seguir a regra geral.',ok:'Aplicar a todos'})))return;
+  try{await sendEvento('preco_regra',dados,{key:'preco:regra',label:'Regra geral de preços',ok:()=>{pc.regra=false;$('pcSubstituir').checked=false;return 'Regra geral salva.';}});}catch(err){message(err.message,true);}
+};
 
 /* promoções automáticas (promocoes_automaticas.py do filho) */
 const PR_CAMPOS=[['prMin','intervalo_min_minutos',30],['prMax','intervalo_max_minutos',90],['prLimite','limite_diario',20],['prPausa','intervalo_cliente_horas',72],['prInicio','hora_inicio',9],['prFim','hora_fim',20]];
@@ -2076,6 +2189,7 @@ document.querySelectorAll('[data-login]').forEach(b=>{
 selectLogin(new URLSearchParams(location.hash.slice(1)).get('equipe')==='1'?'teamLogin':'openPanel');
 
 /* ---------- início ---------- */
+const abaLink=new URLSearchParams(location.hash.slice(1)).get('aba');
 try{
   const hash=new URLSearchParams(location.hash.slice(1));
   if(hash.get('id')&&hash.get('k'))saveAuth({bot_id:hash.get('id'),chave:hash.get('k')});
@@ -2088,8 +2202,8 @@ try{
   else{const saved=JSON.parse(sessionStorage.getItem('botpai_painel')||'null');if(saved?.bot_id)auth=saved.chave?{bot_id:saved.bot_id,chave:saved.chave}:saved.equipe_sessao?{bot_id:saved.bot_id,equipe_sessao:saved.equipe_sessao}:{bot_id:saved.bot_id};}
 }catch(e){}
 let tabInicial='overview';try{tabInicial=sessionStorage.getItem('botpai_tab')||'overview';}catch(e){}
-showTab(tabInicial);msgPreview();renderComandos();
-if(auth)refresh().then(()=>{if(info&&['clients','messages','natal','sac','teamtab'].includes(currentTab))showTab(currentTab);else if(info&&(podeAba('natal')||podeAba('sac')||podeAba('promo')))loadEventos(true);});
+showTab(abaLink||tabInicial);msgPreview();renderComandos();
+if(auth)refresh().then(()=>{if(info&&['clients','messages','natal','sac','prices','teamtab'].includes(currentTab))showTab(currentTab);else if(info&&(podeAba('natal')||podeAba('sac')||podeAba('promo')))loadEventos(true);});
 timer=setInterval(()=>{if(!document.hidden&&!busy&&!$('panel').classList.contains('hide'))refresh(false);},20000);
 setInterval(()=>{if(!document.hidden&&info&&!$('panel').classList.contains('hide')){if(currentTab==='messages'||currentTab==='clients')loadComandos();}},10000);
 setInterval(()=>{if(!document.hidden&&info){updatePlan();if(currentTab==='natal'||currentTab==='sac')evBars();}},1000);

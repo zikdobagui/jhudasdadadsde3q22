@@ -1492,7 +1492,8 @@ _TIPOS_COMANDO = ('mensagem', 'saldo', 'banir', 'desbanir', 'sincronizar', 'even
 _EVENTO_ACOES = ('config', 'natal_anunciar', 'natal_responder', 'natal_remover', 'premio_salvar',
                  'premio_remover', 'caixa_enviar', 'sac_responder', 'sac_status',
                  'cupom_criar', 'cupom_desativar',   # cupons: coupons.py do filho
-                 'promocoes_salvar')                 # promocoes_automaticas.py do filho
+                 'promocoes_salvar',                 # promocoes_automaticas.py do filho
+                 'preco_regra', 'preco_salvar')      # preços: central.ControleLogins do filho
 _PROMOCOES_CAMPOS = ('ativo', 'texto', 'intervalo_min_minutos', 'intervalo_max_minutos',
                      'limite_diario', 'intervalo_cliente_horas', 'hora_inicio', 'hora_fim')
 _EVENTO_ENVIOS = ('natal_anunciar', 'caixa_enviar')   # um de cada por vez
@@ -1669,6 +1670,14 @@ def _resumo_evento(dados):
         if set(d) == {'ativo'}:
             return f'Promoções automáticas {"ligadas" if d["ativo"] else "desligadas"}'
         return 'Promoções automáticas: salvar programação'
+    if acao == 'preco_regra':
+        valor = f'{d["valor"]:g}% sobre o custo' if d['modo'] == 'percentual' else f'R$ {_brl(d["valor"])} por produto'
+        return f'Preços: regra geral de {valor}'
+    if acao == 'preco_salvar':
+        nome = _texto_curto(d.get('nome'), 60)
+        if d['modo'] == 'regra':
+            return f'Preço de {nome}: seguir a regra geral'
+        return f'Preço de {nome}: ' + (f'{d["valor"]:g}% sobre o custo' if d['modo'] == 'percentual' else 'R$ ' + _brl(d['valor']))
     return 'Evento'
 
 
@@ -1742,6 +1751,25 @@ def _validar_evento(d):
         for campo in _PROMOCOES_CAMPOS[2:]:
             if campo in dados and (isinstance(dados[campo], bool) or not isinstance(dados[campo], (int, float))):
                 raise ErroBotPai('Os intervalos e horários devem ser números inteiros.')
+    if acao in ('preco_regra', 'preco_salvar'):
+        modo = dados.get('modo')
+        if modo not in (('percentual', 'acrescimo') if acao == 'preco_regra' else ('fixo', 'percentual', 'regra')):
+            raise ErroBotPai('Tipo de preço inválido.')
+        limpo = {'modo': modo}
+        if modo != 'regra':
+            try:
+                limpo['valor'] = round(float(str(dados.get('valor')).replace(',', '.')), 2)
+            except ValueError:
+                raise ErroBotPai('Informe um valor válido.')
+            if not 0 <= limpo['valor'] <= (10000 if modo == 'percentual' else 100000):
+                raise ErroBotPai('Informe uma porcentagem de 0 a 10000% ou um valor de R$ 0 a R$ 100000.')
+        if acao == 'preco_regra':
+            limpo['substituir'] = dados.get('substituir') is True
+        else:
+            if not isinstance(dados.get('nome'), str) or not 1 <= len(dados['nome']) <= 300:
+                raise ErroBotPai('Escolha o produto.')
+            limpo['nome'] = dados['nome']
+        dados = limpo
     if acao == 'caixa_enviar':
         alvo = dados.get('alvo')
         if alvo not in ('todos', 'aleatorio', 'cliente'):
@@ -2116,7 +2144,8 @@ _COMANDO_PERM = {'mensagem': ('messages',), 'saldo': ('clients',), 'banir': ('cl
 _EVENTO_PERM = {'natal_anunciar': 'natal', 'natal_responder': 'natal', 'natal_remover': 'natal',
                 'premio_salvar': 'natal', 'premio_remover': 'natal', 'caixa_enviar': 'natal',
                 'cupom_criar': 'natal', 'cupom_desativar': 'natal',   # o card de cupons fica na aba Natal
-                'sac_responder': 'sac', 'sac_status': 'sac', 'promocoes_salvar': 'promo'}
+                'sac_responder': 'sac', 'sac_status': 'sac', 'promocoes_salvar': 'promo',
+                'preco_regra': 'store', 'preco_salvar': 'store'}
 _EVENTO_CONFIG_PERM = {'natal_ativo': 'natal', 'natal_botao_menu': 'natal', 'natal_texto': 'natal',
                        'caixa_texto': 'natal', 'sac_ativo': 'sac',
                        'sac_tempo_direto': 'sac', 'sac_tempo_ticket': 'sac'}
@@ -2127,7 +2156,8 @@ _EDITAR_CONFIG_PERM = {'suporte': 'store', 'imagem_url': 'store', 'markup_percen
                        'entrada_obrigatoria': 'accesstab', 'entrada_destino': 'accesstab',
                        'entrada_link': 'accesstab', 'entrada_id': 'accesstab', 'entrada_bot': 'accesstab'}
 # Retrato dos eventos: parte -> permissão que enxerga.
-_EVENTOS_PARTES = {'natal': 'natal', 'caixa': 'natal', 'cupons': 'natal', 'sac': 'sac', 'promocoes': 'promo'}
+_EVENTOS_PARTES = {'natal': 'natal', 'caixa': 'natal', 'cupons': 'natal', 'sac': 'sac', 'promocoes': 'promo',
+                   'precos': 'store'}
 _INFO_MEMBRO = ('id', 'nome_loja', 'username', 'estoque_modo', 'status', 'desejado', 'online', 'processo_ativo',
                 'estado_processo', 'erro', 'expira_em', 'expira_texto', 'dias_restantes', 'apagar_em_texto',
                 'criado_texto', 'criado_em', 'servidor_em', 'suporte_url', 'foto_url')
@@ -2401,7 +2431,7 @@ def _permitido_membro(rota, d, perms):
     if rota == 'comandos':
         return bool(perms & {'clients', 'messages'})
     if rota == 'eventos':
-        return bool(perms & {'natal', 'sac', 'promo'})
+        return bool(perms & {'natal', 'sac', 'promo', 'store'})
     if rota == 'comando':
         tipo = d.get('tipo')
         if tipo == 'evento':
