@@ -418,9 +418,14 @@ def preparar(bot, api_url, runner_id):
     if novo:
         salvar(path / 'database' / 'acessos.json', {'acessos': []})
         salvar(path / 'database' / 'admins.json', {'admins': []})
-        salvar(path / 'pessoas.json', {'pessoa': []})
         salvar(path / 'settings' / 'notify.json', {'tipo_texto': 0, 'status_notify': 'off', 'id_grupo': int(bot['dono_id'])})
         salvar(path / 'backup_config.json', {'auto_backup_enabled': False})
+    # Mesmos pagadores do Bot Pai, atualizados a cada início. O pacote externo não traz esse arquivo.
+    pessoas = SOURCE / 'pessoas.json'
+    if pessoas.is_file():
+        shutil.copyfile(pessoas, path / 'pessoas.json')
+    elif not (path / 'pessoas.json').exists():
+        salvar(path / 'pessoas.json', {'pessoa': []})
     if 'admins' in config:
         # A lista do painel é a oficial (o dono é admin sempre, mesmo fora da lista).
         salvar(path / 'database' / 'admins.json',

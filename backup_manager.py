@@ -92,6 +92,9 @@ class BackupManager:
                     'pessoas.json',
                     'backup_config.json'
                 ]
+                if os.environ.get('BOTPAI_FILHO') == '1':
+                    # O backup vai para os admins do filho; os CPFs são do Bot Pai.
+                    important_files.remove('pessoas.json')
                 for file in important_files:
                     if os.path.exists(file):
                         zipf.write(file)

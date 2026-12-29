@@ -616,6 +616,12 @@ class GerenciadorTests(unittest.TestCase):
         cred = json.loads((path/'settings/credenciais.json').read_text(encoding='utf-8'))
         self.assertNotIn('pagador_fixo', cred)
 
+    def test_pessoas_do_bot_pai_chega_ao_filho_existente(self):
+        path = gerenciador.preparar(self.bot, 'https://site.test', 'runner-A-123456789')
+        (path/'pessoas.json').write_text('{"pessoa": []}', encoding='utf-8')
+        gerenciador.preparar(self.bot, 'https://site.test', 'runner-A-123456789')
+        self.assertEqual((path/'pessoas.json').read_bytes(), (gerenciador.SOURCE/'pessoas.json').read_bytes())
+
     def test_runtime_limpo_e_preserva_clientes_ao_reiniciar(self):
         path = gerenciador.preparar(self.bot, 'https://site.test', 'runner-A-123456789')
         cred = json.loads((path/'settings/credenciais.json').read_text(encoding='utf-8'))

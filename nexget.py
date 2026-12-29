@@ -101,15 +101,12 @@ def salvar_pagador(uid, texto):
 
 
 def _pagador_pessoas():
-    # Pagador do painel/comando /pagador primeiro: no bot filho o pessoas.json nasce vazio.
-    fixo = pagador_configurado()
-    if fixo:
-        return dict(debtor_name=fixo[1], debtor_document_number=fixo[0])
     try:
         with open(PESSOAS_PATH, encoding='utf-8-sig') as arquivo:
             data = json.load(arquivo)
     except (OSError, ValueError):
-        raise PagadorAusente('Não foi possível ler os dados de pagador em pessoas.json.') from None
+        _log('Não foi possível ler pessoas.json.')
+        data = {}
     pessoas = data.get('pessoa', []) if isinstance(data, dict) else []
     validas = []
     for pessoa in pessoas if isinstance(pessoas, list) else []:
@@ -120,6 +117,10 @@ def _pagador_pessoas():
         if len(nome) >= 3 and len(cpf) == 11:
             validas.append(dict(debtor_name=nome, debtor_document_number=cpf))
     if not validas:
+        # Filho em máquina externa não recebe o pessoas.json do Bot Pai: usa o pagador do painel.
+        fixo = pagador_configurado()
+        if fixo:
+            return dict(debtor_name=fixo[1], debtor_document_number=fixo[0])
         raise PagadorAusente('Defina o pagador com /pagador Nome Completo CPF para gerar o Pix NexGet.')
     return random.choice(validas)
 

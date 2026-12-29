@@ -59,7 +59,7 @@ class NexGetTests(unittest.TestCase):
             self.assertEqual(payload['debtor_name'], 'Pessoa Arquivo Teste')
             self.assertEqual(payload['debtor_document_number'], '12345678901')
     def test_configured_payer_with_empty_file(self):
-        # Bot filho: pessoas.json vazio e pagador definido no painel.
+        # Filho externo: pessoas.json vazio e pagador definido no painel.
         self.pessoas.write_text('{"pessoa": []}', encoding='utf-8')
         resposta = self.response({'id':'tx_fixo','amount':'10.00','qrcode':'000201test'})
         with patch.object(nexget, 'pagador_configurado', return_value=('98765432100', 'Dono Loja')), \
@@ -68,6 +68,21 @@ class NexGetTests(unittest.TestCase):
             payload = post.call_args.kwargs['json']
             self.assertEqual(payload['debtor_name'], 'Dono Loja')
             self.assertEqual(payload['debtor_document_number'], '98765432100')
+    def test_file_payer_wins_over_configured(self):
+        with patch.object(nexget, 'pagador_configurado', return_value=('98765432100', 'Dono Loja')):
+            self.assertEqual(nexget._pagador_pessoas()['debtor_name'], 'Pessoa Arquivo Teste')
+    def test_child_backup_has_no_payers(self):
+        import os, zipfile
+        from backup_manager import BackupManager
+        antes = os.getcwd()
+        os.chdir(self.tmp.name)
+        try:
+            for filho, esperado in (('1', False), ('0', True)):
+                with patch.dict(os.environ, BOTPAI_FILHO=filho):
+                    with zipfile.ZipFile(BackupManager().create_backup()) as z:
+                        self.assertEqual('pessoas.json' in z.namelist(), esperado)
+        finally:
+            os.chdir(antes)
     def test_missing_payer_warns_owner(self):
         self.pessoas.write_text('{"pessoa": []}', encoding='utf-8')
         g = {'bot': Mock(), 'api': Mock()}
