@@ -42,6 +42,9 @@ NOVIDADES = [
     {'id': '2026-12-27-ofertas-produtos', 'tipo': 'novo',
      'texto': '<b>Ofertas automáticas de produtos.</b> Na aba 📣 Promoções automáticas do painel, em <b>O que enviar</b>, escolha '
               '<b>Ofertas de produtos</b>: cada envio leva um produto com preço e botão de compra. Só entram produtos que dá para vender na hora.'},
+    {'id': '2026-12-28-ofertas-para-todos', 'tipo': 'melhoria',
+     'texto': '<b>Ofertas de produtos para todos os clientes.</b> Nas promoções automáticas, a opção Ofertas de produtos agora manda o produto '
+              'para todos os clientes na mesma rodada, em vez de um cliente por vez. A pausa por cliente e o botão Parar promoções continuam valendo.'},
 ]
 
 TITULOS = {'novo': '🆕 <b>Novo</b>', 'melhoria': '✨ <b>Melhorado</b>', 'correcao': '🔧 <b>Corrigido</b>'}

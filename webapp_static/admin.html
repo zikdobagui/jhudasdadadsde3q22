@@ -848,7 +848,7 @@ function cardPromocoesAutomaticas() {
     txt.value = config.texto || '';
     const conteudo = el('select', {id: 'promoAutoConteudo'}, el('option', {value: 'mensagens'}, 'Só mensagens'), el('option', {value: 'produtos'}, 'Ofertas de produtos'));
     conteudo.value = config.conteudo || 'mensagens';
-    const dica = el('p', {class: 'mut promo-auto-info'}, 'Cada envio leva um produto diferente, com preço e botão de compra, junto com uma das mensagens abaixo. Só entram produtos com estoque e que o seu saldo no fornecedor paga.');
+    const dica = el('p', {class: 'mut promo-auto-info'}, 'Cada rodada manda um produto, com preço e botão de compra, para todos os clientes de uma vez. Depois, cada cliente só recebe outra oferta quando passar a pausa configurada abaixo. O limite por dia vale só para “Só mensagens”. Só entram produtos com estoque e que o seu saldo no fornecedor paga.');
     const contador = el('div', {class: 'cnt', id: 'promoAutoContador'}), previa = el('div', {class: 'promo-auto-preview', id: 'promoAutoPrevia', 'aria-label': 'Prévia da mensagem'});
     const atualizarPrevia = () => {
       const linhas = txt.value.split('\n').map(l => l.trim()).filter(Boolean), longa = linhas.find(l => l.length > 1500);

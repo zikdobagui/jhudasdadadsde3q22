@@ -366,6 +366,86 @@ class OfertasDeProdutosTests(PromocoesAutomaticasTests):
     def ativar(self, **dados):
         return super().ativar(conteudo='produtos', **dados)
 
+    def enviados(self):
+        return sorted(c.args[0] for c in self.bot.send_message.call_args_list)
+
+    def dois_clientes(self, **dados):
+        self.usuario(123456789)
+        self.usuario(987654321)
+        self.ativar(**dados)
+
+    # Nas ofertas a rodada vai para todos: os testes herdados de "um por vez" mudam aqui.
+    def test_um_cliente_por_intervalo_e_agenda_persistida(self):
+        self.dois_clientes(limite_diario=1)   # o limite diário não corta a rodada
+        self.itens.append(self.item('Outro', 10, 5, 1))
+        resultado = self.vencer_agenda()
+        self.assertEqual(resultado['enviados'], 2)
+        self.assertEqual(self.enviados(), [123456789, 987654321])
+        self.assertTrue(all('Netflix' in c.args[1] for c in self.bot.send_message.call_args_list))
+        self.vencer_agenda()   # ninguém recebe outra antes da pausa por cliente
+        self.assertEqual(self.bot.send_message.call_count, 2)
+
+    test_limite_diario_e_dia_calculado_em_brasilia = None
+
+    def test_concorrencia_nao_duplica_reserva(self):
+        self.dois_clientes()
+        self.agora = float(self.status()['proximo_envio'])
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(lambda _: promo.ciclo(self.bot, agora=self.agora), range(6)))
+        self.assertEqual(self.enviados(), [123456789, 987654321])
+
+    def test_duas_instancias_com_locks_distintos_respeitam_reserva_sqlite(self):
+        self.dois_clientes()
+        fila = [(123456789, 'Ana'), (987654321, 'Ana')]
+        with ThreadPoolExecutor(max_workers=2) as pool:   # duas rodadas ao mesmo tempo, sem _lock entre elas
+            list(pool.map(lambda _: promo._ofertar_a_todos(self.bot, fila, self.itens[0], self.agora, 0), range(2)))
+        self.assertEqual(self.enviados(), [123456789, 987654321])
+
+    def test_429_longo_adia_e_nao_gasta_a_vez_de_ninguem(self):
+        self.dois_clientes()
+        self.bot.send_message.side_effect = ErroTelegram(429, 'Too Many Requests', retry_after=7200)
+        self.vencer_agenda()
+        self.bot.send_message.assert_called_once()
+        self.bot.send_message.side_effect = None
+        self.bot.send_message.reset_mock()
+        self.vencer_agenda()
+        self.assertEqual(self.enviados(), [123456789, 987654321])
+
+    def test_429_curto_espera_e_continua(self):
+        self.dois_clientes()
+        self.bot.send_message.side_effect = [ErroTelegram(429, 'Too Many Requests', retry_after=3), None, None]
+        with patch.object(promo.time, 'sleep') as dormir:
+            self.assertEqual(self.vencer_agenda()['enviados'], 2)
+        dormir.assert_any_call(4)
+
+    def test_erro_generico_nao_provoca_rajada(self):
+        for i in range(8):
+            self.usuario(123456780 + i)
+        self.ativar()
+        self.bot.send_message.side_effect = RuntimeError('sem rede')
+        self.vencer_agenda()
+        self.assertEqual(self.bot.send_message.call_count, promo.FALHAS_SEGUIDAS)
+
+    def test_bloqueio_de_um_nao_para_a_rodada_e_desligar_para(self):
+        self.dois_clientes()
+        self.usuario(555555555)
+        self.bot.send_message.side_effect = [ErroTelegram(403, 'Forbidden: bot was blocked by the user'), None, None]
+        self.assertEqual(self.vencer_agenda()['enviados'], 2)
+        self.agora += 4 * 86400
+        self.bot.send_message.reset_mock()
+        self.bot.send_message.side_effect = lambda *a, **k: promo.salvar_config({'ativo': False})
+        promo.ciclo(self.bot, agora=self.agora)
+        self.bot.send_message.assert_called_once()
+
+    def test_foto_sobe_uma_vez_por_rodada(self):
+        self.dois_clientes()
+        self.imagem = str(self.root/'p.jpg')
+        Path(self.imagem).write_bytes(b'x')
+        self.bot.send_photo.return_value = SimpleNamespace(photo=[SimpleNamespace(file_id='abc')])
+        self.vencer_agenda()
+        self.assertEqual(self.bot.send_photo.call_count, 2)
+        self.assertEqual(self.bot.send_photo.call_args_list[1].args[1], 'abc')
+
     def test_oferta_tem_preco_e_botao_que_abre_o_produto(self):
         self.usuario()
         self.ativar(texto='Oi {nome}!')

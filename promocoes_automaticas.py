@@ -1,4 +1,6 @@
-"""Promoções ocasionais: um cliente por vez, agenda e preferências persistentes.
+"""Promoções ocasionais, com agenda e preferências persistentes.
+
+Mensagens saem para um cliente por vez; ofertas de produtos, para todos em cada rodada.
 
 O recurso começa desligado. Ativação nunca dispara uma transmissão imediata.
 O SQLite reserva a tentativa e a próxima janela antes da chamada ao Telegram,
@@ -39,6 +41,9 @@ PADRAO = {
     'hora_fim': 20,
 }
 INTERVALO_WORKER = 30
+PAUSA_RODADA = 0.05   # abaixo do teto de ~30 mensagens/s do Telegram
+ESPERA_429_MAXIMA = 60
+FALHAS_SEGUIDAS = 5
 _lock = threading.RLock()
 _worker = None
 _workers_lock = threading.Lock()
@@ -266,6 +271,11 @@ def _verdadeiro(valor):
     return valor is True or str(valor).strip().lower() in ('true', '1', 'on', 'sim')
 
 
+def _em_pausa(row, agora, cfg):
+    return bool(row['recusou'] or row['bloqueado'] or
+                row['ultimo_envio'] and agora - row['ultimo_envio'] < cfg['intervalo_cliente_horas'] * 3600)
+
+
 def _candidatos(con, agora, cfg):
     estados = {row['user_id']: row for row in con.execute('SELECT * FROM clientes')}
     elegiveis = []
@@ -276,8 +286,7 @@ def _candidatos(con, agora, cfg):
         if uid >= 10**13:  # WEB_BASE: IDs sintéticos de contas somente do site.
             continue
         row = estados.get(uid)
-        if row and (row['recusou'] or row['bloqueado'] or
-                    row['ultimo_envio'] and agora - row['ultimo_envio'] < cfg['intervalo_cliente_horas'] * 3600):
+        if row and _em_pausa(row, agora, cfg):
             continue
         try:
             with arquivo.open(encoding='utf-8-sig') as entrada:
@@ -359,10 +368,10 @@ def _produtos_para_ofertar():
         return []
 
 
-def _escolher_produto(con, uid, produtos):
-    """Sorteia entre os que o cliente ainda não recebeu; depois, repete o mais antigo."""
+def _escolher_produto(con, produtos):
+    """Sorteia entre os que ainda não foram ofertados; depois, repete o mais antigo."""
     vistos = {r['produto']: r['ultimo'] for r in con.execute(
-        "SELECT produto,MAX(id) ultimo FROM envios WHERE user_id=? AND produto<>'' GROUP BY produto", (uid,))}
+        "SELECT produto,MAX(id) ultimo FROM envios WHERE produto<>'' GROUP BY produto")}
     ineditos = [p for p in produtos if p['nome'] not in vistos]
     return random.choice(ineditos) if ineditos else min(produtos, key=lambda p: vistos[p['nome']])
 
@@ -388,7 +397,10 @@ def _enviar(bot, uid, texto, markup, produto):
     if caminho and len(texto.encode('utf-16-le')) // 2 <= 1024:   # limite da legenda
         try:
             with open(caminho, 'rb') as foto:
-                bot.send_photo(uid, foto, caption=texto, reply_markup=markup)
+                enviada = bot.send_photo(uid, produto.get('foto_id') or foto, caption=texto, reply_markup=markup)
+            fotos = getattr(enviada, 'photo', None)
+            if isinstance(fotos, list) and fotos:   # os próximos da rodada não reenviam o arquivo
+                produto['foto_id'] = fotos[-1].file_id
             return
         except Exception as erro:
             codigo, _, bloqueado = _erro_telegram(erro)
@@ -398,8 +410,15 @@ def _enviar(bot, uid, texto, markup, produto):
 
 
 def ciclo(bot, agora=None):
-    """Uma iteração determinística: retorna a ação, nunca envia mais de uma promoção."""
+    """Uma iteração: uma mensagem para um cliente ou uma oferta para todos os que podem receber."""
     agora = time.time() if agora is None else float(agora)
+    resultado = _passo(bot, agora)
+    if resultado['acao'] == 'ofertar':
+        return _ofertar_a_todos(bot, resultado['fila'], resultado['produto'], agora, resultado['proximo_envio'])
+    return resultado
+
+
+def _passo(bot, agora):
     with _lock:
         cfg = configuracao()
         if not cfg['ativo']:
@@ -434,13 +453,13 @@ def ciclo(bot, agora=None):
                 return {'acao': 'aguardando', 'proximo_envio': max(proximo, adiado_ate)}
             dia = _local(agora).strftime('%Y-%m-%d')
             tentativas = con.execute('SELECT COUNT(*) FROM envios WHERE dia=?', (dia,)).fetchone()[0]
-            if tentativas >= cfg['limite_diario']:
+            ofertar = cfg['conteudo'] == 'produtos'
+            if not ofertar and tentativas >= cfg['limite_diario']:
                 amanha = (_local(agora) + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
                 proximo = _janela(amanha, cfg)
                 _gravar_meta(con, 'proximo_envio', proximo)
                 con.commit()
                 return {'acao': 'limite_diario', 'proximo_envio': proximo}
-            ofertar = cfg['conteudo'] == 'produtos'
             if ofertar and produtos is None:   # a opção mudou agora: consulta no próximo ciclo
                 con.rollback()
                 return {'acao': 'aguardando', 'proximo_envio': proximo}
@@ -455,13 +474,13 @@ def ciclo(bot, agora=None):
             if not candidatos:
                 con.commit()
                 return {'acao': 'sem_clientes', 'proximo_envio': proximo}
+            if ofertar:
+                produto = _escolher_produto(con, produtos)
+                con.commit()
+                return {'acao': 'ofertar', 'proximo_envio': proximo, 'fila': candidatos, 'produto': produto}
             uid, nome = random.choice(candidatos)
-            produto = _escolher_produto(con, uid, produtos) if ofertar else None
-            con.execute('INSERT INTO clientes(user_id,ultimo_envio) VALUES(?,?) '
-                        'ON CONFLICT(user_id) DO UPDATE SET ultimo_envio=excluded.ultimo_envio', (uid, agora))
-            cursor = con.execute("INSERT INTO envios(user_id,reservado_em,dia,status,produto) VALUES(?,?,?,'reservado',?)",
-                                 (uid, agora, dia, produto['nome'] if produto else ''))
-            envio_id = cursor.lastrowid
+            produto = None
+            envio_id = _reservar(con, uid, agora, produto)
             con.commit()
         except Exception:
             if con.in_transaction:
@@ -469,52 +488,105 @@ def ciclo(bot, agora=None):
             raise
         finally:
             con.close()
-        # Opt-out/desativação prevalecem inclusive sobre uma reserva recém-criada.
-        atual = configuracao()
+        return _entregar(bot, uid, nome, produto, agora, proximo, envio_id)
+
+
+def _reservar(con, uid, agora, produto):
+    con.execute('INSERT INTO clientes(user_id,ultimo_envio) VALUES(?,?) '
+                'ON CONFLICT(user_id) DO UPDATE SET ultimo_envio=excluded.ultimo_envio', (uid, agora))
+    return con.execute("INSERT INTO envios(user_id,reservado_em,dia,status,produto) VALUES(?,?,?,'reservado',?)",
+                       (uid, agora, _local(agora).strftime('%Y-%m-%d'), produto['nome'] if produto else '')).lastrowid
+
+
+def _ofertar_a_todos(bot, fila, produto, inicio, proximo):
+    """Manda o produto da rodada a cada cliente da fila, sem segurar o _lock do painel."""
+    produto, relogio = dict(produto), time.monotonic()
+    ultimo, enviados, falhas = {'acao': 'cancelado', 'proximo_envio': proximo}, 0, 0
+    for uid, nome in fila:
+        agora = inicio + time.monotonic() - relogio
+        cfg = configuracao()
+        if not cfg['ativo'] or cfg['conteudo'] != 'produtos' or _janela(agora, cfg) != agora:
+            break
         con = _con()
         try:
-            preferencia = con.execute('SELECT recusou,bloqueado FROM clientes WHERE user_id=?', (uid,)).fetchone()
-            if not atual['ativo'] or preferencia['recusou'] or preferencia['bloqueado']:
-                con.execute("UPDATE envios SET status='cancelado',finalizado_em=? WHERE id=?", (agora, envio_id))
-                return {'acao': 'cancelado', 'proximo_envio': proximo}
+            con.execute('BEGIN IMMEDIATE')
+            row = con.execute('SELECT * FROM clientes WHERE user_id=?', (uid,)).fetchone()
+            if row and _em_pausa(row, agora, cfg):   # saiu da lista ou outro worker já enviou
+                con.rollback()
+                continue
+            envio_id = _reservar(con, uid, inicio, produto)   # mesmo horário para todos: a pausa vence junta
+            con.commit()
         finally:
             con.close()
-        from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-        markup = InlineKeyboardMarkup()
-        if produto:
-            markup.row(InlineKeyboardButton(f"🛒 Comprar por {_reais(produto['preco'])}",
-                                            callback_data=_ofertas_fns[1](produto['nome'])))
-        url_loja = _url_loja(uid)
-        if url_loja:
-            markup.row(InlineKeyboardButton('🏪 Abrir loja' if produto else '🛒 Abrir loja', web_app=WebAppInfo(url=url_loja)))
-        markup.row(InlineKeyboardButton('🛍️ Ver catálogo', callback_data='servicos'))
-        markup.row(InlineKeyboardButton('Parar promoções', callback_data='promo_auto:parar'))
-        texto = _renderizar(random.choice(_mensagens(atual['texto']) or _mensagens(PADRAO['texto'])), nome)
-        if produto:
-            texto = _texto_oferta(texto, produto)
-        codigo, espera, bloqueado = 0, 0, False
+        ultimo = _entregar(bot, uid, nome, produto, agora, proximo, envio_id)
+        enviados += ultimo['acao'] == 'enviado'
+        if ultimo.get('codigo') == 429:   # espera longa: quem faltou, inclusive este, fica para a próxima rodada
+            con = _con()
+            try:
+                con.execute('UPDATE clientes SET ultimo_envio=? WHERE user_id=?', (row['ultimo_envio'] if row else 0, uid))
+            finally:
+                con.close()
+            break
+        # Sem código do Telegram é queda de rede: para antes de gastar a vez da base inteira.
+        falhas = falhas + 1 if ultimo['acao'] == 'falha' and not ultimo.get('codigo') else 0
+        if falhas >= FALHAS_SEGUIDAS:
+            break
+        time.sleep(PAUSA_RODADA)
+    print(f"[PROMOCOES] Oferta de {produto['nome']}: {enviados} de {len(fila)} clientes", flush=True)
+    return {**ultimo, 'enviados': enviados}
+
+
+def _entregar(bot, uid, nome, produto, agora, proximo, envio_id):
+    # Opt-out/desativação prevalecem inclusive sobre uma reserva recém-criada.
+    atual = configuracao()
+    con = _con()
+    try:
+        preferencia = con.execute('SELECT recusou,bloqueado FROM clientes WHERE user_id=?', (uid,)).fetchone()
+        if not atual['ativo'] or preferencia['recusou'] or preferencia['bloqueado']:
+            con.execute("UPDATE envios SET status='cancelado',finalizado_em=? WHERE id=?", (agora, envio_id))
+            return {'acao': 'cancelado', 'proximo_envio': proximo}
+    finally:
+        con.close()
+    from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+    markup = InlineKeyboardMarkup()
+    if produto:
+        markup.row(InlineKeyboardButton(f"🛒 Comprar por {_reais(produto['preco'])}",
+                                        callback_data=_ofertas_fns[1](produto['nome'])))
+    url_loja = _url_loja(uid)
+    if url_loja:
+        markup.row(InlineKeyboardButton('🏪 Abrir loja' if produto else '🛒 Abrir loja', web_app=WebAppInfo(url=url_loja)))
+    markup.row(InlineKeyboardButton('🛍️ Ver catálogo', callback_data='servicos'))
+    markup.row(InlineKeyboardButton('Parar promoções', callback_data='promo_auto:parar'))
+    texto = _renderizar(random.choice(_mensagens(atual['texto']) or _mensagens(PADRAO['texto'])), nome)
+    if produto:
+        texto = _texto_oferta(texto, produto)
+    codigo, espera, bloqueado = 0, 0, False
+    for tentativa in range(3):
         try:
             _enviar(bot, uid, texto, markup, produto)
-            status, erro_resumo = 'enviado', ''
+            codigo, status, erro_resumo = 0, 'enviado', ''
         except Exception as erro:
             codigo, espera, bloqueado = _erro_telegram(erro)
             status = 'falha'
             erro_resumo = f'Telegram {codigo}' if codigo else type(erro).__name__
-        con = _con()
-        try:
-            con.execute('BEGIN IMMEDIATE')
-            con.execute('UPDATE envios SET status=?,erro=?,finalizado_em=? WHERE id=?',
-                        (status, erro_resumo, agora, envio_id))
-            if bloqueado:
-                con.execute('UPDATE clientes SET bloqueado=1 WHERE user_id=?', (uid,))
-            if codigo == 429:
-                proximo = _janela(max(proximo, agora + max(espera, 60)), atual)
-                _gravar_meta(con, 'adiado_ate', max(_meta(con, 'adiado_ate'), proximo))
-                _gravar_meta(con, 'proximo_envio', max(_meta(con, 'proximo_envio'), proximo))
-            con.commit()
-        finally:
-            con.close()
-        return {'acao': status, 'proximo_envio': proximo, 'cliente_id': uid}
+        if not produto or codigo != 429 or espera > ESPERA_429_MAXIMA or tentativa == 2:
+            break
+        time.sleep(espera + 1)   # pausa curta pedida pelo Telegram: a rodada segue depois dela
+    con = _con()
+    try:
+        con.execute('BEGIN IMMEDIATE')
+        con.execute('UPDATE envios SET status=?,erro=?,finalizado_em=? WHERE id=?',
+                    (status, erro_resumo, agora, envio_id))
+        if bloqueado:
+            con.execute('UPDATE clientes SET bloqueado=1 WHERE user_id=?', (uid,))
+        if codigo == 429:
+            proximo = _janela(max(proximo, agora + max(espera, 60)), atual)
+            _gravar_meta(con, 'adiado_ate', max(_meta(con, 'adiado_ate'), proximo))
+            _gravar_meta(con, 'proximo_envio', max(_meta(con, 'proximo_envio'), proximo))
+        con.commit()
+    finally:
+        con.close()
+    return {'acao': status, 'proximo_envio': proximo, 'cliente_id': uid, 'codigo': codigo}
 
 
 _url_loja_fn = None
