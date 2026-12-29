@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from decimal import Decimal
 from urllib.parse import quote
 import requests
+from utils import pagador_configurado
 
 BASE_URL = 'https://api.nexget.com.br/api/v1'
 DB_PATH = 'database/nexget.db'
@@ -22,6 +23,10 @@ PAGADOR_EXEMPLO = dict(
     phone='11900000000',
 )
 PAGADOR_INSTRUCOES = 'Envie Nome completo | CPF ou CNPJ | email | telefone com DDD'
+
+
+class PagadorAusente(ValueError):
+    """Sem nome e CPF de pagador: a cobrança nem chega a ser enviada à NexGet."""
 
 
 def _log(texto, privados=()):
@@ -96,11 +101,15 @@ def salvar_pagador(uid, texto):
 
 
 def _pagador_pessoas():
+    # Pagador do painel/comando /pagador primeiro: no bot filho o pessoas.json nasce vazio.
+    fixo = pagador_configurado()
+    if fixo:
+        return dict(debtor_name=fixo[1], debtor_document_number=fixo[0])
     try:
         with open(PESSOAS_PATH, encoding='utf-8-sig') as arquivo:
             data = json.load(arquivo)
     except (OSError, ValueError):
-        raise ValueError('Não foi possível ler os dados de pagador em pessoas.json.') from None
+        raise PagadorAusente('Não foi possível ler os dados de pagador em pessoas.json.') from None
     pessoas = data.get('pessoa', []) if isinstance(data, dict) else []
     validas = []
     for pessoa in pessoas if isinstance(pessoas, list) else []:
@@ -111,7 +120,7 @@ def _pagador_pessoas():
         if len(nome) >= 3 and len(cpf) == 11:
             validas.append(dict(debtor_name=nome, debtor_document_number=cpf))
     if not validas:
-        raise ValueError('Preencha nome e CPF de um pagador em pessoas.json para gerar o Pix NexGet.')
+        raise PagadorAusente('Defina o pagador com /pagador Nome Completo CPF para gerar o Pix NexGet.')
     return random.choice(validas)
 
 
@@ -198,7 +207,14 @@ def enviar(message, valor, g):
         return g['bot'].send_message(message.chat.id, 'O administrador precisa configurar as credenciais NexGet.')
     try:
         r = criar(valor, message.chat.id)
-    except Exception:
+    except Exception as exc:
+        if isinstance(exc, PagadorAusente):
+            try:
+                g['bot'].send_message(g['api'].CredentialsChange.id_dono(),
+                                      '🚨 Pix NexGet não gerado: falta o pagador.\n'
+                                      'Defina com: /pagador Nome Completo 12345678909')
+            except Exception as erro:
+                _log(f'Aviso ao dono falhou: {type(erro).__name__}')
         return g['bot'].send_message(message.chat.id, 'Não foi possível gerar o Pix NexGet. Consulte o suporte antes de tentar outra cobrança.')
     from html import escape
     import pix_checkout

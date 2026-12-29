@@ -15,9 +15,11 @@ class NexGetTests(unittest.TestCase):
         self.pessoas.write_text('{"pessoa": [{"nome": "Pessoa Arquivo Teste", "cpf": "123.456.789-01"}]}', encoding='utf-8')
         self.pessoas_patch = patch.object(nexget, 'PESSOAS_PATH', str(self.pessoas))
         self.pessoas_patch.start()
+        self.fixo = patch.object(nexget, 'pagador_configurado', return_value=None)
+        self.fixo.start()
         nexget.salvar_pagador(123, 'Cliente Teste | 12345678901 | cliente@example.com | 11999999999')
     def tearDown(self):
-        self.pessoas_patch.stop(); self.cfg.stop(); self.db.stop(); self.tmp.cleanup()
+        self.fixo.stop(); self.pessoas_patch.stop(); self.cfg.stop(); self.db.stop(); self.tmp.cleanup()
     def response(self, transaction):
         return Mock(json=Mock(return_value={'status':'success','transaction':transaction}))
     def create(self):
@@ -56,6 +58,25 @@ class NexGetTests(unittest.TestCase):
             payload = post.call_args.kwargs['json']
             self.assertEqual(payload['debtor_name'], 'Pessoa Arquivo Teste')
             self.assertEqual(payload['debtor_document_number'], '12345678901')
+    def test_configured_payer_with_empty_file(self):
+        # Bot filho: pessoas.json vazio e pagador definido no painel.
+        self.pessoas.write_text('{"pessoa": []}', encoding='utf-8')
+        resposta = self.response({'id':'tx_fixo','amount':'10.00','qrcode':'000201test'})
+        with patch.object(nexget, 'pagador_configurado', return_value=('98765432100', 'Dono Loja')), \
+                patch.object(nexget.requests, 'post', return_value=resposta) as post:
+            nexget.criar(10, 999)
+            payload = post.call_args.kwargs['json']
+            self.assertEqual(payload['debtor_name'], 'Dono Loja')
+            self.assertEqual(payload['debtor_document_number'], '98765432100')
+    def test_missing_payer_warns_owner(self):
+        self.pessoas.write_text('{"pessoa": []}', encoding='utf-8')
+        g = {'bot': Mock(), 'api': Mock()}
+        g['api'].CredentialsChange.id_dono.return_value = 42
+        mensagem = Mock(chat=Mock(id=999, type='private'))
+        with patch.dict('sys.modules', database=Mock()), patch.object(nexget.requests, 'post') as post:
+            nexget.enviar(mensagem, 10, g)
+            post.assert_not_called()
+        self.assertEqual([c.args[0] for c in g['bot'].send_message.call_args_list], [42, 999])
     def test_invalid_payer_file_prevents_request(self):
         for content in ('{}', '{"pessoa": []}', '{"pessoa": [{"nome": "Teste", "cpf": "123"}]}', 'invalid'):
             self.pessoas.write_text(content, encoding='utf-8')
