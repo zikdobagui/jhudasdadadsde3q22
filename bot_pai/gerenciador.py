@@ -324,16 +324,22 @@ def _aplicar_pagamentos(cred, config):
     for nome in ('mercado_pago', 'pushinpay', 'misticpay', 'virtualpay', 'nexget'):
         if gateways.get(nome):
             gw_cred[nome] = dict(gateways[nome])
-        else:
-            gw_cred.pop(nome, None)
-    cred['token_mp'] = (gateways.get('mercado_pago') or {}).get('token', '')
+        elif nome in cred.get('gateways_do_painel', []):
+            gw_cred.pop(nome, None)  # removido no painel; o que foi salvo pelo /admin do filho fica
+    cred['gateways_do_painel'] = [nome for nome in gateways if gateways[nome]]
+    cred['token_mp'] = (gw_cred.get('mercado_pago') or {}).get('token', '')
     ativo = config.get('gateway_ativo')
     if 'gateway_ativo' not in config:
         # Painéis antigos não escolhiam gateway: usa o primeiro que tiver credencial.
         ativo = next((n for n in ('mercado_pago', 'pushinpay') if gateways.get(n)), 'mercado_pago')
-    # Sem gateway ativo o PIX automático fica desligado; o bot ainda espera um nome aqui.
-    gw_cred['selecionada'] = ativo or 'mercado_pago'
-    if 'pix_automatico' in config:
+    escolhida = gw_cred.get('selecionada')
+    local = not gateways.get(ativo) and not gateways.get(escolhida) and bool(gw_cred.get(escolhida))
+    if not local:
+        # Sem gateway ativo o PIX automático fica desligado; o bot ainda espera um nome aqui.
+        gw_cred['selecionada'] = ativo or 'mercado_pago'
+    if local:
+        pass  # gateway configurada pelo /admin do filho: mantém a escolha e o liga/desliga de lá
+    elif 'pix_automatico' in config:
         cred['status_pix_auto'] = 'on' if config['pix_automatico'] else 'off'
     else:
         cred['status_pix_auto'] = 'on' if gateways.get(ativo) else 'off'

@@ -616,6 +616,27 @@ class GerenciadorTests(unittest.TestCase):
         cred = json.loads((path/'settings/credenciais.json').read_text(encoding='utf-8'))
         self.assertNotIn('pagador_fixo', cred)
 
+    def test_gateway_salva_no_filho_sobrevive_ao_reinicio(self):
+        def preparar(config):
+            path = gerenciador.preparar({**self.bot, 'config': config}, 'https://site.test', 'runner-A-123456789')
+            arquivo = path/'settings/credenciais.json'
+            return arquivo, json.loads(arquivo.read_text(encoding='utf-8'))
+        nexget = {'authorization': 'token', 'api_secret': 'segredo'}
+        arquivo, cred = preparar({})
+        cred['gateway_pagamento'].update(nexget=nexget, selecionada='nexget')
+        cred['status_pix_auto'] = 'on'
+        arquivo.write_text(json.dumps(cred), encoding='utf-8')
+        # Salvar qualquer coisa no painel sem gateway grava pix_automatico=False e gateway_ativo=''.
+        _, cred = preparar({'gateways': {}, 'gateway_ativo': '', 'pix_automatico': False})
+        self.assertEqual(cred['gateway_pagamento'], {'nexget': nexget, 'selecionada': 'nexget'})
+        self.assertEqual(cred['status_pix_auto'], 'on')
+        # O painel continua mandando quando tem gateway, e remover lá remove aqui.
+        _, cred = preparar({'gateways': {'nexget': {**nexget, 'api_secret': 'novo'}}, 'gateway_ativo': 'nexget'})
+        self.assertEqual(cred['gateway_pagamento']['nexget']['api_secret'], 'novo')
+        _, cred = preparar({'gateways': {}, 'gateway_ativo': '', 'pix_automatico': False})
+        self.assertNotIn('nexget', cred['gateway_pagamento'])
+        self.assertEqual(cred['status_pix_auto'], 'off')
+
     def test_pessoas_do_bot_pai_chega_ao_filho_existente(self):
         path = gerenciador.preparar(self.bot, 'https://site.test', 'runner-A-123456789')
         (path/'pessoas.json').write_text('{"pessoa": []}', encoding='utf-8')
