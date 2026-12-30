@@ -29,13 +29,17 @@ class PagadorAusente(ValueError):
     """Sem nome e CPF de pagador: a cobrança nem chega a ser enviada à NexGet."""
 
 
-def _log(texto, privados=()):
+def _ocultar(texto, privados=()):
     texto = str(texto)
     for valor in sorted((str(v) for v in privados if v), key=len, reverse=True):
         texto = texto.replace(valor, '[oculto]')
     texto = re.sub(r'[\w.+-]+@[\w.-]+', '[email oculto]', texto)
     texto = re.sub(r'(?<!\d)\d{10,}(?!\d)', '[documento/telefone oculto]', texto)
-    print('[NEXGET] ' + texto[:2500].replace('\n', ' '), flush=True)
+    return texto[:2500].replace('\n', ' ')
+
+
+def _log(texto, privados=()):
+    print('[NEXGET] ' + _ocultar(texto, privados), flush=True)
 
 
 def _resumo_resposta(response, privados):
@@ -46,7 +50,7 @@ def _resumo_resposta(response, privados):
     if not isinstance(body, dict):
         return 'Formato JSON inesperado.'
     # Somente campos de diagnóstico; nunca imprimir transação, QR ou payload completo.
-    campos = {k: body[k] for k in ('status', 'message', 'error', 'errors', 'code', 'detail') if k in body}
+    campos = {k: body[k] for k in ('status', 'reason', 'message', 'error', 'errors', 'code', 'detail') if k in body}
     texto = json.dumps(campos, ensure_ascii=False, default=str)
     for valor in sorted((str(v) for v in privados if v), key=len, reverse=True):
         texto = texto.replace(valor, '[oculto]')
@@ -101,6 +105,9 @@ def salvar_pagador(uid, texto):
 
 
 def _pagador_pessoas():
+    fixo = pagador_configurado()
+    if fixo:
+        return dict(debtor_name=fixo[1], debtor_document_number=fixo[0])
     try:
         with open(PESSOAS_PATH, encoding='utf-8-sig') as arquivo:
             data = json.load(arquivo)
@@ -117,10 +124,6 @@ def _pagador_pessoas():
         if len(nome) >= 3 and len(cpf) == 11:
             validas.append(dict(debtor_name=nome, debtor_document_number=cpf))
     if not validas:
-        # Filho em máquina externa não recebe o pessoas.json do Bot Pai: usa o pagador do painel.
-        fixo = pagador_configurado()
-        if fixo:
-            return dict(debtor_name=fixo[1], debtor_document_number=fixo[0])
         raise PagadorAusente('Defina o pagador com /pagador Nome Completo CPF para gerar o Pix NexGet.')
     return random.choice(validas)
 
@@ -149,8 +152,13 @@ def _criar(valor, uid):
     privados = list(headers.values()) + [headers['Authorization'][7:]] + list(payload.values())
     _log(f'Criando Pix: POST /pix/qrcodes; valor={amount}; referência={headers["Idempotency-Key"]}')
     r = requests.post(BASE_URL + '/pix/qrcodes', headers=headers, json=payload, timeout=30)
-    _log(f'Criação: HTTP {r.status_code}; diagnóstico=' + _resumo_resposta(r, privados), privados)
-    r.raise_for_status()
+    diagnostico = _ocultar(f'HTTP {r.status_code}; diagnóstico=' + _resumo_resposta(r, privados), privados)
+    _log('Criação: ' + diagnostico)
+    try:
+        r.raise_for_status()
+    except requests.HTTPError as exc:
+        exc.diagnostico = diagnostico
+        raise
     body = r.json()
     d = body.get('transaction') or {}
     copia = d.get('qrcode') or d.get('qr_code')
@@ -210,12 +218,14 @@ def enviar(message, valor, g):
         r = criar(valor, message.chat.id)
     except Exception as exc:
         if isinstance(exc, PagadorAusente):
-            try:
-                g['bot'].send_message(g['api'].CredentialsChange.id_dono(),
-                                      '🚨 Pix NexGet não gerado: falta o pagador.\n'
-                                      'Defina com: /pagador Nome Completo 12345678909')
-            except Exception as erro:
-                _log(f'Aviso ao dono falhou: {type(erro).__name__}')
+            motivo = 'falta o pagador.\nDefina com: /pagador Nome Completo 12345678909'
+        else:
+            motivo = getattr(exc, 'diagnostico', type(exc).__name__)[:1000]
+        try:
+            # Sem parse_mode: o texto vem da NexGet e já sai sem credenciais nem dados do pagador.
+            g['bot'].send_message(g['api'].CredentialsChange.id_dono(), '🚨 Pix NexGet não gerado: ' + motivo, parse_mode='')
+        except Exception as erro:
+            _log(f'Aviso ao dono falhou: {type(erro).__name__}')
         return g['bot'].send_message(message.chat.id, 'Não foi possível gerar o Pix NexGet. Consulte o suporte antes de tentar outra cobrança.')
     from html import escape
     import pix_checkout

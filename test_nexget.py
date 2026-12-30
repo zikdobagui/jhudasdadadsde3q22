@@ -68,9 +68,9 @@ class NexGetTests(unittest.TestCase):
             payload = post.call_args.kwargs['json']
             self.assertEqual(payload['debtor_name'], 'Dono Loja')
             self.assertEqual(payload['debtor_document_number'], '98765432100')
-    def test_file_payer_wins_over_configured(self):
+    def test_configured_payer_wins_over_file(self):
         with patch.object(nexget, 'pagador_configurado', return_value=('98765432100', 'Dono Loja')):
-            self.assertEqual(nexget._pagador_pessoas()['debtor_name'], 'Pessoa Arquivo Teste')
+            self.assertEqual(nexget._pagador_pessoas()['debtor_name'], 'Dono Loja')
     def test_child_backup_has_no_payers(self):
         import os, zipfile
         from backup_manager import BackupManager
@@ -112,6 +112,23 @@ class NexGetTests(unittest.TestCase):
         self.assertIn('Documento invalido', logs)
         for private in ('test-secret', 'test-auth', 'QR_PRIVADO', '12345678901', 'Pessoa Arquivo Teste'):
             self.assertNotIn(private, logs)
+
+    def test_refusal_reason_reaches_owner_without_sensitive_data(self):
+        response = Mock(status_code=422)
+        response.json.return_value = {'reason': 'amount_below_minimum', 'message': 'Recusado: Pessoa Arquivo Teste 12345678901 test-secret'}
+        response.raise_for_status.side_effect = nexget.requests.HTTPError(response=response)
+        g = {'bot': Mock(), 'api': Mock()}
+        g['api'].CredentialsChange.id_dono.return_value = 42
+        mensagem = Mock(chat=Mock(id=999, type='private'))
+        with patch.dict('sys.modules', database=Mock()), patch.object(nexget.requests, 'post', return_value=response):
+            nexget.enviar(mensagem, 10, g)
+        dono, cliente = [c.args for c in g['bot'].send_message.call_args_list]
+        self.assertEqual((dono[0], cliente[0]), (42, 999))
+        self.assertIn('HTTP 422', dono[1])
+        self.assertIn('amount_below_minimum', dono[1])
+        self.assertNotIn('amount_below_minimum', cliente[1])
+        for private in ('test-secret', '12345678901', 'Pessoa Arquivo Teste'):
+            self.assertNotIn(private, dono[1])
 
     def test_timeout_not_retried(self):
         with patch.object(nexget.requests, 'post', side_effect=nexget.requests.Timeout) as post:
