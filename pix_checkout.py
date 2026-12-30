@@ -1,7 +1,7 @@
 """Checkout Pix unico para todas as gateways (Mercado Pago, PushinPay, MisticPay, NexGet, VirtualPay).
 
 Fluxo: a gateway cria a cobranca -> registrar() guarda o Pix com um token aleatorio
-(256 bits) -> o bot manda UMA foto (QR natalino) com o botao "Abrir tela de pagamento"
+(256 bits) -> o bot manda UMA foto (QR de Ano-Novo) com o botao "Abrir tela de pagamento"
 que abre <site>/pagar/<token> como Mini App. A pagina so consulta pelo token.
 
 Loja principal: o proprio site (webapp.py) guarda e serve o checkout.
@@ -350,21 +350,22 @@ def _formatar_brl(valor):
 
 
 def imagem(copia, valor, loja=None, logo=None, com_botao=True):
-    """PNG natalino: moldura com pisca-pisca, neve, QR (correcao H) no cartao branco e valor."""
+    """PNG de Ano-Novo: noite com fogos, confete dourado, cidade, QR (correcao H) no cartao branco e valor."""
+    import math
     import random
     from PIL import Image, ImageDraw, ImageFilter
     loja = (loja or nome_loja()).upper()
     s = 2  # desenha em 2x e reduz (bordas suaves)
     W, H = 900 * s, 1300 * s
     rnd = random.Random(len(copia) * 7919 + int(round(float(valor) * 100)))
+    ouro, champanhe = (246, 200, 76), (255, 232, 170)
 
-    # Fundo: azul noite -> verde pinheiro
+    # Fundo: noite azul -> roxo -> brilho quente da cidade
     fundo = Image.new('RGB', (1, 256))
     for i in range(256):
         t = i / 255
-        fundo.putpixel((0, i), (int(6 + 4 * t), int(14 + 26 * t), int(34 - 6 * t)))
+        fundo.putpixel((0, i), (int(9 + 44 * t), int(10 + 12 * t), int(38 + 24 * t)))
     img = fundo.resize((W, H)).convert('RGBA')
-    d = ImageDraw.Draw(img, 'RGBA')
 
     q = 4  # camadas de brilho em 1/4 da resolucao (bem mais rapido)
 
@@ -374,88 +375,103 @@ def imagem(copia, valor, loja=None, logo=None, com_botao=True):
         camada = camada.filter(ImageFilter.GaussianBlur(raio / q)).resize((W, H), Image.BILINEAR)
         img.alpha_composite(camada)
 
-    # Moldura neon verde/dourada com brilho
     m = 34 * s
-    brilho(lambda g: g.rounded_rectangle((m // q, m // q, (W - m) // q, (H - m) // q), radius=56 * s // q,
-                                         outline=(57, 255, 140, 255), width=10 * s // q), 14 * s)
+
+    noite = img.copy()
+
+    # Fogos: raios com pontas de luz (nos cantos, longe do QR e dos textos)
+    fogos = [(120, 330, 105, (255, 92, 122)), (790, 300, 120, ouro), (95, 640, 80, (92, 200, 255)),
+             (812, 690, 88, (190, 120, 255)), (112, 942, 60, ouro), (790, 950, 64, (255, 92, 122))]
+    raios = []
+    for fx, fy, raio, cor in fogos:
+        n = 18
+        giro = rnd.random()
+        for k in range(n):
+            ang = 2 * math.pi * (k + giro) / n
+            tam = raio * (1 if k % 2 else .68)
+            raios.append((fx * s, fy * s, ang, tam * s, cor))
+
+    def rastro(g, esc, largura, alfa, ponta):
+        for x, y, ang, tam, cor in raios:
+            c, sn = math.cos(ang), math.sin(ang)
+            cai = tam * .10  # as pontas caem um pouco
+            g.line(((x + c * tam * .22) / esc, (y + sn * tam * .22) / esc, (x + c * tam) / esc, (y + sn * tam + cai) / esc),
+                   fill=cor + (alfa,), width=max(1, int(largura / esc)))
+            px, py = (x + c * tam) / esc, (y + sn * tam + cai) / esc
+            g.ellipse((px - ponta / esc, py - ponta / esc, px + ponta / esc, py + ponta / esc), fill=champanhe + (min(255, alfa + 40),))
+
+    brilho(lambda g: rastro(g, q, 12 * s, 210, 9 * s), 9 * s)
+    rastro(ImageDraw.Draw(img, 'RGBA'), 1, 3 * s, 215, 3 * s)
+
+    # Cidade iluminada no rodape
     d = ImageDraw.Draw(img, 'RGBA')
+    base = H - m
+    x = m
+    while x < W - m:
+        larg = rnd.randrange(38, 74) * s
+        alt = rnd.randrange(46, 112) * s
+        fim = min(x + larg, W - m)
+        d.rectangle((x, base - alt, fim, base), fill=(13, 10, 34, 255))
+        for jx in range(int(x + 9 * s), int(fim - 10 * s), 15 * s):
+            for jy in range(int(base - alt + 11 * s), int(base - 10 * s), 18 * s):
+                if rnd.random() < .5:
+                    d.rectangle((jx, jy, jx + 5 * s, jy + 8 * s), fill=champanhe + (rnd.randrange(110, 220),))
+        x = fim
 
-    # Estrelas e neve
-    for _ in range(140):
-        x, y = rnd.randrange(W), rnd.randrange(H)
-        if 150 * s < x < W - 150 * s and y > 880 * s:
-            continue  # sem estrelas sobre o valor e as instrucoes
-        r = rnd.choice([1, 1, 2, 2, 3]) * s
-        a = rnd.randrange(90, 230)
-        d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255, a))
-    for _ in range(10):
-        x = rnd.choice([rnd.randrange(70 * s, 170 * s), rnd.randrange(W - 170 * s, W - 70 * s)])
-        y = rnd.randrange(200 * s, H - 200 * s)
-        r = rnd.randrange(5, 9) * s
-        for ang in range(0, 180, 45):
-            import math
-            dx, dy = math.cos(math.radians(ang)) * r, math.sin(math.radians(ang)) * r
-            d.line((x - dx, y - dy, x + dx, y + dy), fill=(220, 240, 255, 200), width=max(2, s))
+    # Confete e estrelas
+    cores = [ouro, champanhe, (255, 92, 122), (92, 200, 255), (190, 120, 255), (255, 255, 255)]
+    for _ in range(150):
+        x, y = rnd.randrange(m, W - m), rnd.randrange(m, H - 170 * s)
+        if 140 * s < x < W - 140 * s and (y > 880 * s or 115 * s < y < 250 * s):
+            continue  # nada sobre o nome da loja, o valor e as instrucoes
+        cor = rnd.choice(cores)
+        if rnd.random() < .45:
+            r = rnd.choice([1, 1, 2]) * s
+            d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255, rnd.randrange(90, 220)))
+        else:
+            ang, a, b = rnd.random() * math.pi, rnd.randrange(5, 9) * s, rnd.randrange(2, 4) * s
+            c, sn = math.cos(ang), math.sin(ang)
+            d.polygon([(x + c * u - sn * v, y + sn * u + c * v) for u, v in ((-a, -b), (a, -b), (a, b), (-a, b))],
+                      fill=cor + (rnd.randrange(150, 235),))
 
-    d.rounded_rectangle((m, m, W - m, H - m), radius=56 * s, outline=(57, 255, 140, 255), width=5 * s)
+    # Nada do desenho passa para fora da moldura
+    fora = Image.new('L', (W, H), 255)
+    ImageDraw.Draw(fora).rounded_rectangle((m, m, W - m, H - m), radius=56 * s, fill=0)
+    img.paste(noite, (0, 0), fora)
+
+    # Moldura dourada com brilho
+    brilho(lambda g: g.rounded_rectangle((m // q, m // q, (W - m) // q, (H - m) // q), radius=56 * s // q,
+                                         outline=ouro + (255,), width=10 * s // q), 14 * s)
+    d = ImageDraw.Draw(img, 'RGBA')
+    d.rounded_rectangle((m, m, W - m, H - m), radius=56 * s, outline=ouro + (255,), width=5 * s)
     d.rounded_rectangle((m + 14 * s, m + 14 * s, W - m - 14 * s, H - m - 14 * s), radius=46 * s,
-                        outline=(240, 196, 70, 200), width=2 * s)
+                        outline=(255, 255, 255, 90), width=2 * s)
 
-    cores = [(255, 59, 59), (255, 205, 60), (60, 220, 110), (80, 170, 255), (255, 120, 220)]
+    def taca(cx, cy, graus):
+        # taca de champanhe inclinada para o centro, como num brinde
+        c, sn = math.cos(math.radians(graus)), math.sin(math.radians(graus))
 
-    def pisca_pisca(y0, comprimento, sobe=False):
-        # fio com curvas e lampadas coloridas
-        import math
-        pontos = []
-        n = 8
-        for i in range(n * 12 + 1):
-            t = i / (n * 12)
-            x = m + 40 * s + t * comprimento
-            y = y0 + (abs(math.sin(t * n * math.pi)) * 22 * s) * (-1 if sobe else 1)
-            pontos.append((x, y))
-        d.line(pontos, fill=(30, 60, 40, 255), width=3 * s)
-        lampadas = []
-        for i in range(n * 2 + 1):
-            t = (i + 0.5) / (n * 2 + 1)
-            x = m + 40 * s + t * comprimento
-            y = y0 + (abs(math.sin(t * n * math.pi)) * 22 * s) * (-1 if sobe else 1)
-            cor = cores[i % len(cores)]
-            lampadas.append((x, y, cor))
+        def p(u, v):
+            return (cx + (c * u - sn * v) * s, cy + (sn * u + c * v) * s)
+        d.polygon([p(-11, -22), p(11, -22), p(7, 12), p(0, 19), p(-7, 12)], fill=ouro + (255,))
+        d.line([p(-13, -40), p(-11, -22), p(-7, 12), p(0, 19), p(7, 12), p(11, -22), p(13, -40), p(-13, -40)],
+               fill=(255, 255, 255, 235), width=3 * s, joint='curve')
+        d.line([p(0, 19), p(0, 44)], fill=(255, 255, 255, 235), width=3 * s)
+        d.line([p(-13, 44), p(13, 44)], fill=(255, 255, 255, 235), width=4 * s)
+        for u, v, r in ((-3, -10, 2), (4, -2, 2), (0, 6, 1.6), (3, -30, 2), (-5, -47, 2.4)):
+            bx, by = p(u, v)
+            d.ellipse((bx - r * s, by - r * s, bx + r * s, by + r * s), fill=(255, 255, 255, 230))
 
-        def halos(cg):
-            for x, y, cor in lampadas:
-                cg.ellipse(((x - 20 * s) / q, (y - 6 * s) / q, (x + 20 * s) / q, (y + 34 * s) / q), fill=cor + (150,))
-        brilho(halos, 9 * s)
-        dl = ImageDraw.Draw(img, 'RGBA')
-        for x, y, cor in lampadas:
-            dl.rectangle((x - 5 * s, y - 2 * s, x + 5 * s, y + 7 * s), fill=(70, 90, 70, 255))
-            dl.ellipse((x - 9 * s, y + 4 * s, x + 9 * s, y + 28 * s), fill=cor + (255,))
-            dl.ellipse((x - 4 * s, y + 8 * s, x, y + 14 * s), fill=(255, 255, 255, 170))
-
-    pisca_pisca(m + 6 * s, W - 2 * m - 80 * s)
-
-    def azevinho(cx, cy):
-        import math
-        for ang, verde in ((200, (30, 150, 75, 255)), (250, (40, 175, 90, 255)), (-20, (30, 150, 75, 255)), (-70, (40, 175, 90, 255))):
-            ux, uy = math.cos(math.radians(ang)), math.sin(math.radians(ang))
-            px, py = -uy, ux
-            L, Wd = 40 * s, 13 * s
-            d.polygon([(cx, cy), (cx + ux * L * 0.5 + px * Wd, cy + uy * L * 0.5 + py * Wd), (cx + ux * L, cy + uy * L),
-                       (cx + ux * L * 0.5 - px * Wd, cy + uy * L * 0.5 - py * Wd)], fill=verde)
-        for ox, oy in ((-7, 4), (7, 4), (0, -6)):
-            d.ellipse((cx + ox * s - 8 * s, cy + oy * s - 8 * s, cx + ox * s + 8 * s, cy + oy * s + 8 * s),
-                      fill=(220, 30, 50, 255))
-
-    azevinho(m + 78 * s, m + 125 * s)
-    azevinho(W - m - 78 * s, m + 125 * s)
+    taca(m + 74 * s, m + 112 * s, 16)
+    taca(W - m - 74 * s, m + 112 * s, -16)
 
     # Titulo
     y = m + 92 * s
     fonte_loja = _caber(d, loja, 64 * s, W - 2 * m - 220 * s)
     alt = _texto_central(d, y, loja, fonte_loja, (255, 255, 255, 255), W, sombra=(0, 0, 0, 150))
     y += alt + 22 * s
-    sub = 'PAGAMENTO VIA PIX  •  FELIZ NATAL'
-    _texto_central(d, y, sub, _fonte(26 * s), (240, 196, 70, 255), W)
+    sub = 'PAGAMENTO VIA PIX  •  FELIZ 2027'
+    _texto_central(d, y, sub, _fonte(26 * s), ouro + (255,), W)
     y += 58 * s
 
     # Cartao branco (o QR entra depois, em 1x, para os modulos ficarem nitidos)
@@ -466,31 +482,22 @@ def imagem(copia, valor, loja=None, logo=None, com_botao=True):
     brilho(lambda g: g.rounded_rectangle(caixa_sombra, radius=36 * s / q, fill=(0, 0, 0, 140)), 12 * s)
     d = ImageDraw.Draw(img, 'RGBA')
     d.rounded_rectangle((cx0, y, cx0 + lado + 2 * pad, y + lado + 2 * pad), radius=36 * s, fill=(255, 255, 255, 255),
-                        outline=(220, 40, 60, 255), width=6 * s)
+                        outline=ouro + (255,), width=6 * s)
     area_qr = ((cx0 + pad) // s, (y + pad) // s, lado // s)
-    # laco no topo do cartao
+    # estrela dourada no topo do cartao
     lx, ly = W // 2, y
-    d.polygon([(lx, ly), (lx - 46 * s, ly - 26 * s), (lx - 46 * s, ly + 22 * s)], fill=(220, 30, 50, 255))
-    d.polygon([(lx, ly), (lx + 46 * s, ly - 26 * s), (lx + 46 * s, ly + 22 * s)], fill=(220, 30, 50, 255))
-    d.ellipse((lx - 12 * s, ly - 12 * s, lx + 12 * s, ly + 12 * s), fill=(240, 196, 70, 255))
+    d.polygon([(lx + math.sin(k * math.pi / 5) * (27 if k % 2 == 0 else 12) * s,
+                ly - math.cos(k * math.pi / 5) * (27 if k % 2 == 0 else 12) * s) for k in range(10)],
+              fill=ouro + (255,), outline=(120, 78, 10, 255))
     y += lado + 2 * pad + 34 * s
 
     # Valor
     alt = _texto_central(d, y, _formatar_brl(valor), _fonte(92 * s), (255, 255, 255, 255), W, sombra=(0, 0, 0, 160))
     y += alt + 34 * s
-    _texto_central(d, y, 'Abra o app do banco  >  Pix  >  Ler QR Code', _fonte(28 * s, False), (215, 230, 222, 255), W)
+    _texto_central(d, y, 'Abra o app do banco  >  Pix  >  Ler QR Code', _fonte(28 * s, False), (226, 222, 240, 255), W)
     y += 44 * s
     linha = 'ou toque em  Abrir tela de pagamento' if com_botao else 'ou use o Pix copia e cola da mensagem'
-    _texto_central(d, y, linha, _fonte(28 * s), (57, 255, 140, 255), W)
-
-    # Neve acumulada e pisca-pisca no rodape
-    base = H - m - 8 * s
-    for i in range(14):
-        x = m + 20 * s + i * (W - 2 * m) / 13
-        r = rnd.randrange(34, 58) * s
-        d.ellipse((x - r, base - r * 0.45, x + r, base + r * 0.45), fill=(236, 244, 255, 235))
-    d.rectangle((m + 10 * s, base, W - m - 10 * s, base + 4 * s), fill=(236, 244, 255, 235))
-    pisca_pisca(base - 84 * s, W - 2 * m - 80 * s, sobe=True)
+    _texto_central(d, y, linha, _fonte(28 * s), champanhe + (255,), W)
 
     final = img.convert('RGB').resize((W // s, H // s), Image.LANCZOS)
     _colar_qr(final, copia, area_qr, logo)
@@ -539,7 +546,7 @@ def _colar_qr(final, copia, area, logo):
 # ------------------------------------------------------------------ mensagem do bot
 def legenda(valor, id_pag, copia, expira_min=None, loja=None):
     e = html.escape
-    partes = [f'🎄 <b>{e(loja or nome_loja())} · Pix gerado</b>', '',
+    partes = [f'🎆 <b>{e(loja or nome_loja())} · Pix gerado</b>', '',
               f'💰 <b>Valor:</b> <code>{e(_formatar_brl(valor))}</code>']
     if expira_min:
         partes.append(f'⏱ <b>Expira em:</b> <code>{e(str(expira_min))} minutos</code>')
@@ -568,8 +575,8 @@ def enviar(bot, chat_id, valor, id_pag, copia, *, uid=None, expira_min=None, leg
            teclado_fallback=None, id_exibir=None):
     """Manda UMA mensagem do Pix e devolve (mensagem_enviada, url_do_checkout ou None).
 
-    Com site https: foto natalina + legenda curta + botao Mini App + Aguardando.
-    Sem site: o comportamento antigo (foto + legenda com copia e cola), so que com a arte natalina.
+    Com site https: foto de Ano-Novo + legenda curta + botao Mini App + Aguardando.
+    Sem site: o comportamento antigo (foto + legenda com copia e cola), so que com a arte de Ano-Novo.
     """
     url = url_checkout
     if not url:
@@ -582,7 +589,7 @@ def enviar(bot, chat_id, valor, id_pag, copia, *, uid=None, expira_min=None, leg
     try:
         foto = imagem(copia, valor, loja, logo_loja(), com_botao=bool(url))
     except Exception as e:
-        print(f'[PIX-CHECKOUT] Falha ao desenhar QR natalino ({type(e).__name__}); usando QR simples.', flush=True)
+        print(f'[PIX-CHECKOUT] Falha ao desenhar QR de Ano-Novo ({type(e).__name__}); usando QR simples.', flush=True)
         foto = qr_bytes or qr_png(copia)
     if url:
         caption = legenda(valor, id_exibir or id_pag, copia, expira_min, loja)

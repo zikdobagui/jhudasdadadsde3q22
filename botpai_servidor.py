@@ -23,7 +23,7 @@ Rotas (POST JSON, atendidas pelo webapp.py):
   /api/botpai/clientes   {bot_id, chave, busca?, pagina?}     (painel: clientes do filho)
   /api/botpai/comando    {bot_id, chave, tipo, ...}           (painel: mensagem/saldo/banir/desbanir/sincronizar/evento)
   /api/botpai/comandos   {bot_id, chave}                      (painel: ultimos 30 comandos)
-  /api/botpai/eventos    {bot_id, chave}                      (painel: Natal, caixa surpresa e SAC do filho)
+  /api/botpai/eventos    {bot_id, chave}                      (painel: Ano-Novo, caixa surpresa e SAC do filho)
   /api/botpai/filho-sync {bot_id, segredo, runner_id, resumo?, clientes?, eventos?, resultados?, loja_porta?}  (bot filho)
   /api/botpai/equipe          {bot_id, chave, op: listar|salvar|remover, ...}   (painel: equipe do dono)
   /api/botpai/equipe-codigo   {bot_id, usuario}           (login da equipe: código pelo bot do filho)
@@ -1488,7 +1488,7 @@ MIDIAS_POR_SYNC = 3        # imagens entregues por sincronização (resposta lev
 _RESUMO_CAMPOS = ('clientes', 'clientes_7d', 'saldo_total', 'vendas_qtd', 'vendas_valor', 'vendas_hoje_qtd',
                   'vendas_hoje_valor', 'vendas_7d_valor', 'banidos')
 _TIPOS_COMANDO = ('mensagem', 'saldo', 'banir', 'desbanir', 'sincronizar', 'evento')
-# Comando 'evento': o filho roda eventos_loja.acao(acao, dados) (Natal, caixa surpresa e SAC).
+# Comando 'evento': o filho roda eventos_loja.acao(acao, dados) (Ano-Novo, caixa surpresa e SAC).
 _EVENTO_ACOES = ('config', 'natal_anunciar', 'natal_responder', 'natal_remover', 'premio_salvar',
                  'premio_remover', 'caixa_enviar', 'sac_responder', 'sac_status',
                  'cupom_criar', 'cupom_desativar',   # cupons: coupons.py do filho
@@ -1498,7 +1498,7 @@ _PROMOCOES_CAMPOS = ('ativo', 'texto', 'conteudo', 'intervalo_min_minutos', 'int
                      'limite_diario', 'intervalo_cliente_horas', 'hora_inicio', 'hora_fim')
 _EVENTO_ENVIOS = ('natal_anunciar', 'caixa_enviar')   # um de cada por vez
 EVENTO_DADOS_MAX = 120_000          # bytes do JSON de dados (prêmio "produto" leva uma linha por unidade)
-EVENTOS_ENVIOS_DIA = 10             # anúncios de Natal + caixas em massa em 24 h (limite próprio)
+EVENTOS_ENVIOS_DIA = 10             # anúncios de Ano-Novo + caixas em massa em 24 h (limite próprio)
 EVENTOS_SNAPSHOT_MAX = 1_000_000    # retrato do eventos_loja.estado() guardado por bot
 _TAGS_HTML = ('b', 'i', 'u', 's', 'code', 'pre', 'a', 'blockquote')
 
@@ -1630,7 +1630,7 @@ def _resumo_evento(dados):
     ref = f' #{_texto_curto(d.get("id"), 20)}' if d.get('id') not in (None, '') else ''
     if acao == 'config':
         partes = []
-        for campo, nome in (('natal_ativo', 'Natal'), ('natal_botao_menu', 'botão de Natal no menu'),
+        for campo, nome in (('natal_ativo', 'Ano-Novo'), ('natal_botao_menu', 'botão de Ano-Novo no menu'),
                             ('sac_ativo', 'SAC')):
             if campo in d:
                 partes.append(f'{nome} {"ligado" if d[campo] else "desligado"}')
@@ -1640,13 +1640,13 @@ def _resumo_evento(dados):
             partes.append('tempos de resposta do SAC')
         return 'Eventos: ' + (', '.join(partes) if partes else 'configurações')
     if acao == 'natal_anunciar':
-        return 'Natal: anúncio para todos os clientes'
+        return 'Ano-Novo: anúncio para todos os clientes'
     if acao == 'natal_responder':
         premio = _premio_texto(d.get('premio')) if d.get('decisao') == 'aprovar' else ''
         verbo = 'aprovar' if d.get('decisao') == 'aprovar' else 'recusar'
-        return f'Natal: {verbo} pedido{ref}' + (f' com {premio}' if premio else '')
+        return f'Ano-Novo: {verbo} pedido{ref}' + (f' com {premio}' if premio else '')
     if acao == 'natal_remover':
-        return f'Natal: remover pedido{ref}'
+        return f'Ano-Novo: remover pedido{ref}'
     if acao == 'premio_salvar':
         premio = _premio_texto(d)
         return (f'Caixa surpresa: editar prêmio{ref}' if ref else 'Caixa surpresa: novo prêmio') + \
@@ -1994,7 +1994,7 @@ def comandos(d, ip, usuario_id=None):
 
 
 def eventos(d, ip, usuario_id=None):
-    """Painel: retrato do Natal / caixa surpresa / SAC enviado pelo filho + os últimos comandos 'evento'."""
+    """Painel: retrato do Ano-Novo / caixa surpresa / SAC enviado pelo filho + os últimos comandos 'evento'."""
     with _lock:
         con = _con()
         try:
@@ -2145,7 +2145,7 @@ _COMANDO_PERM = {'mensagem': ('messages',), 'saldo': ('clients',), 'banir': ('cl
                  'desbanir': ('clients',), 'sincronizar': ('clients', 'overview')}
 _EVENTO_PERM = {'natal_anunciar': 'natal', 'natal_responder': 'natal', 'natal_remover': 'natal',
                 'premio_salvar': 'natal', 'premio_remover': 'natal', 'caixa_enviar': 'natal',
-                'cupom_criar': 'natal', 'cupom_desativar': 'natal',   # o card de cupons fica na aba Natal
+                'cupom_criar': 'natal', 'cupom_desativar': 'natal',   # o card de cupons fica na aba Ano-Novo
                 'sac_responder': 'sac', 'sac_status': 'sac', 'promocoes_salvar': 'promo',
                 'preco_regra': 'store', 'preco_salvar': 'store'}
 _EVENTO_CONFIG_PERM = {'natal_ativo': 'natal', 'natal_botao_menu': 'natal', 'natal_texto': 'natal',

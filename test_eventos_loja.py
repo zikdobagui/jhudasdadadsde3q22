@@ -4,6 +4,7 @@ import os
 import tempfile
 from types import SimpleNamespace as N
 import unittest
+import unittest.mock
 from unittest.mock import Mock, patch
 
 import eventos_loja as ev
@@ -55,7 +56,8 @@ class EventosLojaTests(unittest.TestCase):
         self.bot = Mock()
         self.api = FakeApi()
         self.clientes = [1, 2, 3]
-        ev.configurar(self.bot, self.api, admins_fn=lambda: [999], clientes_fn=lambda: self.clientes)
+        with unittest.mock.patch.dict(ev.os.environ, {'BOTPAI_FILHO': '1'}):   # começa com o evento desligado
+            ev.configurar(self.bot, self.api, admins_fn=lambda: [999], clientes_fn=lambda: self.clientes)
 
     def tearDown(self):
         for t in ev._threads.values():
@@ -380,7 +382,7 @@ class EventosLojaTests(unittest.TestCase):
         with patch.object(ev.time, 'sleep'):
             h['callback'](self.callback('ev_caixa:' + token))
         textos = [c.args[0] for c in bot.edit_message_text.call_args_list]
-        self.assertEqual(textos[0], '🎄 Abrindo sua caixa... ✨')
+        self.assertEqual(textos[0], '🎆 Abrindo sua caixa... ✨')
         self.assertIn('R$ 3,00', textos[1])
         h['callback'](self.callback('ev_caixa:' + token))
         self.assertTrue(bot.answer_callback_query.call_args.kwargs['show_alert'])
@@ -437,6 +439,45 @@ class EventosLojaTests(unittest.TestCase):
         self.assertIn('Recebemos sua mensagem', bot.send_message.call_args.args[1])
         self.assertEqual(ev.estado()['sac']['itens'][0]['tipo'], 'ticket')
         self.assertIn('Ticket', self.textos_para(999)[-1])
+
+    def test_virada_para_ano_novo(self):
+        from unittest.mock import patch
+        with ev._lock:   # bot que vinha com o Natal no ar, texto próprio e um pedido pendente
+            c = ev._con()
+            c.execute("DELETE FROM config")
+            ev._kv_set(c, 'config', {'natal_ativo': False, 'natal_texto': 'Texto do Natal', 'sac_ativo': False})
+            c.execute("INSERT INTO pedidos (user_id, nome, desejo, status, criado_em) VALUES (77, 'Ana', 'Bola', 'pendente', 100)")
+            c.commit()
+            c.close()
+        with patch.dict(ev.os.environ, {'BOTPAI_FILHO': '0'}):
+            ev._virar_ano_novo()
+        cfg = ev.config()
+        self.assertTrue(cfg['natal_ativo'])
+        self.assertFalse(cfg['sac_ativo'])
+        self.assertIn('Ano-Novo', cfg['natal_texto'])
+        # o pedido de Natal não é sobrescrito pelo de Ano-Novo e é respondido como Natal
+        self.assertIsNone(ev.pedido_pendente(77))
+        antigo = next(p for p in ev.estado()['natal']['pedidos'] if p['user_id'] == 77)
+        self.assertEqual(antigo['desejo'], 'Bola')
+        with patch.object(ev, '_tentar_enviar') as envia:
+            ev.acao('natal_responder', {'id': antigo['id'], 'decisao': 'aprovar'})
+        self.assertIn('pedido de Natal foi aprovado', envia.call_args[0][1])
+        # roda uma vez só: desligar pelo painel continua valendo depois de reiniciar
+        ev.acao('config', {'natal_ativo': False})
+        ev._virar_ano_novo()
+        self.assertFalse(ev.config()['natal_ativo'])
+
+    def test_virada_nao_liga_evento_no_bot_filho(self):
+        from unittest.mock import patch
+        with ev._lock:
+            c = ev._con()
+            c.execute("DELETE FROM config")
+            c.commit()
+            c.close()
+        with patch.dict(ev.os.environ, {'BOTPAI_FILHO': '1'}):
+            ev._virar_ano_novo()
+        self.assertFalse(ev.config()['natal_ativo'])
+        self.assertIn('Ano-Novo', ev.config()['natal_texto'])
 
     def test_handler_pedido_natal(self):
         bot = Mock()

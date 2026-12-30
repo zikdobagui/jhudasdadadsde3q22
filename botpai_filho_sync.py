@@ -5,7 +5,7 @@ Roda só no bot filho (BOTPAI_FILHO=1). A cada `intervalo` segundos manda para
 <api_url>/api/botpai/filho-sync os resultados dos comandos já executados e, no máximo
 a cada 60 s (ou logo depois de um pedido de "sincronizar"), o resumo e a lista de clientes.
 A resposta traz os comandos que o dono mandou pelo painel: mensagem, saldo, banir,
-desbanir, sincronizar e evento (Natal, caixa surpresa e SAC, via eventos_loja).
+desbanir, sincronizar e evento (Ano-Novo, caixa surpresa e SAC, via eventos_loja).
 O retrato do eventos_loja.estado() sobe como `eventos` quando muda, a cada 60 s e logo
 depois de um comando `evento`.
 """
@@ -208,14 +208,14 @@ class Sincronizador:
         self.forcar_eventos = False
         self.precos, self.ultimo_precos = None, 0.0
 
-    # ---------------------------------------------------------------- eventos (Natal, caixa, SAC)
+    # ---------------------------------------------------------------- eventos (Ano-Novo, caixa, SAC)
     def _modulo_eventos(self):
         if self._eventos is None:
             try:
                 import eventos_loja
                 self._eventos = eventos_loja
             except Exception as erro:
-                _log(f'eventos_loja indisponível ({type(erro).__name__}); Natal/SAC fora do painel.')
+                _log(f'eventos_loja indisponível ({type(erro).__name__}); Ano-Novo/SAC fora do painel.')
                 self._eventos = False
         return self._eventos or None
 
@@ -266,7 +266,7 @@ class Sincronizador:
     def _evento(self, cid, dados):
         mod = self._modulo_eventos()
         if mod is None:
-            return self._resultado(cid, 'erro', {'erro': 'Este bot ainda não tem Natal/SAC. Atualize o bot.'})
+            return self._resultado(cid, 'erro', {'erro': 'Este bot ainda não tem Ano-Novo/SAC. Atualize o bot.'})
         acao = str(dados.get('acao') or '')
         params = dados.get('dados') if isinstance(dados.get('dados'), dict) else {}
         if acao in ('cupom_criar', 'cupom_desativar'):

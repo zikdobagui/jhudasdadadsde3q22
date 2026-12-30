@@ -2045,7 +2045,7 @@ def _gerar_pix(u, valor):
         aguardando = api.Botoes.aguardando_pagamento()
     except Exception:
         aguardando = None
-    # Uma mensagem: QR natalino + botão que abre a tela de pagamento (Mini App).
+    # Uma mensagem: QR de Ano-Novo + botão que abre a tela de pagamento (Mini App).
     sent, checkout_url = pix_checkout.enviar(
         bot, u.id, valor, id_pag, copia, uid=u.id, expira_min=expira if gw != 'nexget' else None,
         legenda_fallback=legenda, qr_bytes=r['qr_bytes'], gateway=gw,

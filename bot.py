@@ -6466,9 +6466,9 @@ def gerar_menu_principal(user_id=None):
     markup.row(bt_carrinho, bt_perfil)
     try:
         if eventos_loja.mostrar_botao_natal():
-            markup.row(InlineKeyboardButton('🎄 PEDIR PRESENTE', callback_data='ev_natal_pedir'))
+            markup.row(InlineKeyboardButton('🎆 PEDIR PRESENTE', callback_data='ev_natal_pedir'))
     except Exception as error:
-        print(f'[EVENTOS] Falha ao montar botao de Natal: {error}', flush=True)
+        print(f'[EVENTOS] Falha ao montar botao de Ano-Novo: {error}', flush=True)
     markup.row(bt_mais, bt_suporte)
 
     return markup
@@ -6535,7 +6535,7 @@ def _eventos_pode_usar(user_id, chat_id):
     return ensure_reserve_access(user_id, chat_id)
 
 
-# Natal, Caixa Surpresa e SAC: registrado ANTES do handler generico de callbacks (callback_query).
+# Ano-Novo, Caixa Surpresa e SAC: registrado ANTES do handler generico de callbacks (callback_query).
 try:
     eventos_loja.configurar(bot, api, admins_fn=_eventos_admins, loja_fn=nome_da_loja)
     eventos_loja.instalar_handlers(bot, pode_usar=_eventos_pode_usar)
@@ -9117,7 +9117,7 @@ def entregar(message, nome, valor, email, senha, descricao, duracao):
 
 def _enviar_pix_checkout(message, valor, id_pag, copia, expira, qr_data=None, gateway='', id_exibir=None, legenda=None,
                          teclado_fallback=None):
-    """Uma mensagem por Pix: QR natalino + botao 'Abrir tela de pagamento' (Mini App).
+    """Uma mensagem por Pix: QR de Ano-Novo + botao 'Abrir tela de pagamento' (Mini App).
     Sem site https (ou se o checkout falhar) volta ao QR + copia e cola na legenda."""
     import pix_checkout
     if legenda is None:
@@ -12638,7 +12638,7 @@ def gerar_pix_por_comando(message: Message):
                     qr_bytes = base64.b64decode(qr_code_base64.split(',')[-1])
                 except Exception:
                     qr_bytes = None
-            # Uma mensagem: QR natalino + botao Mini App (sem site https: texto e botao antigos).
+            # Uma mensagem: QR de Ano-Novo + botao Mini App (sem site https: texto e botao antigos).
             _enviar_pix_checkout(message, float(valor), str(charge_id), qr_code, expiracao, qr_bytes,
                                  'pushinpay', legenda=texto_pix, teclado_fallback=markup)
 

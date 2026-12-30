@@ -169,7 +169,7 @@ ROTAS_PERMISSAO = {
 
 
 def _perm_evento_acao(d):
-    """Permissões exigidas por eventos/acao: SAC e Natal/caixa surpresa são áreas separadas."""
+    """Permissões exigidas por eventos/acao: SAC e Ano-Novo/caixa surpresa são áreas separadas."""
     nome = d.get('acao') if isinstance(d, dict) else None
     if nome in ('sac_responder', 'sac_status'):
         return {'sac'}
@@ -238,7 +238,7 @@ def _eh_equipe(u):
 
 
 def _filtrar_eventos(u, est):
-    """Quem só tem SAC não vê os pedidos de Natal (e vice-versa)."""
+    """Quem só tem SAC não vê os pedidos de Ano-Novo (e vice-versa)."""
     if not _eh_equipe(u) or not isinstance(est, dict):
         return est
     perms = getattr(u, 'permissoes', None) or set()
@@ -1296,7 +1296,7 @@ def _canal_definir(G, u, d):
     return _canal_estado(G)
 
 
-# ------------------------------------------------------------------ eventos (Natal, caixa surpresa, SAC)
+# ------------------------------------------------------------------ eventos (Ano-Novo, caixa surpresa, SAC)
 def _eventos_mod():
     """Importa o eventos_loja só quando o painel usa (o módulo é opcional)."""
     try:

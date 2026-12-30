@@ -50,7 +50,7 @@ PERMISSOES = [
     ('overview', '📊 Visão geral', 'Estado do bot e números da loja (sem ligar/desligar nem licença).'),
     ('clients', '👥 Clientes', '⚠️ Sensível: Ver clientes, mexer no saldo e banir/desbanir.'),
     ('messages', '✉️ Mensagens', '⚠️ Sensível: Mandar mensagem para um cliente ou para todos.'),
-    ('natal', '🎄 Natal', '⚠️ Sensível: Evento de Natal, caixa surpresa, prêmios e cupons de desconto.'),
+    ('natal', '🎆 Ano-Novo', '⚠️ Sensível: Evento de Ano-Novo, caixa surpresa, prêmios e cupons de desconto.'),
     ('sac', '💬 SAC', 'Ler e responder tickets, sugestões e reclamações do SAC.'),
     ('promo', '📣 Promoções', 'Configurar as promoções automáticas.'),
     ('store', '🏪 Loja', '⚠️ Sensível: Nome da loja, link de suporte, imagem e margem de preço (token e dono continuam só com o dono).'),

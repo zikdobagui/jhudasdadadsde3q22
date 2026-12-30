@@ -140,7 +140,7 @@ tr:last-child td{border-bottom:0}
 .gw:last-child{border-bottom:0}
 .gw .m{flex:1;min-width:150px}
 .gw .m small{display:block;color:var(--mut);margin-top:3px}
-/* eventos: Natal, caixa surpresa e SAC */
+/* eventos: Ano-Novo, caixa surpresa e SAC */
 .sect{display:flex;align-items:center;gap:10px;margin:24px 0 12px;font-size:12.5px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:var(--mut)}
 .sect::after{content:"";flex:1;height:1px;background:var(--line)}
 .xmas{background:radial-gradient(130% 120% at 100% 0%,#16d39a14,transparent 55%),radial-gradient(120% 120% at 0% 0%,#ff4d5e14,transparent 50%),var(--card);border-color:#16d39a33}
@@ -382,7 +382,7 @@ let manut = false, atual = 'dash', PAPEL = 'admin', PERMS = new Set();
 const SO_ADMIN = ['botpai', 'admins', 'equipe'];
 const pode = k => PAPEL === 'admin' || (!SO_ADMIN.includes(k) && PERMS.has(k));
 const ABAS = [['dash', '📊', 'Resumo'], ['botpai', '🤖', 'Bot Pai / Keys'], ['estoque', '📦', 'Estoque'], ['imagens', '🖼️', 'Imagens'], ['clientes', '👥', 'Clientes'], ['vendas', '🧾', 'Vendas'], ['pagamentos', '💳', 'Pagamentos'],
-  ['ofertas', '⚡', 'Ofertas'], ['gifts', '🎁', 'Gift cards'], ['cupons', '🏷️', 'Cupons'], ['promocoes', '📣', 'Promoções automáticas'], ['natal', '🎄', 'Natal'], ['tickets', '💬', 'Atendimentos'], ['sac', '💬', 'SAC'],
+  ['ofertas', '⚡', 'Ofertas'], ['gifts', '🎁', 'Gift cards'], ['cupons', '🏷️', 'Cupons'], ['promocoes', '📣', 'Promoções automáticas'], ['natal', '🎆', 'Ano-Novo'], ['tickets', '💬', 'Atendimentos'], ['sac', '💬', 'SAC'],
   ['revenda', '🤝', 'Revenda'], ['admins', '🕵️', 'Admins'], ['equipe', '🧑‍💼', 'Equipe'], ['config', '⚙️', 'Ajustes']];
 function montar() {
   $('nav').replaceChildren(el('div', {class: 'brand'}, el('img', {src: '/pwa/logo-96.png', alt: ''}), 'RAMON STORE', el('small', {}, PAPEL === 'admin' ? 'PAINEL ADM' : 'PAINEL DA EQUIPE')),
@@ -650,7 +650,7 @@ const cpData = ts => ts ? new Intl.DateTimeFormat('pt-BR', {timeZone: 'America/S
 VIEWS.cupons = async () => {
   const d = await api('cupons/listar', {incluir_inativos: cpInativos});
   $('acts').replaceChildren(el('button', {class: 'btn sm' + (cpInativos ? ' pr' : ''), onclick: () => { cpInativos = !cpInativos; ir('cupons'); }}, cpInativos ? 'Ocultar desativados' : 'Mostrar desativados'));
-  const cod = el('input', {placeholder: 'Ex.: NATAL10', maxlength: '40', style: 'text-transform:uppercase'}),
+  const cod = el('input', {placeholder: 'Ex.: ANO2027', maxlength: '40', style: 'text-transform:uppercase'}),
     tipo = el('select', {}, el('option', {value: 'fixo'}, 'Valor fixo (R$)'), el('option', {value: 'pct'}, 'Percentual (%)')),
     valor = el('input', {inputmode: 'decimal', placeholder: 'Ex.: 10,00'}), teto = el('input', {inputmode: 'decimal', placeholder: 'Opcional'}),
     usos = el('input', {inputmode: 'numeric', placeholder: 'Vazio = ilimitado'}), porCli = el('input', {inputmode: 'numeric', value: '1', placeholder: 'Vazio = ilimitado'}),
@@ -1112,9 +1112,9 @@ async function abrirNotif() {
 }
 const _fecharOrig = fechar; fechar = function () { delete $('md').dataset.nt; _fecharOrig(); };
 
-/* ---------- 🎄 Natal, 🎁 caixa surpresa e 💬 SAC (eventos_loja) ---------- */
+/* ---------- 🎆 Ano-Novo, 🎁 caixa surpresa e 💬 SAC (eventos_loja) ---------- */
 const PZ = {saldo: ['💰', 'Saldo'], gift: ['🎟️', 'Gift card'], cupom: ['🏷️', 'Cupom'], desconto: ['💸', 'Desconto'], produto: ['📦', 'Produto']};
-const NATAL_PADRAO = '🎄 <b>O Natal chegou!</b> 🎅\n\nEste ano queremos realizar o seu desejo! 🎁\nToque no botão abaixo e conte para a gente qual presente você gostaria de ganhar.\n\n✨ Os pedidos serão analisados pela nossa equipe e você recebe a resposta aqui mesmo.\n\nBoas festas! ❄️';
+const NATAL_PADRAO = '🎆 <b>O Ano-Novo chegou!</b> 🥂\n\nQueremos começar 2027 realizando o seu desejo! 🎁\nToque no botão abaixo e conte para a gente qual presente você gostaria de ganhar.\n\n✨ Os pedidos serão analisados pela nossa equipe e você recebe a resposta aqui mesmo.\n\nFeliz Ano-Novo! 🎇';
 const fts = t => { if (!t) return ''; const d = new Date(Number(t) * 1000); if (isNaN(d)) return ''; const p = n => String(n).padStart(2, '0');
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const evNum = (v, rot) => { const s = String(v == null ? '' : v).trim(); if (!s) return null;
@@ -1133,7 +1133,7 @@ function evBadges(e) {
   pon('natal', ((e.natal || {}).contagem || {}).pendente || 0); pon('sac', ((e.sac || {}).contagem || {}).aberto || 0);
 }
 function evAgendar(ms) { clearTimeout(evTimer); evTimer = setTimeout(evAtualizar, ms); }
-async function evAtualizar() {   // atualiza só enquanto a aba Natal ou SAC está aberta (e a página visível)
+async function evAtualizar() {   // atualiza só enquanto a aba Ano-Novo ou SAC está aberta (e a página visível)
   clearTimeout(evTimer);
   if (!evNaAba() || !token) return;
   if (!document.hidden) {
@@ -1179,7 +1179,7 @@ function premioBase(p, extra) {   // reenvia o prêmio como está (para ligar/de
   if (p.tipo === 'cupom' && p.texto) o.texto = p.texto;   // o cupom exige o texto a cada gravação
   return Object.assign(o, extra || {});
 }
-/* campos de prêmio (usado no cadastro da caixa surpresa e na aprovação de pedido de Natal) */
+/* campos de prêmio (usado no cadastro da caixa surpresa e na aprovação de pedido de Ano-Novo) */
 function camposPremio(p, pool) {
   const ed = !!(p && p.id), bri = v => v == null || v === '' ? '' : String(v).replace('.', ',');
   const tipo = el('select', {disabled: ed}, pool ? '' : el('option', {value: ''}, '— Sem prêmio (só aprovar) —'),
@@ -1201,10 +1201,10 @@ function camposPremio(p, pool) {
     fVal.firstChild.textContent = t === 'desconto' ? 'Desconto (% de 1 a 90)' : 'Valor (R$)';
     valor.placeholder = t === 'desconto' ? 'Ex.: 15' : 'Ex.: 10,00';
     fTit.firstChild.textContent = t === 'produto' ? 'Nome do produto' : 'Título mostrado ao cliente (opcional, até 60)';
-    titulo.placeholder = {saldo: 'Ex.: R$ 10 de saldo', gift: 'Ex.: Gift card de R$ 20', cupom: 'Ex.: Cupom de Natal', desconto: 'Ex.: 15% OFF na próxima compra', produto: 'Ex.: Netflix 30 dias'}[t] || '';
+    titulo.placeholder = {saldo: 'Ex.: R$ 10 de saldo', gift: 'Ex.: Gift card de R$ 20', cupom: 'Ex.: Cupom de Ano-Novo', desconto: 'Ex.: 15% OFF na próxima compra', produto: 'Ex.: Netflix 30 dias'}[t] || '';
     fTxt.firstChild.textContent = t === 'produto' ? 'Unidades (uma por linha: login, key ou link)' : 'Código ou instruções que o cliente recebe';
     texto.placeholder = t === 'produto' ? (ed ? `Deixe vazio para manter as ${p.estoque || 0} unidades atuais.\nSe colar algo aqui, a lista é SUBSTITUÍDA.` : 'email1@exemplo.com:senha1\nemail2@exemplo.com:senha2')
-      : (ed ? 'Deixe vazio para manter o texto atual.' : 'Ex.: NATAL10 — vale até 31/12 no site');
+      : (ed ? 'Deixe vazio para manter o texto atual.' : 'Ex.: ANO2027 — vale até 31/12 no site');
     texto.style.fontFamily = t === 'produto' ? '' : 'inherit'; texto.style.minHeight = t === 'produto' ? '150px' : '90px';
     const n = nLinhas(texto.value);
     cont.textContent = t === 'produto' ? (n ? `${n} unidade${n === 1 ? '' : 's'}` : ed ? `Mantém as ${p.estoque || 0} unidades atuais` : 'Nenhuma unidade ainda') : `${texto.value.length} caracteres`;
@@ -1245,7 +1245,7 @@ function formPremio(p) {
 }
 const pedidoResumo = p => el('div', {class: 'pd', style: 'margin-bottom:14px'}, el('div', {class: 'hd'}, evCliente(p, false)), el('div', {class: 'tx', style: 'margin-bottom:0'}, p.desejo || ''));
 function natalAprovar(p) {
-  const msg = el('textarea', {class: 'txn', maxlength: 2000, placeholder: 'Opcional — ex.: Feliz Natal! Seu pedido foi aprovado 🎄'});
+  const msg = el('textarea', {class: 'txn', maxlength: 2000, placeholder: 'Opcional — ex.: Feliz Ano-Novo! Seu pedido foi aprovado 🎆'});
   const f = camposPremio(null, false), b = el('button', {class: 'btn gr', style: 'width:100%'}, '✅ Aprovar e avisar o cliente');
   b.onclick = () => acao(b, async () => {
     const d = {id: p.id, decisao: 'aprovar'}, m = msg.value.trim(), pr = f.ler();
@@ -1257,7 +1257,7 @@ function natalAprovar(p) {
     el('div', {class: 'card', style: 'background:var(--bg);margin-bottom:12px'}, el('h3', {}, '🎁 Prêmio (opcional)'), f.node), b);
 }
 function natalRecusar(p) {
-  const msg = el('textarea', {class: 'txn', maxlength: 2000, placeholder: 'Opcional — ex.: Desta vez não foi possível, mas obrigado por participar! 🎄'});
+  const msg = el('textarea', {class: 'txn', maxlength: 2000, placeholder: 'Opcional — ex.: Desta vez não foi possível, mas obrigado por participar! 🎆'});
   const b = el('button', {class: 'btn rd', style: 'width:100%'}, '✖ Recusar pedido');
   b.onclick = () => acao(b, async () => { const d = {id: p.id, decisao: 'recusar'}; if (msg.value.trim()) d.mensagem = msg.value.trim(); await evAcao('natal_responder', d); fechar(); evAtualizar(); }, 'Pedido recusado. O cliente foi avisado.');
   abrir('✖ Recusar pedido', pedidoResumo(p), campo('Mensagem para o cliente (opcional)', msg), b);
@@ -1272,8 +1272,8 @@ VIEWS.natal = async () => {
   let natalOn = !!cfg.natal_ativo;
   const estadoEv = el('span', {class: 'pill'});
   const pintarEstadoEv = () => { estadoEv.className = 'pill ' + (natalOn ? 'grn' : ''); estadoEv.textContent = natalOn ? '● Evento no ar' : '○ Evento desligado'; };
-  const swAtivo = linhaSw('Evento de Natal ativo', 'Clientes podem pedir o presente pelo bot.', natalOn, async on => { await evAcao('config', {natal_ativo: on}); natalOn = on; pintarEstadoEv(); toast(on ? '🎄 Evento ligado' : 'Evento desligado', 'ok'); });
-  const swMenu = linhaSw('Mostrar botão no menu', 'Exibe “🎄 PEDIR PRESENTE” no menu principal enquanto o evento estiver ativo.', !!cfg.natal_botao_menu, async on => { await evAcao('config', {natal_botao_menu: on}); toast(on ? 'Botão exibido no menu' : 'Botão escondido do menu', 'ok'); });
+  const swAtivo = linhaSw('Evento de Ano-Novo ativo', 'Clientes podem pedir o presente pelo bot.', natalOn, async on => { await evAcao('config', {natal_ativo: on}); natalOn = on; pintarEstadoEv(); toast(on ? '🎆 Evento ligado' : 'Evento desligado', 'ok'); });
+  const swMenu = linhaSw('Mostrar botão no menu', 'Exibe “🎆 PEDIR PRESENTE” no menu principal enquanto o evento estiver ativo.', !!cfg.natal_botao_menu, async on => { await evAcao('config', {natal_botao_menu: on}); toast(on ? 'Botão exibido no menu' : 'Botão escondido do menu', 'ok'); });
   pintarEstadoEv();
   const txt = el('textarea', {class: 'txn', maxlength: 1500, style: 'min-height:170px'}); txt.value = cfg.natal_texto || NATAL_PADRAO;
   const cnt = el('div', {class: 'cnt'}), cntUp = () => { cnt.textContent = `${txt.value.length}/1500 · aceita <b>, <i>, <u>, <s>, <code>, <a>`; };
@@ -1286,13 +1286,13 @@ VIEWS.natal = async () => {
     if (!txt.value.trim()) return toast('Escreva o texto do anúncio.', 'err');
     const ligar = !natalOn;
     if (!confirmar(ligar ? 'O evento está DESLIGADO — os clientes não conseguiriam pedir o presente.\n\nLigar o evento e anunciar para TODOS os clientes agora?'
-      : 'Enviar o anúncio de Natal com o botão “🎁 Pedir meu presente” para TODOS os clientes agora?')) return;
+      : 'Enviar o anúncio de Ano-Novo com o botão “🎁 Pedir meu presente” para TODOS os clientes agora?')) return;
     acao(anunciar, async () => {
       if (ligar) { await evAcao('config', {natal_ativo: true}); natalOn = true; pintarEstadoEv(); swAtivo.querySelector('.sw').classList.add('on'); }
       const r = await evAcao('natal_anunciar', {texto: txt.value}); toast(`📢 Enviando para ${r.total} clientes…`, 'ok'); evAtualizar();
     });
   };
-  const cardEvento = el('div', {class: 'card xmas'}, el('div', {class: 'hdc'}, el('h3', {}, '🎄 Evento de Natal'), estadoEv), swAtivo, swMenu,
+  const cardEvento = el('div', {class: 'card xmas'}, el('div', {class: 'hdc'}, el('h3', {}, '🎆 Evento de Ano-Novo'), estadoEv), swAtivo, swMenu,
     campo('Texto do anúncio', txt), cnt, el('div', {class: 'row', style: 'margin:10px 0 12px'}, salvarTxt, padrao), anunciar, anProg);
   /* (b) pedidos de presente */
   const chips = el('div', {class: 'chips'}), lista = el('div');
@@ -1370,7 +1370,7 @@ VIEWS.natal = async () => {
       : [el('div', {class: 'vazio'}, 'Nenhuma caixa enviada ainda.')]));
   });
   $('main').replaceChildren(stats,
-    el('div', {class: 'sect'}, '🎄 Natal'),
+    el('div', {class: 'sect'}, '🎆 Ano-Novo'),
     el('div', {class: 'grid g2', style: 'align-items:start'}, cardEvento,
       el('div', {class: 'card'}, el('h3', {}, '🎁 Pedidos de presente'), el('div', {class: 'sbar'}, chips, busca), lista)),
     el('div', {class: 'sect'}, '🎁 Caixa surpresa'),

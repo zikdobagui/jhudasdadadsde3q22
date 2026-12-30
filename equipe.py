@@ -32,7 +32,7 @@ PERMISSOES = [
     ('gifts', '🎁 Gift cards', '⚠️ Sensível: Criar e apagar gift cards.'),
     ('cupons', '🏷️ Cupons', '⚠️ Sensível: Criar e desativar cupons de desconto.'),
     ('promocoes', '📣 Promoções', 'Configurar as promoções automáticas.'),
-    ('natal', '🎄 Natal', 'Evento de Natal e caixa surpresa.'),
+    ('natal', '🎆 Ano-Novo', 'Evento de Ano-Novo e caixa surpresa.'),
     ('config', '⚙️ Ajustes', '⚠️ Sensível: Manutenção, transmissão para todos, API de estoque e grupo obrigatório.'),
 ]
 CHAVES = tuple(p[0] for p in PERMISSOES)

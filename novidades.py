@@ -45,6 +45,9 @@ NOVIDADES = [
     {'id': '2026-12-28-ofertas-para-todos', 'tipo': 'melhoria',
      'texto': '<b>Ofertas de produtos para todos os clientes.</b> Nas promoções automáticas, a opção Ofertas de produtos agora manda o produto '
               'para todos os clientes na mesma rodada, em vez de um cliente por vez. A pausa por cliente e o botão Parar promoções continuam valendo.'},
+    {'id': '2026-12-30-ano-novo', 'tipo': 'novo',
+     'texto': '<b>Tema de Ano-Novo.</b> O QR Code do Pix, a tela de pagamento e a loja trocaram o Natal pelo Ano-Novo. '
+              'O evento de Natal deu lugar ao de Ano-Novo; os pedidos de Natal continuam na lista para responder.'},
 ]
 
 TITULOS = {'novo': '🆕 <b>Novo</b>', 'melhoria': '✨ <b>Melhorado</b>', 'correcao': '🔧 <b>Corrigido</b>'}

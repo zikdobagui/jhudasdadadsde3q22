@@ -266,7 +266,7 @@ def enviar(message, valor, g):
         aguardando = g['api'].Botoes.aguardando_pagamento()
     except Exception:
         aguardando = None
-    # Uma mensagem: QR natalino + "Abrir tela de pagamento" (Pix ou cartão na página da VirtualPay).
+    # Uma mensagem: QR de Ano-Novo + "Abrir tela de pagamento" (Pix ou cartão na página da VirtualPay).
     sent, _ = pix_checkout.enviar(bot, message.chat.id, valor, r['id_pag'], r['pix_copia_cola'],
                                   legenda_fallback=fallback, qr_bytes=r['qr_bytes'],
                                   privado=getattr(message.chat, 'type', 'private') == 'private',

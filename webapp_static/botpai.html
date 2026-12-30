@@ -269,7 +269,7 @@ details.more .inner label:first-child{margin-top:0}
 .kbd{max-width:92%;margin-top:4px;display:grid;gap:4px}
 .pbtn{display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;background:rgba(43,82,120,.7);color:#fff;border-radius:9px;padding:8px;font-size:13px;font-weight:500}
 
-/* Eventos: Natal, caixa surpresa e SAC */
+/* Eventos: Ano-Novo, caixa surpresa e SAC */
 .navitem .emo{width:18px;flex:none;text-align:center;font-size:15px;line-height:1}
 .nbadge{margin-left:auto;min-width:20px;height:19px;padding:0 6px;border-radius:99px;background:var(--acc);color:var(--ink);font-size:11px;font-weight:700;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}
 .nbadge:empty{display:none}
@@ -567,7 +567,7 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
       <button class="navitem" type="button" data-tab="overview"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Visão geral</span></button>
       <button class="navitem" type="button" data-tab="clients"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span>Clientes</span></button>
       <button class="navitem" type="button" data-tab="messages"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><span>Mensagens</span></button>
-      <button class="navitem" type="button" data-tab="natal"><span class="emo" aria-hidden="true">🎄</span><span>Natal</span><span class="nbadge" id="navNatalN" aria-label="pedidos pendentes"></span></button>
+      <button class="navitem" type="button" data-tab="natal"><span class="emo" aria-hidden="true">🎆</span><span>Ano-Novo</span><span class="nbadge" id="navNatalN" aria-label="pedidos pendentes"></span></button>
       <button class="navitem" type="button" data-tab="sac"><span class="emo" aria-hidden="true">💬</span><span>SAC</span><span class="nbadge" id="navSacN" aria-label="mensagens em aberto"></span></button>
       <button class="navitem" type="button" data-tab="promo"><span class="emo" aria-hidden="true">📣</span><span>Promoções automáticas</span></button>
       <button class="navitem" type="button" data-tab="prices"><svg class="i" aria-hidden="true"><use href="#i-tag"/></svg><span>Catálogo e preços</span></button>
@@ -793,22 +793,22 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
           </div>
         </div>
 
-        <!-- Natal -->
+        <!-- Ano-Novo -->
         <div class="pane" data-pane="natal">
-          <div class="phead"><div><div class="eyebrow">Eventos</div><h1>🎄 Natal</h1><p>Pedidos de presente dos clientes e a caixa surpresa. As ações vão para o seu bot e são aplicadas quando ele sincroniza (a cada ~15 segundos).</p></div><div class="evbar" data-evbar></div></div>
+          <div class="phead"><div><div class="eyebrow">Eventos</div><h1>🎆 Ano-Novo</h1><p>Pedidos de presente dos clientes e a caixa surpresa. As ações vão para o seu bot e são aplicadas quando ele sincroniza (a cada ~15 segundos).</p></div><div class="evbar" data-evbar></div></div>
           <div data-evoffline class="callout warn hide" style="margin:0 0 18px"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><div><b>Seu bot está offline.</b> As ações ficam na fila e são aplicadas quando ele voltar. Os dados abaixo podem estar desatualizados.</div></div>
           <div data-evpend></div>
           <div data-evempty class="empty hide"></div>
           <div data-evbody class="hide">
             <div class="evgrid">
               <div class="card evhero">
-                <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-gift"/></svg><h2>Evento de Natal</h2></div><p>Com o evento ligado, os clientes podem pedir um presente pelo bot.</p></div><label class="toggle"><input type="checkbox" id="evNatalOn"><span></span><b id="evNatalOnText">Desligado</b></label></div>
-                <div class="toggles"><label class="toggle"><input type="checkbox" id="evNatalMenu"><span></span>Mostrar “🎄 PEDIR PRESENTE” no menu do bot</label></div>
+                <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-gift"/></svg><h2>Evento de Ano-Novo</h2></div><p>Com o evento ligado, os clientes podem pedir um presente pelo bot.</p></div><label class="toggle"><input type="checkbox" id="evNatalOn"><span></span><b id="evNatalOnText">Desligado</b></label></div>
+                <div class="toggles"><label class="toggle"><input type="checkbox" id="evNatalMenu"><span></span>Mostrar “🎆 PEDIR PRESENTE” no menu do bot</label></div>
                 <div id="evNatalKpis" class="kpis evkpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
                 <p class="help">Os pedidos aprovados ou recusados avisam o cliente no Telegram na hora.</p>
               </div>
               <form id="evAnuncioForm" class="card" novalidate>
-                <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-mega"/></svg><h2>Anúncio de Natal</h2></div><p>Vai para todos os clientes com o botão “🎁 Pedir meu presente”.</p></div></div>
+                <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-mega"/></svg><h2>Anúncio de Ano-Novo</h2></div><p>Vai para todos os clientes com o botão “🎁 Pedir meu presente”.</p></div></div>
                 <label for="evNatalText">Mensagem do anúncio</label>
                 <textarea id="evNatalText" rows="7" maxlength="1500"></textarea>
                 <div class="counter"><span>HTML do Telegram: &lt;b&gt;, &lt;i&gt;, &lt;u&gt;, &lt;s&gt;, &lt;code&gt;, &lt;a&gt;, &lt;blockquote&gt;.</span><span id="evNatalCount">0 / 1.500</span></div>
@@ -841,7 +841,7 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
               <div class="cardhead"><div><div class="ttl"><svg class="i" aria-hidden="true"><use href="#i-gift"/></svg><h2>Cupons de desconto</h2></div><p>O cliente digita o código no carrinho do bot (botão “🏷️ Adicionar Cupom”) e paga menos. Cada cupom vale só no seu bot.</p></div></div>
               <form id="evCupomForm" novalidate>
                 <div class="evgrid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
-                  <div><label for="evCupCodigo">Código</label><input id="evCupCodigo" maxlength="40" placeholder="Ex.: NATAL10" autocomplete="off" style="text-transform:uppercase"></div>
+                  <div><label for="evCupCodigo">Código</label><input id="evCupCodigo" maxlength="40" placeholder="Ex.: ANO2027" autocomplete="off" style="text-transform:uppercase"></div>
                   <div><label for="evCupTipo">Tipo</label><select id="evCupTipo"><option value="fixo">Valor fixo (R$)</option><option value="pct">Percentual (%)</option></select></div>
                   <div><label for="evCupValor">Desconto</label><input id="evCupValor" inputmode="decimal" placeholder="Ex.: 10"></div>
                   <div><label for="evCupMax">Teto em R$ (só %)</label><input id="evCupMax" inputmode="decimal" placeholder="Opcional"></div>
@@ -867,7 +867,7 @@ body:not(.authed){background-image:radial-gradient(ellipse at 15% 20%,#ffb0200c,
                 <div id="evQtdField" class="hide"><label for="evQtd">Quantos clientes sortear</label><input id="evQtd" type="number" inputmode="numeric" min="1" max="5000" step="1" value="10"></div>
                 <div id="evUidField" class="hide"><label for="evUid">ID do cliente no Telegram</label><input id="evUid" inputmode="numeric" placeholder="Ex.: 123456789" autocomplete="off"></div>
                 <label for="evCaixaText">Mensagem junto da caixa (opcional)</label>
-                <textarea id="evCaixaText" rows="3" maxlength="1500" placeholder="🎁 Presente de Natal da loja pra você! Toque em ABRIR CAIXA."></textarea>
+                <textarea id="evCaixaText" rows="3" maxlength="1500" placeholder="🎁 Presente de Ano-Novo da loja pra você! Toque em ABRIR CAIXA."></textarea>
                 <div id="evCaixaAviso"></div>
                 <div id="evEnvio"></div>
                 <div class="formactions"><button type="submit" class="btn primary" id="evCaixaSend"><svg class="i sm" aria-hidden="true"><use href="#i-gift"/></svg>Enviar caixas</button></div>
@@ -1627,9 +1627,9 @@ async function loadComandos(){
 }
 $('cmdReload').onclick=loadComandos;
 
-/* ---------- eventos: Natal, caixa surpresa e SAC (comando 'evento' + retrato do bot) ---------- */
+/* ---------- eventos: Ano-Novo, caixa surpresa e SAC (comando 'evento' + retrato do bot) ---------- */
 const ev={data:null,ts:null,online:false,comandos:[],pend:{},known:{},loaded:false,loading:false,err:'',timer:null,dirty:{natal:false,caixa:false,promo:false,sac:false},limite:{natal:30,sac:30}};
-const NATAL_PADRAO='🎄 <b>O Natal chegou!</b>\n\nEste ano o Papai Noel passa por aqui também. 🎅\nToque no botão abaixo e conte o que você gostaria de ganhar: vamos escolher alguns pedidos para realizar! 🎁\n\n✨ Boas festas e obrigado por estar com a gente!';
+const NATAL_PADRAO='🎆 <b>O Ano-Novo chegou!</b> 🥂\n\nQueremos começar 2027 realizando desejos!\nToque no botão abaixo e conte o que você gostaria de ganhar: vamos escolher alguns pedidos para realizar! 🎁\n\n✨ Feliz Ano-Novo e obrigado por estar com a gente!';
 const PREMIO={saldo:['💰','Saldo'],gift:['🎟️','Gift card'],cupom:['🏷️','Cupom'],desconto:['💸','Desconto'],produto:['📦','Produto']};
 const ABERTO=s=>s==='pendente'||s==='enviado';
 function evOn(){return ['natal','sac','promo','prices'].includes(currentTab);}
@@ -1683,7 +1683,7 @@ function evDone(c,p){
 }
 function evTick(){
   clearTimeout(ev.timer);ev.timer=null;
-  if(!evActive())return;  // sem polling com a aba escondida ou fora de Natal/SAC
+  if(!evActive())return;  // sem polling com a aba escondida ou fora de Ano-Novo/SAC
   loadEventos(true).finally(()=>{if(evActive()){clearTimeout(ev.timer);ev.timer=setTimeout(evTick,evOpen().length?5000:15000);}});
 }
 async function sendEvento(acao,dados,{label,key,ok}={}){
@@ -1703,7 +1703,7 @@ function renderEventos(){
   const pend=open.length?'<div class="evpending" role="status"><span class="spin" aria-hidden="true"></span><div><b>Enviado ao bot, aguardando…</b> '+(ev.online?'Ele confere a fila a cada ~15 segundos.':'O bot está offline: as ações rodam quando ele voltar.')+'<ul>'+open.slice(0,4).map(c=>'<li>'+esc(c.resumo||'Ação')+'</li>').join('')+(open.length>4?'<li>e mais '+int(open.length-4)+'…</li>':'')+'</ul></div></div>':'';
   document.querySelectorAll('[data-evpend]').forEach(el=>el.innerHTML=pend);
   const cmds=ev.comandos.slice(0,10);
-  const cmdsHtml=cmds.length?cmds.map(cmdHtml).join(''):'<div class="empty" style="padding:24px 16px"><div class="emicon">'+ico('clock','lg')+'</div><h2>Nada por aqui ainda</h2><p>As ações que você fizer nas abas Natal e SAC aparecem aqui com o resultado do bot.</p></div>';
+  const cmdsHtml=cmds.length?cmds.map(cmdHtml).join(''):'<div class="empty" style="padding:24px 16px"><div class="emicon">'+ico('clock','lg')+'</div><h2>Nada por aqui ainda</h2><p>As ações que você fizer nas abas Ano-Novo e SAC aparecem aqui com o resultado do bot.</p></div>';
   document.querySelectorAll('[data-evcmds]').forEach(el=>el.innerHTML=cmdsHtml);
   const tem=!!ev.data;
   document.querySelectorAll('[data-evbody]').forEach(el=>el.classList.toggle('hide',!tem));
@@ -1732,7 +1732,7 @@ function whoHtml(x){const nome=x.nome||'Sem nome',ini=(String(nome).trim()[0]||'
 function filtrar(list,busca,campos){if(!busca)return list;const q=busca.toLowerCase();return list.filter(x=>campos.some(c=>String(x[c]??'').toLowerCase().includes(q)));}
 function maisHtml(total,limite,qual){return total>limite?`<div class="evmore"><button type="button" class="btn sm" data-mais="${qual}">Mostrar mais (${int(total-limite)})</button></div>`:'';}
 
-/* Natal */
+/* Ano-Novo */
 function renderNatal(){
   const cf=ev.data.config||{},n=ev.data.natal||{},ct=n.contagem||{};
   const on=setToggle('evNatalOn',cf.natal_ativo,'cfg:natal_ativo');$('evNatalOnText').textContent=on?'Ligado':'Desligado';
@@ -1765,15 +1765,15 @@ $('evNatalSave').onclick=async()=>{const b=$('evNatalSave');b.disabled=true;try{
 $('evAnuncioForm').onsubmit=e=>{e.preventDefault();submit(e.currentTarget,async()=>{
   const t=natalTextoOk(),cf=ev.data?.config||{};
   const n=cli.data?.resumo?.clientes??info?.clientes_resumo?.clientes;
-  const ok=await ask({title:'Anunciar o Natal para todos?',text:'A mensagem vai para '+(n!=null?plural(Number(n),'cliente','clientes'):'todos os clientes')+' com o botão “🎁 Pedir meu presente”. Depois de começar, não dá para desfazer.'+(cf.natal_ativo?'':'\n\nO evento está desligado: ele será ligado para os clientes poderem pedir.')+(ev.online?'':'\n\nO bot está offline: o envio começa quando ele ligar.'),ok:'Anunciar para todos',icon:'mega'});
+  const ok=await ask({title:'Anunciar o Ano-Novo para todos?',text:'A mensagem vai para '+(n!=null?plural(Number(n),'cliente','clientes'):'todos os clientes')+' com o botão “🎁 Pedir meu presente”. Depois de começar, não dá para desfazer.'+(cf.natal_ativo?'':'\n\nO evento está desligado: ele será ligado para os clientes poderem pedir.')+(ev.online?'':'\n\nO bot está offline: o envio começa quando ele ligar.'),ok:'Anunciar para todos',icon:'mega'});
   if(!ok)return;
-  if(!cf.natal_ativo)await sendEvento('config',{natal_ativo:true,natal_texto:t},{label:'Ligar o evento de Natal',key:'cfg:natal_ativo',ok:()=>'Evento de Natal ligado.'});
-  await sendEvento('natal_anunciar',{texto:t},{label:'Anúncio de Natal',key:'natal_anunciar',ok:r=>'Anúncio de Natal iniciado'+(r.total!=null?' para '+plural(r.total,'cliente','clientes'):'')+'. Acompanhe o progresso aqui.'});
+  if(!cf.natal_ativo)await sendEvento('config',{natal_ativo:true,natal_texto:t},{label:'Ligar o evento de Ano-Novo',key:'cfg:natal_ativo',ok:()=>'Evento de Ano-Novo ligado.'});
+  await sendEvento('natal_anunciar',{texto:t},{label:'Anúncio de Ano-Novo',key:'natal_anunciar',ok:r=>'Anúncio de Ano-Novo iniciado'+(r.total!=null?' para '+plural(r.total,'cliente','clientes'):'')+'. Acompanhe o progresso aqui.'});
 });};
 ['evNatalOn','evNatalMenu'].forEach(id=>$(id).addEventListener('change',async()=>{
   const el=$(id),campo=id==='evNatalOn'?'natal_ativo':'natal_botao_menu',v=el.checked;
   if(id==='evNatalOn')$('evNatalOnText').textContent=v?'Ligado':'Desligado';
-  try{await sendEvento('config',{[campo]:v},{key:'cfg:'+campo,label:campo==='natal_ativo'?(v?'Ligar o Natal':'Desligar o Natal'):(v?'Mostrar botão no menu':'Esconder botão do menu'),ok:()=>campo==='natal_ativo'?(v?'Evento de Natal ligado.':'Evento de Natal desligado.'):(v?'Botão “🎄 PEDIR PRESENTE” no menu.':'Botão de Natal fora do menu.')});}
+  try{await sendEvento('config',{[campo]:v},{key:'cfg:'+campo,label:campo==='natal_ativo'?(v?'Ligar o Ano-Novo':'Desligar o Ano-Novo'):(v?'Mostrar botão no menu':'Esconder botão do menu'),ok:()=>campo==='natal_ativo'?(v?'Evento de Ano-Novo ligado.':'Evento de Ano-Novo desligado.'):(v?'Botão “🎆 PEDIR PRESENTE” no menu.':'Botão de Ano-Novo fora do menu.')});}
   catch(e){el.checked=!v;message(e.message,true);}
   renderEventos();
 }));
@@ -1796,7 +1796,7 @@ function premioBind(root,sel,modo,atual){
     const lv=root.querySelector('[data-lv]');if(lv)lv.textContent=t==='desconto'?'Desconto (%) · 1 a 90':t==='gift'?'Valor do gift card (R$)':'Valor em saldo (R$)';
     const lt=root.querySelector('[data-lt]');if(lt)lt.textContent=t==='produto'?'Nome do produto':modo==='premio'?'Título mostrado ao cliente (opcional)':'Título (opcional)';
     const lx=root.querySelector('[data-lx]'),ta=root.querySelector('[name=texto]');
-    if(lx){lx.textContent=t==='cupom'?'Código ou instruções do cupom':modo==='premio'?'Estoque: uma unidade por linha (login, chave ou link)':'O que entregar (login, chave ou link)';ta.rows=t==='produto'&&modo==='premio'?7:3;ta.placeholder=t==='cupom'?'NATAL10 · 10% off no site':t==='produto'&&modo==='premio'?(atual?.id?'Deixe vazio para manter as '+int(atual.estoque||0)+' unidades atuais.\n':'')+'email1@x.com:senha1\nemail2@x.com:senha2':'email@x.com:senha';}
+    if(lx){lx.textContent=t==='cupom'?'Código ou instruções do cupom':modo==='premio'?'Estoque: uma unidade por linha (login, chave ou link)':'O que entregar (login, chave ou link)';ta.rows=t==='produto'&&modo==='premio'?7:3;ta.placeholder=t==='cupom'?'ANO2027 · 10% off no site':t==='produto'&&modo==='premio'?(atual?.id?'Deixe vazio para manter as '+int(atual.estoque||0)+' unidades atuais.\n':'')+'email1@x.com:senha1\nemail2@x.com:senha2':'email@x.com:senha';}
     const est=root.querySelector('[data-est]');if(est)est.classList.toggle('hide',t==='produto');
     cnt();
   };
@@ -1829,14 +1829,14 @@ $('evPedidos').addEventListener('click',async e=>{
     if(b.dataset.ev==='aprovar'){
       let premio=null;
       const pr=ask({title:'Aprovar o pedido de '+nome+'?',text:'Pedido: “'+String(p.desejo||'').slice(0,160)+'”',icon:'gift',ok:'Aprovar pedido',
-        body:'<label for="dlgMsg">Mensagem para o cliente (opcional)</label><textarea id="dlgMsg" name="mensagem" rows="3" maxlength="1500" placeholder="🎅 Seu pedido de Natal foi aprovado!"></textarea><label for="dlgPt">Prêmio (opcional)</label><select id="dlgPt" name="ptipo"><option value="">Sem prêmio</option>'+PT_OPTS+'</select>'+premioCampos({},'pedido'),
+        body:'<label for="dlgMsg">Mensagem para o cliente (opcional)</label><textarea id="dlgMsg" name="mensagem" rows="3" maxlength="1500" placeholder="🥂 Seu pedido de Ano-Novo foi aprovado!"></textarea><label for="dlgPt">Prêmio (opcional)</label><select id="dlgPt" name="ptipo"><option value="">Sem prêmio</option>'+PT_OPTS+'</select>'+premioCampos({},'pedido'),
         validate:v=>{if(String(v.mensagem||'').length>1500)return 'A mensagem passou de 1.500 caracteres.';if(!v.ptipo){premio=null;return '';}const r=premioMontar(v,v.ptipo,'pedido');if(typeof r==='string')return r;premio=r;return '';}});
       premioBind($('dlgBody'),$('dlgPt'),'pedido');
       const v=await pr;if(!v)return;
       const dados={id:idv,decisao:'aprovar'};if(String(v.mensagem||'').trim())dados.mensagem=v.mensagem.trim();if(premio)dados.premio=premio;
       await sendEvento('natal_responder',dados,{key:'natal:'+id,label:'Aprovar pedido de '+nome,ok:r=>'Pedido de '+nome+' aprovado'+(r.entregue?' · entregue: '+r.entregue:'')+'.'});
     }else if(b.dataset.ev==='recusar'){
-      const v=await ask({title:'Recusar o pedido de '+nome+'?',text:'O cliente é avisado no bot.',icon:'x',danger:true,ok:'Recusar pedido',body:'<label for="dlgMsg">Mensagem para o cliente (opcional)</label><textarea id="dlgMsg" name="mensagem" rows="3" maxlength="1500" placeholder="Infelizmente não conseguimos atender este pedido, mas obrigado por participar! 🎄"></textarea>',validate:v=>String(v.mensagem||'').length>1500?'A mensagem passou de 1.500 caracteres.':''});
+      const v=await ask({title:'Recusar o pedido de '+nome+'?',text:'O cliente é avisado no bot.',icon:'x',danger:true,ok:'Recusar pedido',body:'<label for="dlgMsg">Mensagem para o cliente (opcional)</label><textarea id="dlgMsg" name="mensagem" rows="3" maxlength="1500" placeholder="Infelizmente não conseguimos atender este pedido, mas obrigado por participar! 🎆"></textarea>',validate:v=>String(v.mensagem||'').length>1500?'A mensagem passou de 1.500 caracteres.':''});
       if(!v)return;
       const dados={id:idv,decisao:'recusar'};if(String(v.mensagem||'').trim())dados.mensagem=v.mensagem.trim();
       await sendEvento('natal_responder',dados,{key:'natal:'+id,label:'Recusar pedido de '+nome,ok:()=>'Pedido de '+nome+' recusado.'});

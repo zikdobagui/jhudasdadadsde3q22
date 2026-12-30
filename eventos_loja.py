@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Eventos da loja: Natal (pedido de presente), Caixa Surpresa e SAC.
+"""Eventos da loja: Ano-Novo (pedido de presente), Caixa Surpresa e SAC.
 
-1. Natal: o admin liga o evento e anuncia; o cliente conta o que quer ganhar e o admin aprova
+O evento de Ano-Novo entrou no lugar do de Natal. As chaves internas continuam natal_* de propósito:
+o banco, as permissões da equipe e os bots filhos ainda sem atualização dependem desses nomes.
+
+1. Ano-Novo: o admin liga o evento e anuncia; o cliente conta o que quer ganhar e o admin aprova
    (podendo mandar um prêmio) ou recusa pelo painel. O cliente é avisado nos dois casos.
 2. Caixa surpresa: o admin monta a lista de prêmios (tipo, valor, peso/chance, estoque) e manda
    caixas para todos, para N clientes sorteados ou para 1 cliente. Cada caixa abre uma única vez e
@@ -42,8 +45,8 @@ TIPOS = ('saldo', 'gift', 'cupom', 'desconto', 'produto')
 TIPOS_SAC = {'ticket': '🎫 Ticket', 'sugestao': '💡 Sugestão', 'reclamacao': '⚠️ Reclamação'}
 
 TEXTO_NATAL_PADRAO = (
-    '🎄 <b>O Natal chegou na loja!</b> 🎅\n\n'
-    'Conte pra gente o que você gostaria de ganhar de presente de Natal. '
+    '🎆 <b>O Ano-Novo chegou na loja!</b> 🥂\n\n'
+    'Conte pra gente o que você gostaria de ganhar para começar 2027 com o pé direito. '
     'Os pedidos serão analisados e alguns clientes vão ganhar presentes de verdade! 🎁\n\n'
     'Toque no botão abaixo e faça o seu pedido.'
 )
@@ -284,8 +287,34 @@ def configurar(bot, api, admins_fn=None, clientes_fn=None, loja_fn=None):
         with _lock:
             c = _con()
             c.close()
+        _virar_ano_novo()
     except Exception as erro:
         _log(f'Falha ao abrir o banco: {erro}')
+
+
+def _virar_ano_novo():
+    """Roda uma única vez por bot: encerra o Natal e abre o Ano-Novo.
+    No bot principal o evento já fica ligado; no bot filho vale o que o dono do filho tinha escolhido."""
+    with _lock:
+        c = _con()
+        try:
+            if _kv_get(c, 'ano_novo_desde'):
+                return
+            salvo = _kv_get(c, 'config', {}) or {}
+            if 'natal_texto' in salvo:
+                _kv_set(c, 'natal_texto_2026', salvo.pop('natal_texto'))   # guardado, fora de uso
+            if os.getenv('BOTPAI_FILHO') != '1':
+                salvo['natal_ativo'] = True
+            _kv_set(c, 'config', salvo)
+            _kv_set(c, 'ano_novo_desde', _agora())
+            c.commit()
+        finally:
+            c.close()
+
+
+def _desde(c):
+    """Pedidos anteriores a este momento são do Natal."""
+    return int(_kv_get(c, 'ano_novo_desde', 0) or 0)
 
 
 def _admins():
@@ -627,22 +656,22 @@ def _envolver_add_compra(api):
             _log(f'Não foi possível envolver {nome_cls}.add_compra: {erro}')
 
 
-# ------------------------------------------------------------------ Natal (cliente)
+# ------------------------------------------------------------------ Ano-Novo (cliente)
 def pedido_pendente(user_id):
     with _lock:
         c = _con()
         try:
-            row = c.execute("SELECT * FROM pedidos WHERE user_id=? AND status='pendente' ORDER BY id DESC LIMIT 1",
-                            (int(user_id),)).fetchone()
+            row = c.execute("SELECT * FROM pedidos WHERE user_id=? AND status='pendente' AND criado_em>=? "
+                            'ORDER BY id DESC LIMIT 1', (int(user_id), _desde(c))).fetchone()
             return dict(row) if row else None
         finally:
             c.close()
 
 
 def registrar_pedido(user, desejo):
-    """Cria (ou edita, se já houver um pendente) o pedido de Natal do cliente. Devolve (id, editado)."""
+    """Cria (ou edita, se já houver um pendente) o pedido de Ano-Novo do cliente. Devolve (id, editado)."""
     if not natal_ativo():
-        raise ErroEvento('O evento de Natal não está ativo no momento.')
+        raise ErroEvento('O evento de Ano-Novo não está ativo no momento.')
     desejo = str(desejo or '').strip()
     if not desejo:
         raise ErroEvento('Escreva o que você gostaria de ganhar.')
@@ -654,8 +683,8 @@ def registrar_pedido(user, desejo):
     with _lock:
         c = _con()
         try:
-            row = c.execute("SELECT id FROM pedidos WHERE user_id=? AND status='pendente' ORDER BY id DESC LIMIT 1",
-                            (uid,)).fetchone()
+            row = c.execute("SELECT id FROM pedidos WHERE user_id=? AND status='pendente' AND criado_em>=? "
+                            'ORDER BY id DESC LIMIT 1', (uid, _desde(c))).fetchone()
             if row:
                 c.execute('UPDATE pedidos SET desejo=?, nome=?, username=?, atualizado_em=? WHERE id=?',
                           (desejo, nome, username, agora, row['id']))
@@ -667,9 +696,9 @@ def registrar_pedido(user, desejo):
             c.commit()
         finally:
             c.close()
-    _avisar_admins(f'🎄 <b>{"PEDIDO DE NATAL EDITADO" if editado else "NOVO PEDIDO DE NATAL"}</b>\n\n'
+    _avisar_admins(f'🎆 <b>{"PEDIDO DE ANO-NOVO EDITADO" if editado else "NOVO PEDIDO DE ANO-NOVO"}</b>\n\n'
                    f'Cliente: {_cliente_label(nome, username, uid)}\n'
-                   f'Pedido: {html.escape(desejo)}\n\n<i>Aprove ou recuse pelo painel (aba 🎄 Natal).</i>')
+                   f'Pedido: {html.escape(desejo)}\n\n<i>Aprove ou recuse pelo painel (aba 🎆 Ano-Novo).</i>')
     return pid, editado
 
 
@@ -913,7 +942,7 @@ def _acao_config(d):
 def _acao_natal_anunciar(d):
     cfg = config()
     if not cfg['natal_ativo']:
-        raise ErroEvento('Ative o evento de Natal antes de anunciar.')
+        raise ErroEvento('Ative o evento de Ano-Novo antes de anunciar.')
     texto = _texto_admin(d.get('texto'), 'O texto do anúncio', LIM_TEXTO_ADMIN, obrigatorio=False) or cfg['natal_texto']
     if _ctx.get('bot') is None:
         raise ErroEvento('Bot não configurado.', 503)
@@ -942,6 +971,7 @@ def _acao_natal_responder(d):
             row = c.execute('SELECT * FROM pedidos WHERE id=?', (pid,)).fetchone()
             if row is None:
                 raise ErroEvento('Pedido não encontrado.', 404)
+            do_natal = int(row['criado_em'] or 0) < _desde(c)
             novo = 'aprovado' if decisao == 'aprovar' else 'recusado'
             cur = c.execute("UPDATE pedidos SET status=?, resposta=?, atualizado_em=? WHERE id=? AND status='pendente'",
                             (novo, mensagem or None, _agora(), pid))
@@ -963,8 +993,9 @@ def _acao_natal_responder(d):
         finally:
             c.close()
     uid = row['user_id']
+    festa = 'Natal' if do_natal else 'Ano-Novo'
     if decisao == 'aprovar':
-        texto = '🎄 <b>Seu pedido de Natal foi aprovado!</b> 🎅\n\n'
+        texto = f'🎆 <b>Seu pedido de {festa} foi aprovado!</b> 🥂\n\n'
         if mensagem:
             texto += mensagem + '\n\n'
         if texto_premio:
@@ -972,10 +1003,10 @@ def _acao_natal_responder(d):
         else:
             texto += 'Obrigado por participar! 🎁'
     else:
-        texto = '🎄 <b>Sobre o seu pedido de Natal</b>\n\nInfelizmente não foi possível atender o seu pedido desta vez.'
+        texto = f'🎆 <b>Sobre o seu pedido de {festa}</b>\n\nInfelizmente não foi possível atender o seu pedido desta vez.'
         if mensagem:
             texto += '\n\n' + mensagem
-        texto += '\n\nObrigado por participar e feliz Natal! 🎅'
+        texto += '\n\nObrigado por participar e feliz Ano-Novo! 🥂'
     _tentar_enviar(uid, texto)
     return {'ok': True, 'entregue': entregue}
 
@@ -1168,13 +1199,13 @@ def instalar_handlers(bot, pode_usar=None):
         except Exception as erro:
             _log(f'Falha ao repassar comando: {erro}')
 
-    # ---------------- Natal
+    # ---------------- Ano-Novo
     def _pedir_natal(chat_id, user_id):
         if not natal_ativo():
-            bot.send_message(chat_id, '🎄 O evento de Natal não está ativo no momento.')
+            bot.send_message(chat_id, '🎆 O evento de Ano-Novo não está ativo no momento.')
             return
         atual = pedido_pendente(user_id)
-        texto = (f'🎄 <b>Pedido de Natal</b>\n\nEscreva o que você gostaria de ganhar de Natal '
+        texto = (f'🎆 <b>Pedido de Ano-Novo</b>\n\nEscreva o que você gostaria de ganhar de Ano-Novo '
                  f'(até {LIM_DESEJO} caracteres).')
         if atual:
             texto += (f'\n\n📝 <b>Seu pedido atual:</b> {html.escape(atual["desejo"])}\n'
@@ -1201,7 +1232,7 @@ def instalar_handlers(bot, pode_usar=None):
             return
         bot.send_message(message.chat.id,
                          ('✅ <b>Pedido atualizado!</b>' if editado else '✅ <b>Pedido enviado!</b>') +
-                         '\n\nO Papai Noel da loja vai analisar e você será avisado aqui. 🎅🎁',
+                         '\n\nA equipe da loja vai analisar e você será avisado aqui. 🥂🎁',
                          parse_mode='HTML')
 
     # ---------------- SAC
@@ -1309,7 +1340,7 @@ def instalar_handlers(bot, pode_usar=None):
                 _responder(call, '🎁 Abrindo...')
                 mid = call.message.message_id
                 try:
-                    bot.edit_message_text('🎄 Abrindo sua caixa... ✨', chat_id, mid)
+                    bot.edit_message_text('🎆 Abrindo sua caixa... ✨', chat_id, mid)
                     time.sleep(1.2)
                     bot.edit_message_text(f'🎉 <b>Caixa aberta!</b>\n\n{texto}', chat_id, mid, parse_mode='HTML')
                 except Exception:

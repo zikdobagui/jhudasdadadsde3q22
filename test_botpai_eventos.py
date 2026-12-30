@@ -50,12 +50,12 @@ class ServidorEventosTests(Base):
         for qtd in (0, 5001, 'x', None):
             self.erro(bot, 'caixa_enviar', {'alvo': 'aleatorio', 'quantidade': qtd})
         casos = [
-            ('config', {'natal_ativo': True, 'sac_ativo': False}, 'Eventos: Natal ligado, SAC desligado'),
+            ('config', {'natal_ativo': True, 'sac_ativo': False}, 'Eventos: Ano-Novo ligado, SAC desligado'),
             ('config', None, 'Eventos: configurações'),
             ('natal_responder', {'id': 7, 'decisao': 'aprovar', 'premio': {'tipo': 'saldo', 'valor': 10}},
-             'Natal: aprovar pedido #7 com saldo R$ 10,00'),
-            ('natal_responder', {'id': 8, 'decisao': 'recusar'}, 'Natal: recusar pedido #8'),
-            ('natal_remover', {'id': 9}, 'Natal: remover pedido #9'),
+             'Ano-Novo: aprovar pedido #7 com saldo R$ 10,00'),
+            ('natal_responder', {'id': 8, 'decisao': 'recusar'}, 'Ano-Novo: recusar pedido #8'),
+            ('natal_remover', {'id': 9}, 'Ano-Novo: remover pedido #9'),
             ('premio_salvar', {'tipo': 'desconto', 'valor': 15}, 'Caixa surpresa: novo prêmio (desconto de 15%)'),
             ('premio_salvar', {'id': 3, 'tipo': 'produto', 'titulo': 'Netflix', 'texto': 'a\nb'},
              'Caixa surpresa: editar prêmio #3 (produto "Netflix")'),
@@ -241,7 +241,7 @@ class WorkerEventosTests(unittest.TestCase):
             self.assertEqual(self.sinc.ciclo(), 15)
         self.assertNotIn('eventos', self.corpo())
         self.assertEqual(self.sinc.resultados[0]['status'], 'erro')
-        self.assertIn('Natal/SAC', self.sinc.resultados[0]['resultado']['erro'])
+        self.assertIn('Ano-Novo/SAC', self.sinc.resultados[0]['resultado']['erro'])
 
     def test_retrato_grande_tenta_com_limite_menor(self):
         grande = _estado(sac={'itens': [{'texto': 'x' * 1000}] * 1000, 'contagem': {}})

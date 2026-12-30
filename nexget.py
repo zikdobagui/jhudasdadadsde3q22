@@ -234,7 +234,7 @@ def enviar(message, valor, g):
         aguardando = g['api'].Botoes.aguardando_pagamento()
     except Exception:
         aguardando = None
-    # Uma mensagem: QR natalino + botão "Abrir tela de pagamento" (Mini App) quando há site https.
+    # Uma mensagem: QR de Ano-Novo + botão "Abrir tela de pagamento" (Mini App) quando há site https.
     sent, _ = pix_checkout.enviar(g['bot'], message.chat.id, valor, r['id_pag'], r['pix_copia_cola'],
                                   legenda_fallback=fallback, qr_bytes=r['qr_bytes'], gateway='nexget',
                                   texto_aguardando=aguardando)
